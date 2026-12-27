@@ -7,6 +7,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import eia
 import spp
 from miso import market
 from server import ROOT, Cache
@@ -39,19 +40,22 @@ def observe():
 
 
 def allowed(path):
-    return path in {
-        "index.html",
-        "data/texas.json",
-        "data/miso.json",
-        "data/spp.json",
-        "notices.txt",
-        "examples.json",
-        "miso-examples.json",
-        "spp-examples.json",
-    } or bool(
-        re.fullmatch(
-            r"assets/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg)|data/(?:osm|roads)-[0-9a-f]{12}\.json",
-            path,
+    return (
+        path in eia.MAPS
+        or path in {f"{k}-examples.json" for k in eia.HOURLY}
+        or path
+        in {
+            "index.html",
+            "notices.txt",
+            "examples.json",
+            "miso-examples.json",
+            "spp-examples.json",
+        }
+        or bool(
+            re.fullmatch(
+                r"assets/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg)|data/(?:osm|roads)-[0-9a-f]{12}\.json",
+                path,
+            )
         )
     )
 
@@ -86,6 +90,10 @@ def handler(event, _context):
         body = weather.get(weather_paths[path])
         ext = "json"
         headers["cache-control"] = "public,max-age=30"
+    elif path in eia.ROUTES:
+        body = json.dumps(eia.ROUTES[path](), allow_nan=False).encode()
+        ext = "json"
+        headers["cache-control"] = "public,max-age=600"
     elif path == "api/config":
         body = b'{"meters":0,"badge":false}'
         ext = "json"
@@ -99,6 +107,8 @@ def handler(event, _context):
         ext = "json"
         headers["cache-control"] = "public,max-age=25"
     else:
+        if path in eia.EXAMPLES:
+            path = eia.EXAMPLES[path] + "-examples.json"
         if path == "api/spp/examples":
             path = "spp-examples.json"
         if path == "api/miso/examples":

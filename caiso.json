@@ -1,0 +1,66 @@
+{
+  "name": "California",
+  "market": "CAISO",
+  "timezone": "America/Los_Angeles",
+  "authorities": ["CISO"],
+  "bounds": [
+    [-124.7, 32.3],
+    [-113.8, 42.1]
+  ],
+  "cities": {
+    "Los Angeles": [-118.24, 34.05],
+    "San Francisco": [-122.42, 37.77],
+    "Sacramento": [-121.49, 38.58],
+    "Fresno": [-119.79, 36.74],
+    "San Diego": [-117.16, 32.72],
+    "Las Vegas": [-115.14, 36.17],
+    "Reno": [-119.81, 39.53],
+    "Redding": [-122.39, 40.59]
+  },
+  "airports": [
+    "KLAX",
+    "KSFO",
+    "KSMF",
+    "KFAT",
+    "KSAN",
+    "KLAS",
+    "KRNO",
+    "KRDD",
+    "KONT",
+    "KBFL",
+    "KPSP",
+    "KSBP",
+    "KACV",
+    "KTRK",
+    "KSJC",
+    "KOAK"
+  ],
+  "states": {
+    "CA": "06",
+    "NV": "32"
+  },
+  "region": "CAISO",
+  "anchors": {},
+  "solar": [
+    "CA_Bodega_6_WSW",
+    "CA_Fallbrook_5_NE",
+    "CA_Merced_23_WSW",
+    "CA_Redding_12_WNW",
+    "CA_Santa_Barbara_11_W",
+    "CA_Stovepipe_Wells_1_SW",
+    "CA_Yosemite_Village_12_W",
+    "NV_Baker_5_W",
+    "NV_Denio_52_WSW",
+    "NV_Mercury_3_SSW"
+  ],
+  "forecastPoints": {
+    "Los Angeles": "LOX/155,45",
+    "San Francisco": "MTR/85,105",
+    "Sacramento": "STO/41,68",
+    "Fresno": "HNX/52,100",
+    "San Diego": "SGX/57,14",
+    "Las Vegas": "VEF/123,98",
+    "Reno": "REV/45,106",
+    "Redding": "STO/28,164"
+  }
+}

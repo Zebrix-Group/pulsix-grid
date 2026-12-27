@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import eia
 import spp
 from miso import market
 from weather import paths as weather_paths
@@ -140,7 +141,7 @@ class Cache:
 def public_path(path):
     if path == "/":
         return ROOT / "dist/index.html"
-    if path in ("/data/texas.json", "/data/miso.json", "/data/spp.json"):
+    if path[1:] in eia.MAPS:
         return CACHE / (path.split("/")[-1] + ".gz")
     if path == "/brand.png":
         return CACHE / "brand.png"
@@ -158,7 +159,10 @@ class Handler(BaseHTTPRequestHandler):
         if path[1:] in weather_paths:
             body = weather.get(weather_paths[path[1:]])
             mime = "application/json"
-        elif path in ("/api/miso/examples", "/api/spp/examples"):
+        elif path[1:] in eia.ROUTES:
+            body = json.dumps(eia.ROUTES[path[1:]](), allow_nan=False).encode()
+            mime = "application/json"
+        elif path in ("/api/miso/examples", "/api/spp/examples") or path[1:] in eia.EXAMPLES:
             from demo import example
 
             body = json.dumps(
@@ -169,6 +173,7 @@ class Handler(BaseHTTPRequestHandler):
                         None,
                         midcontinent=path == "/api/miso/examples",
                         southwest=path == "/api/spp/examples",
+                        region=eia.EXAMPLES.get(path[1:]),
                     ),
                 }
             ).encode()
@@ -212,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
-        if path in ("/data/texas.json", "/data/miso.json", "/data/spp.json"):
+        if path[1:] in eia.MAPS:
             self.send_header("Content-Encoding", "gzip")
         self.send_header(
             "Content-Security-Policy",

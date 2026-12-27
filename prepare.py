@@ -195,7 +195,7 @@ def regional_build(region, refresh):
     """Map state context separately from EIA balancing authority membership."""
     profile = json.loads(Path(__file__).with_name(f"{region}.json").read_bytes())
     states = profile["states"]
-    frame = box(-122, 20, -75, 55)
+    frame = box(-130, 18, -63, 55)
     CACHE.mkdir(exist_ok=True)
     for name in ["county.zip", "land.zip", "terrain.zip", "plants.xlsx"]:
         ensure(name, URLS[name], refresh)
@@ -257,9 +257,17 @@ def save(data, region, osm_date, stem):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--refresh", action="store_true", help="Replace cached source extracts")
-    parser.add_argument("--region", choices=["texas", "miso", "spp"], default="texas")
+    parser.add_argument(
+        "--region",
+        choices=["texas", "miso", "spp", "pjm", "caiso", "nyiso", "isone", "national"],
+        default="texas",
+    )
     args = parser.parse_args()
-    if args.region == "texas":
+    if args.region == "national":
+        from national import build_overview
+
+        build_overview(args.refresh)
+    elif args.region == "texas":
         build(args.refresh)
     else:
         regional_build(args.region, args.refresh)

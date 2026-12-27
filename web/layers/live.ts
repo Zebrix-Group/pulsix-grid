@@ -1,6 +1,6 @@
 import type { Feeds } from "../model.ts";
 import { label, priceAt, zones } from "../model.ts";
-import { profile, market, spreadId, regional } from "../region.ts";
+import { profile, market, spreadId, regional, hourly } from "../region.ts";
 import {
   parseLayer,
   shape,
@@ -64,7 +64,7 @@ export const priceSpread: LiveAdapter = {
   },
 };
 
-export const adapters: LiveAdapter[] = [priceSpread];
+export const adapters: LiveAdapter[] = hourly ? [] : [priceSpread];
 
 export function registerAdapter(
   entries: Entry[],

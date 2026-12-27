@@ -1,0 +1,44 @@
+{
+  "texas": {
+    "label": "ERCOT",
+    "codes": ["ERCO"],
+    "color": "#22ff88",
+    "center": [-99.4, 30.8]
+  },
+  "miso": {
+    "label": "MISO",
+    "codes": ["MISO"],
+    "color": "#53caff",
+    "center": [-91.3, 44.1]
+  },
+  "spp": {
+    "label": "SPP",
+    "codes": ["SWPP", "SWPW"],
+    "color": "#ffbd58",
+    "center": [-101, 38.6]
+  },
+  "pjm": {
+    "label": "PJM",
+    "codes": ["PJM"],
+    "color": "#b898ff",
+    "center": [-81, 39.3]
+  },
+  "caiso": {
+    "label": "CAISO",
+    "codes": ["CISO"],
+    "color": "#f88966",
+    "center": [-120.1, 37]
+  },
+  "nyiso": {
+    "label": "NYISO",
+    "codes": ["NYIS"],
+    "color": "#34e3d1",
+    "center": [-76, 43.7]
+  },
+  "isone": {
+    "label": "ISO-NE",
+    "codes": ["ISNE"],
+    "color": "#ff87c5",
+    "center": [-69.2, 45.4]
+  }
+}

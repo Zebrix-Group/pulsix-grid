@@ -1,26 +1,48 @@
 import texas from "../texas.json" with { type: "json" };
-import midcontinent from "../miso.json" with { type: "json" };
-import southwest from "../spp.json" with { type: "json" };
+import miso from "../miso.json" with { type: "json" };
+import spp from "../spp.json" with { type: "json" };
+import pjm from "../pjm.json" with { type: "json" };
+import caiso from "../caiso.json" with { type: "json" };
+import nyiso from "../nyiso.json" with { type: "json" };
+import isone from "../isone.json" with { type: "json" };
+import markets from "../markets.json" with { type: "json" };
 
+export { markets };
+export type ISO = keyof typeof markets;
+export const ids = Object.keys(markets) as ISO[];
+const profiles = { texas, miso, spp, pjm, caiso, nyiso, isone };
+export function parseRegion(value: string | null) {
+  return value === "national"
+    ? value
+    : value && Object.hasOwn(markets, value)
+      ? (value as ISO)
+      : "texas";
+}
 // A full page transition keeps feed, replay, WebGL and local imports isolated.
-const requested =
-  typeof location !== "undefined" &&
-  new URLSearchParams(location.search).get("region");
-export const region =
-  requested === "miso" || requested === "spp" ? requested : "texas";
+export const region = parseRegion(
+  typeof location === "undefined"
+    ? null
+    : new URLSearchParams(location.search).get("region"),
+);
 export const isMiso = region === "miso";
 export const isSpp = region === "spp";
-export const regional = isSpp || isMiso;
-export const profile = isSpp ? southwest : isMiso ? midcontinent : texas;
+export const regional = region !== "texas";
+export const hourly = ["pjm", "nyiso", "isone", "caiso"].includes(region);
+export const profile = profiles[region === "national" ? "texas" : region];
 export const stateCount =
   "states" in profile ? Object.keys(profile.states).length : 1;
 export const weatherPath = "api/weather/" + (regional ? region + "/" : "");
-export const market = profile.market;
+export const market = region === "national" ? "National" : profile.market;
 export const spreadId = market.toLowerCase() + "-price-spread";
 export function switchRegion(value: string) {
   const url = new URL(location.href);
-  if (value === "miso" || value === "spp")
-    url.searchParams.set("region", value);
-  else url.searchParams.delete("region");
+  const next = parseRegion(value);
+  if (next === "texas") url.searchParams.delete("region");
+  else url.searchParams.set("region", next);
+  if (next === "national") {
+    url.searchParams.delete("demo");
+    url.searchParams.delete("isos");
+    url.searchParams.delete("other");
+  }
   location.assign(url);
 }

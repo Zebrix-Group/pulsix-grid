@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import eia
 from demo import example
 from hosted import allowed
 
@@ -33,7 +34,7 @@ def chunks(data, region="texas"):
         name = "osm-" + hashlib.sha256(body).hexdigest()[:12] + ".json"
         data["chunks"].append(name)
         result[name] = body
-    if region in ("miso", "spp"):
+    if region != "texas":
         roads = data["layers"].pop("roads")
         data["roadChunks"] = []
         for i in range(0, len(roads), 10000):
@@ -52,7 +53,7 @@ def notices():
         Path("LICENSE").read_text(),
         "OpenStreetMap contributors · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
         "Source: ERCOT public data. Terms of Use https://www.ercot.com/help/terms",
-        "US EIA, US Census Bureau, Natural Earth",
+        "US EIA Hourly Electric Grid Monitor https://www.eia.gov/electricity/930-content/about.html, US Census Bureau, Natural Earth",
         "SPP Marketplace reports https://portal.spp.org/",
         "MISO public data https://www.misoenergy.org/markets-and-operations/rtdataapis/",
         "NOAA/NWS Aviation Weather Center METAR and NWS alerts and grid forecasts. https://www.weather.gov/disclaimer",
@@ -85,6 +86,9 @@ def build():
             "weather.py",
             "forecast.py",
             "market_data.py",
+            "eia.py",
+            "markets.json",
+            *(name + ".json" for name in eia.HOURLY),
             "spp.py",
             "spp.json",
             "miso.py",
@@ -107,7 +111,16 @@ def build():
             json.dumps({"version": 1, "sites": example(None, None, southwest=True)}),
         )
         z.writestr("dist/notices.txt", notices())
-        for region in ("texas", "miso", "spp"):
+        for region in eia.HOURLY:
+            z.writestr(
+                f"dist/{region}-examples.json",
+                json.dumps({"version": 1, "sites": example(None, None, region=region)}),
+            )
+        overview = Path(".cache/national.json.gz").read_bytes()
+        if len(overview) > 4_200_000:
+            raise ValueError("Reduce overview size")
+        z.writestr("dist/data/national.json.gz", overview)
+        for region in eia.MARKETS:
             with gzip.open(f".cache/{region}.json.gz") as src:
                 for name, blob in chunks(json.load(src), region).items():
                     z.writestr("dist/data/" + name + ".gz", blob)

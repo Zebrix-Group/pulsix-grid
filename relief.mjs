@@ -11,13 +11,13 @@ const image = await (await fromArrayBuffer(data.buffer)).getImage();
 if (image.getWidth() !== 10800 || image.getHeight() !== 5400)
   throw Error("Natural Earth grid changed");
 const grid = await image.readRasters({
-  window: [1740, 1050, 3150, 2100],
+  window: [1500, 1050, 3510, 2100],
   samples: [0],
   interleave: true,
 });
 const rad = Math.PI / 180;
 const merc = (lat) => Math.asinh(Math.tan(rad * lat));
-const png = new PNG({ width: 1410, height: 1360 });
+const png = new PNG({ width: 2010, height: 1360 });
 for (let j = 0; j < png.height; j++) {
   const lat =
     Math.atan(

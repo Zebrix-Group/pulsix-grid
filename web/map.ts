@@ -102,10 +102,10 @@ export function setup(
       type: "image",
       url: import.meta.env.BASE_URL + "assets/relief.png",
       coordinates: [
-        [-122, 55],
-        [-75, 55],
-        [-75, 18],
-        [-122, 18],
+        [-130, 55],
+        [-63, 55],
+        [-63, 18],
+        [-130, 18],
       ],
     });
     const source = (key: string, data: Feature[]) =>

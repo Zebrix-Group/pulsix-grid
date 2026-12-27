@@ -13,7 +13,7 @@ npm run build
 uv run --locked --no-dev python server.py
 ```
 
-The MISO builder makes one sequential Overpass request per state, reuses existing downloads and rejects incomplete responses. Rerun the same command after an interruption. Use regional extracts for repeated or scheduled builds. Keep generated data in the ignored `.cache` directory. The hosted package requires all three regions and includes their manifests, compressed OSM extracts and separate MISO road files fetched on zoom.
+The MISO builder makes one sequential Overpass request per state, reuses existing downloads and rejects incomplete responses. Rerun the same command after an interruption. Use regional extracts for repeated or scheduled builds. Keep generated data in the ignored `.cache` directory. The hosted package requires all seven regions and the national overview and includes their manifests, compressed OSM extracts and separate MISO road files fetched on zoom.
 
 ## What the map covers
 

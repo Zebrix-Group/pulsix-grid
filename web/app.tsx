@@ -40,6 +40,9 @@ import {
 } from "lucide-react";
 import {
   profile,
+  ids,
+  markets,
+  hourly,
   regional,
   isSpp,
   isMiso,
@@ -87,8 +90,13 @@ import { featuresOf, type Layer } from "./layers/sdk.ts";
 import { catalog, initialCatalog } from "./layers/catalog.ts";
 import { layerId, syncLayers } from "./layers/render.ts";
 import "./theme.css";
+import { National } from "./National.tsx";
+import { HourlyPanel } from "./HourlyPanel.tsx";
 import mark from "./pulsix-grid.svg?inline";
-document.title = `Pulsix Grid · ${profile.name} / ${market}`;
+document.title =
+  region === "national"
+    ? "Pulsix Grid · National"
+    : `Pulsix Grid · ${profile.name} / ${market}`;
 const base = import.meta.env.BASE_URL;
 const discordUrl = "https://discord.gg/Z3UUyvvk7K";
 const repo = "https://github.com/Zebrix-Group/pulsix-grid";
@@ -138,34 +146,43 @@ const money = (n?: number | null) => (n == null ? "—" : n.toFixed(2));
 const assetName = (key: string, p: Picked["p"]) =>
   p.name || (key === "lines" ? "Line " : "Substation ") + p.ref;
 const palette = ["#22ff88", "#48e2cc", "#5ec0f7", "#4687ac", "#6c8a81"];
-const url = isSpp
-  ? "https://portal.spp.org/pages/"
-  : isMiso
-    ? "https://public-api.misoenergy.org/api/"
-    : "https://www.ercot.com/gridmktinfo/dashboards/";
-const links = isSpp
+const url = hourly
+  ? "https://www.eia.gov/electricity/930-content/"
+  : isSpp
+    ? "https://portal.spp.org/pages/"
+    : isMiso
+      ? "https://public-api.misoenergy.org/api/"
+      : "https://www.ercot.com/gridmktinfo/dashboards/";
+const links = hourly
   ? {
-      demand: "stlf-vs-actual",
-      reserves: "operating-reserves",
-      fuel: "generation-mix-historical",
-      storage: "generation-mix-historical",
-      prices: "rtbm-lmp-by-location",
+      demand: "about.html",
+      netGeneration: "about.html",
+      interchange: "about.html",
+      fuel: "about.html",
     }
-  : isMiso
+  : isSpp
     ? {
-        demand: "RealTimeTotalLoad",
-        reserves: "CsatRealTimeReserveMargin",
-        fuel: "FuelMix/Today",
-        storage: "FuelMix/Today",
-        prices: "MarketPricing/GetLmpConsolidatedTable",
+        demand: "stlf-vs-actual",
+        reserves: "operating-reserves",
+        fuel: "generation-mix-historical",
+        storage: "generation-mix-historical",
+        prices: "rtbm-lmp-by-location",
       }
-    : {
-        demand: "supplyanddemand",
-        reserves: "gridconditions",
-        fuel: "fuelmix",
-        storage: "energystorageresources",
-        prices: "systemwideprices",
-      };
+    : isMiso
+      ? {
+          demand: "RealTimeTotalLoad",
+          reserves: "CsatRealTimeReserveMargin",
+          fuel: "FuelMix/Today",
+          storage: "FuelMix/Today",
+          prices: "MarketPricing/GetLmpConsolidatedTable",
+        }
+      : {
+          demand: "supplyanddemand",
+          reserves: "gridconditions",
+          fuel: "fuelmix",
+          storage: "energystorageresources",
+          prices: "systemwideprices",
+        };
 function Chart({ prices, z, t }: { prices: Prices; z: string; t: number }) {
   const data = prices.rt.map(([end]) => priceAt(prices, end, z));
   const vals = data.flatMap((a) => a).filter((n): n is number => n != null);
@@ -401,7 +418,7 @@ function Asset({ asset, close }: { asset: Picked; close: () => void }) {
       )}
       <p>Inventory only. Flow, loading and operating status are unavailable.</p>
       <button className="outline" onClick={close}>
-        Return to prices
+        Return to {hourly ? "hourly data" : "prices"}
       </button>
     </>
   );
@@ -419,8 +436,8 @@ function GridApp() {
     [online, setOnline] = useState(true),
     [clock, setClock] = useState(Date.now());
   const [frozen, freeze] = useState<Feeds>();
-  const [replay, setReplay] = useState<Prices>(),
-    [index, setIndex] = useState(0),
+  const replay = !!frozen;
+  const [index, setIndex] = useState(0),
     [playing, play] = useState(false);
   const [community, dispatch] = useReducer(catalog, undefined, initialCatalog);
   const activeLayers = useRef(new Map<string, Layer>());
@@ -446,10 +463,12 @@ function GridApp() {
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
-  const prices = replay ?? feeds.prices?.series;
-  const last = (prices?.rt.length ?? 1) - 1,
+  const readings = frozen ?? feeds;
+  const prices = readings.prices?.series;
+  const timeline = hourly ? readings.demand?.series : prices?.rt;
+  const last = Math.max(0, (timeline?.length ?? 0) - 1),
     idx = replay ? index : last,
-    t = prices?.rt[idx]?.[0] ?? 0;
+    t = timeline?.[idx]?.[0] ?? 0;
   const weather = useWeather(base, replay ? t : null, clock);
   const outlook = useOutlook(base, !!replay, clock, g?.layers.stations);
   const overlays = useMemo(
@@ -485,9 +504,11 @@ function GridApp() {
       {
         reserves: isMiso ? 1800 : isSpp ? 900 : 180,
         prices: regional ? 900 : 1500,
-        demand: 720,
+        demand: hourly ? 10800 : 720,
+        netGeneration: 129600,
+        interchange: 129600,
         storage: 720,
-        fuel: 720,
+        fuel: hourly ? 129600 : 720,
       }[key] *
         1000;
   const anyDelay = (Object.keys(links) as (keyof Feeds)[]).some(delayed);
@@ -576,9 +597,12 @@ function GridApp() {
       first = true;
     async function poll() {
       try {
-        const response = await fetch(base + "api/" + market.toLowerCase(), {
-          signal: AbortSignal.timeout(hosted || regional ? 22000 : 6500),
-        });
+        const response = await fetch(
+          base + "api/" + (regional ? region : "ercot"),
+          {
+            signal: AbortSignal.timeout(hosted || regional ? 22000 : 6500),
+          },
+        );
         if (!response.ok) throw Error();
         const d: Feeds = await response.json();
         setFeeds(d);
@@ -588,7 +612,10 @@ function GridApp() {
       }
       setClock(Date.now());
       if (!stopped)
-        timer = window.setTimeout(poll, hosted ? 45000 : first ? 2400 : 15000);
+        timer = window.setTimeout(
+          poll,
+          hourly ? 300000 : hosted ? 45000 : first ? 2400 : 15000,
+        );
       first = false;
     }
     poll();
@@ -737,7 +764,12 @@ function GridApp() {
         regional &&
         css === "city" &&
         innerWidth < 760 &&
-        pos[0] > (isSpp ? -98 : -93);
+        pos[0] >
+          (hourly
+            ? (profile.bounds[0][0] + profile.bounds[1][0]) / 2
+            : isSpp
+              ? -98
+              : -93);
       if (inward) el.classList.add("inward");
       const pin = new maplibregl.Marker({
         element: el,
@@ -758,25 +790,29 @@ function GridApp() {
         loc,
         "city",
         name,
-        isSpp
-          ? z
+        hourly
+          ? i < (innerWidth < 760 ? 2 : 4)
             ? 0
-            : i < 6
-              ? 5.3
-              : 5.9
-          : isMiso
-            ? innerWidth < 760 && name === "St. Louis"
-              ? 5
+            : 7
+          : isSpp
+            ? z
+              ? 0
+              : i < 6
+                ? 5.3
+                : 5.9
+            : isMiso
+              ? innerWidth < 760 && name === "St. Louis"
+                ? 5
+                : i < 6
+                  ? 0
+                  : z
+                    ? 5
+                    : 5.7
               : i < 6
                 ? 0
-                : z
-                  ? 5
-                  : 5.7
-            : i < 6
-              ? 0
-              : i < 10
-                ? 5.8
-                : 7,
+                : i < 10
+                  ? 5.8
+                  : 7,
         () => focus(map, loc, 10),
       );
       if (z && v.prices && t) {
@@ -922,36 +958,55 @@ function GridApp() {
     }
     if (input.current) input.current.value = "";
   }
-  const readings = frozen ?? feeds;
   const now = replay ? t : Infinity;
   const fuel = sample(readings.fuel?.series, now, replay ? 0 : Infinity);
-  const stats = [
-    [
-      "Demand",
-      "demand",
-      sample(readings.demand?.series, now, replay ? 0 : Infinity),
-    ],
-    [
-      isSpp
-        ? "Cleared reserves"
-        : isMiso
-          ? "Est. reserve margin"
-          : "Operating reserves",
-      "reserves",
-      sample(
-        readings.reserves?.series,
-        now,
-        replay ? (isMiso ? 900000 : isSpp ? 0 : 60000) : Infinity,
-      ),
-    ],
-    ["Wind", "fuel", fuel?.[0]],
-    ["Solar", "fuel", fuel?.[1]],
-    [
-      "Net storage",
-      "storage",
-      sample(readings.storage?.series, now, replay ? 0 : Infinity),
-    ],
-  ] as const;
+  const stats = hourly
+    ? ([
+        [
+          "Demand",
+          "demand",
+          sample(readings.demand?.series, now, replay ? 0 : Infinity),
+        ],
+        [
+          "Generation",
+          "netGeneration",
+          sample(readings.netGeneration?.series, now, replay ? 0 : Infinity),
+        ],
+        ["Wind", "fuel", fuel?.[0]],
+        ["Solar", "fuel", fuel?.[1]],
+        [
+          "Interchange",
+          "interchange",
+          sample(readings.interchange?.series, now, replay ? 0 : Infinity),
+        ],
+      ] as const)
+    : ([
+        [
+          "Demand",
+          "demand",
+          sample(readings.demand?.series, now, replay ? 0 : Infinity),
+        ],
+        [
+          isSpp
+            ? "Cleared reserves"
+            : isMiso
+              ? "Est. reserve margin"
+              : "Operating reserves",
+          "reserves",
+          sample(
+            readings.reserves?.series,
+            now,
+            replay ? (isMiso ? 900000 : isSpp ? 0 : 60000) : Infinity,
+          ),
+        ],
+        ["Wind", "fuel", fuel?.[0]],
+        ["Solar", "fuel", fuel?.[1]],
+        [
+          "Net storage",
+          "storage",
+          sample(readings.storage?.series, now, replay ? 0 : Infinity),
+        ],
+      ] as const);
 
   return (
     <div
@@ -985,9 +1040,12 @@ function GridApp() {
             switchRegion(e.currentTarget.value);
           }}
         >
-          <option value="texas">ERCOT</option>
-          <option value="miso">MISO</option>
-          <option value="spp">SPP</option>
+          <option value="national">National</option>
+          {ids.map((id) => (
+            <option key={id} value={id}>
+              {markets[id].label}
+            </option>
+          ))}
         </select>
         <div className="search">
           <Search size={18} />
@@ -1035,9 +1093,11 @@ function GridApp() {
                 : anyDelay
                   ? "Check feeds"
                   : ct(
-                      regional
-                        ? feeds.prices?.updated
-                        : feeds.reserves?.updated,
+                      hourly
+                        ? feeds.demand?.updated
+                        : regional
+                          ? feeds.prices?.updated
+                          : feeds.reserves?.updated,
                     )}
           </span>
         </div>
@@ -1093,6 +1153,11 @@ function GridApp() {
               {delayed(key) && !replay && <small> · delayed</small>}
             </label>
             <strong>{display(value)}</strong> MW
+            {hourly && !replay && (
+              <small className="hour-asof">
+                {ct(feeds[key]?.updated, true)}
+              </small>
+            )}
           </div>
         ))}
       </div>
@@ -1120,8 +1185,13 @@ function GridApp() {
         >
           {regional && (
             <small className="market-note">
-              {stateCount}-state map · Lines and substations include neighboring
-              grids. Plants use {market} balancing authority codes.
+              {region === "pjm"
+                ? "13 states + DC"
+                : stateCount === 1
+                  ? "State map"
+                  : `${stateCount}-state map`}{" "}
+              · Lines and substations include neighboring grids. Plants use{" "}
+              {market} balancing authority codes.
             </small>
           )}
           {(hosted || regional) && (
@@ -1153,26 +1223,28 @@ function GridApp() {
             select={goTwin}
             unavailable={unavailable}
           />
-          {Object.entries(layers).map(([k, title]) => (
-            <label className={"switch " + k} key={k}>
-              <input
-                type="checkbox"
-                checked={v[k as keyof Layers]}
-                onChange={(e) => {
-                  setV({ ...v, [k]: e.target.checked });
-                  if (k === picked?.layer) pick(undefined);
-                }}
-              />
-              {title}
-              <small>
-                {k === "prices"
-                  ? "$/MWh"
-                  : k === "twins"
-                    ? twins.length
-                    : display(g?.counts[k])}
-              </small>
-            </label>
-          ))}
+          {Object.entries(layers)
+            .filter(([k]) => !hourly || k !== "prices")
+            .map(([k, title]) => (
+              <label className={"switch " + k} key={k}>
+                <input
+                  type="checkbox"
+                  checked={v[k as keyof Layers]}
+                  onChange={(e) => {
+                    setV({ ...v, [k]: e.target.checked });
+                    if (k === picked?.layer) pick(undefined);
+                  }}
+                />
+                {title}
+                <small>
+                  {k === "prices"
+                    ? "$/MWh"
+                    : k === "twins"
+                      ? twins.length
+                      : display(g?.counts[k])}
+                </small>
+              </label>
+            ))}
           <div className="voltage">
             <strong>Plant type</strong>
             <select
@@ -1285,7 +1357,7 @@ function GridApp() {
                   : selected
                     ? "Building twin"
                     : "Asset details"
-                : market + " prices"
+                : market + (hourly ? " hourly" : " prices")
           }
           icon={picked ? <Box /> : <Bolt />}
           open={right}
@@ -1298,7 +1370,7 @@ function GridApp() {
           {picked ? (
             <>
               <button className="back" onClick={() => pick(undefined)}>
-                ← {market} prices
+                ← {market} {hourly ? "hourly" : "prices"}
               </button>
               {selectedEntry &&
               communityFeature &&
@@ -1359,6 +1431,8 @@ function GridApp() {
                 <Asset asset={picked} close={() => pick(undefined)} />
               )}
             </>
+          ) : hourly ? (
+            <HourlyPanel readings={readings} t={t} replay={replay} />
           ) : (
             <>
               <small className="stamp">
@@ -1433,12 +1507,12 @@ function GridApp() {
         <div className="timeline panel">
           <button
             aria-label={playing ? "Pause" : "Play intervals"}
-            disabled={!prices}
+            disabled={!timeline?.length}
             onClick={() => {
-              if (!prices) return;
+              if (!timeline?.length) return;
               if (!playing) {
                 freeze(readings);
-                setReplay(prices);
+
                 if (idx === last) setIndex(0);
               }
               play(!playing);
@@ -1452,10 +1526,10 @@ function GridApp() {
             max={last}
             value={idx}
             aria-label="Interval ending"
-            disabled={!prices}
+            disabled={!timeline?.length}
             onChange={(e) => {
               freeze(readings);
-              setReplay(prices);
+
               setIndex(+e.target.value);
               play(false);
             }}
@@ -1470,10 +1544,9 @@ function GridApp() {
             onClick={() => {
               play(false);
               freeze(undefined);
-              setReplay(undefined);
             }}
           >
-            {anyDelay ? "Latest" : "Live"}
+            {hourly || anyDelay ? "Latest" : "Live"}
           </button>
         </div>
         <div className="credit">
@@ -1521,8 +1594,13 @@ function GridApp() {
           >
             NWS alerts
           </a>
-          . Market times use {isMiso ? "fixed EST (UTC−5)" : "Central time"}.
-          Station readings can lag. Alert polygons show warning areas, not
+          . Market times use{" "}
+          {hourly
+            ? profile.timezone
+            : isMiso
+              ? "fixed EST (UTC−5)"
+              : "Central time"}
+          . Station readings can lag. Alert polygons show warning areas, not
           radar. Check official warnings for safety decisions.
         </p>
         <p>
@@ -1547,7 +1625,14 @@ function GridApp() {
           #help with a link to your public issue or pull request. You can also
           contribute directly on GitHub.
         </p>
-        {isSpp ? (
+        {hourly ? (
+          <p>
+            Source{" "}
+            <a href={url + "about.html"}>EIA Hourly Electric Grid Monitor</a>.
+            The map covers whole states. Plants use EIA balancing authority
+            codes. A nearby line does not establish a service connection.
+          </p>
+        ) : isSpp ? (
           <p>
             Source <a href="https://portal.spp.org/">SPP Marketplace</a>. Pulsix
             Grid is independent of SPP. Lines, substations and weather span 17
@@ -1594,15 +1679,26 @@ function GridApp() {
         {Object.entries(links).map(([k, slug]) => (
           <div className="feed" key={k}>
             <a href={url + slug} target="_blank" rel="noreferrer">
-              {market} {k}
+              {market} {k === "netGeneration" ? "net generation" : k}
             </a>
             <small>
               {ct(feeds[k as keyof Feeds]?.updated, true)} ·{" "}
-              {delayed(k as keyof Feeds) ? "Delayed or missing" : "Current"}
+              {delayed(k as keyof Feeds)
+                ? "Delayed or missing"
+                : hourly
+                  ? "Reported"
+                  : "Current"}
             </small>
           </div>
         ))}
-        {isSpp ? (
+        {hourly ? (
+          <p>
+            Hourly averages use the end of each reporting hour. Wind and solar
+            can lag demand. Day-ahead demand forecasts cover available hours
+            only. The market operator does not supply direct prices or reserve
+            data to this view.
+          </p>
+        ) : isSpp ? (
           <p>
             Five-minute RT and hourly DA hub prices use interval ends in Central
             time. System totals require simultaneous SPP and SWPW readings.
@@ -1662,4 +1758,6 @@ function GridApp() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<GridApp />);
+createRoot(document.getElementById("root")!).render(
+  region === "national" ? <National /> : <GridApp />,
+);
