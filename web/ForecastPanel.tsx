@@ -16,7 +16,7 @@ import {
 } from "./forecast.ts";
 import { timeLabel } from "./weather.ts";
 
-import { isMiso, market, weatherPath } from "./region.ts";
+import { regional, market, weatherPath } from "./region.ts";
 export function useOutlook(
   base: string,
   replay: boolean,
@@ -294,13 +294,13 @@ export function ForecastPanel({
               inputs.
             </small>
             <small>
-              {market} demand {isMiso ? "retrieved" : ""} ·{" "}
+              {market} demand {regional ? "retrieved" : ""} ·{" "}
               {data.demandUpdated
                 ? timeLabel(data.demandUpdated)
                 : "Unavailable"}
             </small>
             <small>
-              Wind and solar {isMiso ? "retrieved" : ""} ·{" "}
+              Wind and solar {regional ? "retrieved" : ""} ·{" "}
               {data.renewablesUpdated
                 ? timeLabel(data.renewablesUpdated)
                 : "Unavailable"}

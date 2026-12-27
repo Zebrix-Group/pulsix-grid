@@ -33,7 +33,7 @@ def chunks(data, region="texas"):
         name = "osm-" + hashlib.sha256(body).hexdigest()[:12] + ".json"
         data["chunks"].append(name)
         result[name] = body
-    if region == "miso":
+    if region in ("miso", "spp"):
         roads = data["layers"].pop("roads")
         data["roadChunks"] = []
         for i in range(0, len(roads), 10000):
@@ -53,6 +53,7 @@ def notices():
         "OpenStreetMap contributors · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
         "Source: ERCOT public data. Terms of Use https://www.ercot.com/help/terms",
         "US EIA, US Census Bureau, Natural Earth",
+        "SPP Marketplace reports https://portal.spp.org/",
         "MISO public data https://www.misoenergy.org/markets-and-operations/rtdataapis/",
         "NOAA/NWS Aviation Weather Center METAR and NWS alerts and grid forecasts. https://www.weather.gov/disclaimer",
         "NOAA NCEI USCRN solar radiation. Diamond et al. (2013). https://www.ncei.noaa.gov/access/crn/products.html",
@@ -83,6 +84,9 @@ def build():
             "server.py",
             "weather.py",
             "forecast.py",
+            "market_data.py",
+            "spp.py",
+            "spp.json",
             "miso.py",
             "miso.json",
             "texas.json",
@@ -98,8 +102,12 @@ def build():
             "dist/miso-examples.json",
             json.dumps({"version": 1, "sites": example(None, None, midcontinent=True)}),
         )
+        z.writestr(
+            "dist/spp-examples.json",
+            json.dumps({"version": 1, "sites": example(None, None, southwest=True)}),
+        )
         z.writestr("dist/notices.txt", notices())
-        for region in ("texas", "miso"):
+        for region in ("texas", "miso", "spp"):
             with gzip.open(f".cache/{region}.json.gz") as src:
                 for name, blob in chunks(json.load(src), region).items():
                     z.writestr("dist/data/" + name + ".gz", blob)

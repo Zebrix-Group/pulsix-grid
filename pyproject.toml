@@ -2,7 +2,9 @@
 name = "pulsix-grid"
 version = "0.1.0"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "tzdata>=2026.6 ; sys_platform == 'win32'",
+]
 [dependency-groups]
 build = ["openpyxl>=3.1.5", "shapely>=2.1", "pyshp>=3.0"]
 dev = ["pytest>=8", "ruff>=0.12"]

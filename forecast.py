@@ -1,11 +1,9 @@
-"""On-demand ERCOT hour-ending forecasts and sampled NWS grid forecasts."""
+"""On-demand market hour-ending forecasts and sampled NWS grid forecasts."""
 
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-
-import miso
 
 HOUR = 3_600_000
 ERCOT = "https://www.ercot.com/api/1/services/read/dashboards/"
@@ -91,13 +89,13 @@ def location(name, doc, ends, now, locations=SITES):
     return {"name": name, "coordinates": [lon, lat], "updated": updated, **fields}
 
 
-def outlook(now, read, errors, midcontinent=False):
+def outlook(now, read, errors, adapter=None):
     locations = SITES
     sources = ["supply-demand", "combine-wind-solar"]
-    if midcontinent:
+    if adapter:
         locations = {
-            name: (cell, *miso.PROFILE["cities"][name])
-            for name, cell in miso.PROFILE["forecastPoints"].items()
+            name: (cell, *adapter.PROFILE["cities"][name])
+            for name, cell in adapter.PROFILE["forecastPoints"].items()
         }
         sources = ["demand", "renewable"]
     now = int(now * 1000)
@@ -110,8 +108,8 @@ def outlook(now, read, errors, midcontinent=False):
                 return location(
                     key, json.loads(read(NWS + locations[key][0])), ends, now, locations
                 )
-            if midcontinent:
-                return miso.forecast(key)
+            if adapter:
+                return adapter.forecast(key)
             return grid(json.loads(read(ERCOT + key + ".json")), key == "supply-demand", now)
         except errors:
             return None

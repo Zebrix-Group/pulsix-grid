@@ -1,6 +1,6 @@
 import type { Feeds } from "../model.ts";
 import { label, priceAt, zones } from "../model.ts";
-import { profile, market, spreadId, isMiso } from "../region.ts";
+import { profile, market, spreadId, regional } from "../region.ts";
 import {
   parseLayer,
   shape,
@@ -30,7 +30,7 @@ export const priceSpread: LiveAdapter = {
     color: "#ff9880",
     source:
       market + " · regional RT minus day-ahead, approximate label positions",
-    license: isMiso ? "MISO public data" : "ERCOT Terms of Use",
+    license: regional ? market + " public data" : "ERCOT Terms of Use",
     observation: "inferred",
     freshForMinutes: 25,
   },
@@ -53,7 +53,7 @@ export const priceSpread: LiveAdapter = {
         continue;
       features.push({
         id: zone.toLowerCase(),
-        label: label(zone) + (isMiso ? " hub" : " region"),
+        label: label(zone) + (regional ? " hub" : " region"),
         value: Math.round((rt - da) * 100) / 100,
         geometry: { type: "Point", coordinates: [coords[0], coords[1]] },
       });

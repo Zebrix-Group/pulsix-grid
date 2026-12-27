@@ -7,6 +7,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import spp
 from miso import market
 from server import ROOT, Cache
 from weather import paths as weather_paths
@@ -42,9 +43,11 @@ def allowed(path):
         "index.html",
         "data/texas.json",
         "data/miso.json",
+        "data/spp.json",
         "notices.txt",
         "examples.json",
         "miso-examples.json",
+        "spp-examples.json",
     } or bool(
         re.fullmatch(
             r"assets/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg)|data/(?:osm|roads)-[0-9a-f]{12}\.json",
@@ -86,8 +89,9 @@ def handler(event, _context):
     elif path == "api/config":
         body = b'{"meters":0,"badge":false}'
         ext = "json"
-    elif path == "api/miso":
-        body = json.dumps(market.snapshot(), allow_nan=False).encode()
+    elif path in ("api/miso", "api/spp"):
+        provider = spp.market if path == "api/spp" else market
+        body = json.dumps(provider.snapshot(), allow_nan=False).encode()
         ext = "json"
         headers["cache-control"] = "public,max-age=60"
     elif path == "api/ercot":
@@ -95,6 +99,8 @@ def handler(event, _context):
         ext = "json"
         headers["cache-control"] = "public,max-age=25"
     else:
+        if path == "api/spp/examples":
+            path = "spp-examples.json"
         if path == "api/miso/examples":
             path = "miso-examples.json"
         if path == "api/examples":
