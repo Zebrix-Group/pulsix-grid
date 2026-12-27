@@ -1,0 +1,33 @@
+{
+  "name": "pulsix-grid",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && node relief.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "build:hosted": "tsc --noEmit && vite build --base=/grid/map/ && node relief.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "lucide-react": "^0.562.0",
+    "maplibre-gl": "^5.17.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "fflate": "^0.8.4",
+    "geotiff": "^3.0.5",
+    "pngjs": "^7.0.0",
+    "prettier": "^3.7.4",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/Zebrix-Group/pulsix-grid",
+  "homepage": "https://pulsixenergy.ai/grid/map"
+}

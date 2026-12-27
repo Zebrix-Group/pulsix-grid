@@ -1,0 +1,1238 @@
+import { useEffect, useState, useMemo, useRef, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import maplibregl from "maplibre-gl";
+import {
+  Search,
+  Sun,
+  Moon,
+  Box,
+  ChevronUp,
+  Layers3,
+  Bolt,
+  Plus,
+  Minus,
+  Maximize,
+  Navigation2,
+  Play,
+  Pause,
+  X,
+  ExternalLink,
+  Activity,
+  Download,
+  Trash2,
+} from "lucide-react";
+import profile from "../texas.json" with { type: "json" };
+import {
+  anchors,
+  change,
+  cities,
+  drawTwins,
+  fit,
+  focus,
+  locate,
+  setup,
+  visibility,
+  type Layers,
+} from "./map.ts";
+import {
+  ct,
+  display,
+  label,
+  parseTwin,
+  priceAt,
+  sample,
+  usd,
+  zones,
+  type Grid,
+  type Twin,
+  type Feeds,
+  type Prices,
+} from "./model.ts";
+import "@fontsource-variable/inter/index.css";
+import "@fontsource-variable/jetbrains-mono/index.css";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { MeterPanel, Portfolio } from "./MeterPanel.tsx";
+import { parsePortfolio, type MeterTwin } from "./meter.ts";
+import "./theme.css";
+import mark from "./pulsix-grid.svg?inline";
+const base = import.meta.env.BASE_URL;
+const repo = "https://github.com/Zebrix-Group/pulsix-grid";
+const hosted = base !== "/";
+const exampleMode =
+  hosted && new URLSearchParams(location.search).get("demo") === "1";
+async function fetchGrid() {
+  const response = await fetch(base + "data/texas.json");
+  if (!response.ok) throw Error();
+  const grid = (await response.json()) as Grid & { chunks?: string[] };
+  if (grid.chunks) {
+    const parts = await Promise.all(
+      grid.chunks.map(async (name) => {
+        if (!/^osm-[0-9a-f]{12}\.json$/.test(name)) throw Error();
+        const res = await fetch(base + "data/" + name);
+        if (!res.ok) throw Error();
+        return res.json();
+      }),
+    );
+    grid.layers.lines = parts.flatMap((x) => x.lines);
+    grid.layers.stations = parts.flatMap((x) => x.stations);
+    if (
+      grid.layers.lines.length !== grid.counts.lines ||
+      grid.layers.stations.length !== grid.counts.stations
+    )
+      throw Error();
+  }
+  return grid;
+}
+
+type Picked = { layer: string; p: Record<string, any> };
+const layers = {
+  lines: "Transmission",
+  stations: "Substations",
+  plants: "Power plants",
+  counties: "County lines",
+  twins: "Building twins",
+  prices: "Zone prices",
+};
+const money = (n?: number | null) => (n == null ? "—" : n.toFixed(2));
+const assetName = (key: string, p: Picked["p"]) =>
+  p.name || (key === "lines" ? "Line " : "Substation ") + p.ref;
+const palette = ["#22ff88", "#48e2cc", "#5ec0f7", "#4687ac", "#6c8a81"];
+const url = "https://www.ercot.com/gridmktinfo/dashboards/";
+const links = {
+  demand: "supplyanddemand",
+  reserves: "gridconditions",
+  fuel: "fuelmix",
+  storage: "energystorageresources",
+  prices: "systemwideprices",
+};
+function Chart({ prices, z, t }: { prices: Prices; z: string; t: number }) {
+  const data = prices.rt.map(([end]) => priceAt(prices, end, z));
+  const vals = data.flatMap((a) => a).filter((n): n is number => n != null);
+  if (!vals.length) return null;
+  const hi = Math.max(...vals),
+    lo = Math.min(...vals);
+  const start = prices.rt[0][0],
+    span = Math.max(900000, prices.rt.at(-1)![0] - start);
+  const x = (i: number) => 42 + (197 * (prices.rt[i][0] - start)) / span,
+    y = (n: number) => 5 + (57 * (hi - n)) / Math.max(0.01, hi - lo);
+  return (
+    <div className="chart">
+      <div className="legend">
+        <b>{label(z)}</b>
+        <span>Real-time</span>
+        <span>Day-ahead</span>
+      </div>
+      <svg
+        viewBox="0 0 244 68"
+        role="img"
+        aria-label={label(z) + " wholesale prices in dollars per MWh"}
+      >
+        {[5, 33, 62].map((c) => (
+          <g key={c}>
+            <path stroke="var(--border)" d={"M42 " + c + "H239"} />
+            <text
+              x="37"
+              y={c + 3}
+              textAnchor="end"
+              fontSize="9"
+              fill="var(--soft)"
+            >
+              {money(hi - ((hi - lo) * (c - 5)) / 57)}
+            </text>
+          </g>
+        ))}
+        {[1, 0].map((k) => (
+          <path
+            key={k}
+            stroke={k ? "var(--muted)" : "var(--accent)"}
+            strokeWidth={k ? 1.4 : 2}
+            fill="none"
+            d={data
+              .map((r, i) =>
+                r[k] == null
+                  ? ""
+                  : (!i ||
+                    data[i - 1][k] == null ||
+                    prices.rt[i][0] - prices.rt[i - 1][0] > 900000
+                      ? "M"
+                      : "L") +
+                    x(i) +
+                    " " +
+                    y(r[k]),
+              )
+              .join(" ")}
+          />
+        ))}
+        <path
+          stroke="var(--text)"
+          strokeDasharray="3 2"
+          d={"M" + x(prices.rt.findIndex(([end]) => end === t)) + " 0v68"}
+        />
+      </svg>
+      <div className="legend">
+        <span>{ct(prices.rt[0][0])}</span>
+        <span>{ct(prices.rt.at(-1)?.[0])}</span>
+      </div>
+    </div>
+  );
+}
+function Panel({
+  title,
+  icon,
+  open,
+  toggle,
+  children,
+  side,
+}: {
+  title: string;
+  icon: ReactNode;
+  open: boolean;
+  toggle: () => void;
+  children: ReactNode;
+  side: string;
+}) {
+  return (
+    <aside className={side + " panel " + (open ? "expanded" : "")}>
+      <button className="heading" aria-expanded={open} onClick={toggle}>
+        {icon}
+        {title}
+        <ChevronUp size={17} />
+      </button>
+      {open && children}
+    </aside>
+  );
+}
+function TwinInfo({
+  t,
+  remove,
+  g,
+  zoom,
+}: {
+  zoom: (wide: boolean) => void;
+  t: Twin;
+  remove: () => void;
+  g: Grid;
+}) {
+  const names = Object.keys(t.lanes),
+    [lane, setLane] = useState(names[0] ?? ""),
+    [hour, setHour] = useState(0);
+  const kw = t.lanes[lane];
+  function download() {
+    const uri = URL.createObjectURL(
+      new Blob([usd(t, lane, g)], { type: "text/plain" }),
+    );
+    const a = document.createElement("a");
+    a.href = uri;
+    a.download = "grid-context.usda";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(uri), 5000);
+  }
+  return (
+    <>
+      <h3>{t.name}</h3>
+      <p>{t.heights.length} footprints · Local twin</p>
+      <div className="views">
+        <button onClick={() => zoom(false)}>Building</button>
+        <button onClick={() => zoom(true)}>Nearby grid</button>
+      </div>
+      {kw && (
+        <>
+          <label>
+            EnergyPlus scenario
+            <select
+              value={lane}
+              onChange={(e) => {
+                setLane(e.target.value);
+                setHour(0);
+              }}
+            >
+              {names.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <p>
+            Simulation hour {hour + 1} ·{" "}
+            <strong>{kw[hour].toFixed(1)} kW</strong>
+          </p>
+          <input
+            aria-label="Simulation hour"
+            type="range"
+            min="0"
+            max={kw.length - 1}
+            value={hour}
+            onChange={(e) => setHour(+e.target.value)}
+          />
+          <small>Modeled year, independent of the ERCOT clock.</small>
+        </>
+      )}
+      <button className="outline" onClick={download}>
+        <Download />
+        OpenUSD context
+      </button>
+      <small>
+        Save beside {lane ? "twin-" + lane : "site"}.usda. Includes nearby
+        mapped line segments and substation points.
+      </small>
+      <button className="remove" onClick={remove}>
+        <Trash2 />
+        Remove twin
+      </button>
+    </>
+  );
+}
+function Asset({ asset, close }: { asset: Picked; close: () => void }) {
+  const { layer, p } = asset;
+  const plant = layer === "plants";
+  return (
+    <>
+      <h3>{assetName(layer, p)}</h3>
+      <p>
+        {plant
+          ? "EIA plant " + p.ref
+          : layer === "lines"
+            ? "Mapped line"
+            : "Mapped substation"}
+      </p>
+      {p.operator && <p>{p.operator}</p>}
+      {plant ? (
+        <>
+          <strong>{p.mw} MW nameplate</strong>
+          <p>
+            {Array.isArray(p.technology)
+              ? p.technology.join(" · ")
+              : JSON.parse(p.technology).join(" · ")}
+          </p>
+          <small>Balancing authority · {p.area || "Unknown"}</small>
+        </>
+      ) : (
+        <>
+          <strong>
+            {p.volts
+              ? p.volts
+                  .split(";")
+                  .map((v: string) =>
+                    Number.isFinite(+v) ? +v / 1000 + " kV" : v,
+                  )
+                  .join(" / ")
+              : "Voltage unknown"}
+          </strong>
+          <p>OSM {p.ref}</p>
+        </>
+      )}
+      <p>Inventory only. Flow, loading and operating status are unavailable.</p>
+      <button className="outline" onClick={close}>
+        Return to prices
+      </button>
+    </>
+  );
+}
+function GridApp() {
+  const [g, setG] = useState<Grid>(),
+    [map, setMap] = useState<maplibregl.Map>(),
+    [chunks, setChunks] = useState<string[]>([]);
+  const [tech, filterTech] = useState("");
+  const [v, setV] = useState<Layers>(visibility),
+    [kv, setKV] = useState(0),
+    [zone, setZone] = useState("North"),
+    [pitch, setPitch] = useState(false);
+  const [feeds, setFeeds] = useState<Feeds>({}),
+    [online, setOnline] = useState(true),
+    [clock, setClock] = useState(Date.now());
+  const [frozen, freeze] = useState<Feeds>();
+  const [replay, setReplay] = useState<Prices>(),
+    [index, setIndex] = useState(0),
+    [playing, play] = useState(false);
+  const [imports, setTwins] = useState<Twin[]>([]);
+  const [sites, setSites] = useState<MeterTwin[]>([]);
+  const [unavailable, setUnavailable] = useState(0);
+  const [meterLoading, setMeterLoading] = useState(false);
+  const twins = useMemo(() => [...sites, ...imports], [sites, imports]);
+  const [picked, pick] = useState<Picked>(),
+    [error, fail] = useState(""),
+    [q, search] = useState("");
+  const [light, theme] = useState(false),
+    [left, L] = useState(innerWidth > 1050),
+    [right, R] = useState(innerWidth > 1050);
+  const container = useRef<HTMLDivElement>(null),
+    input = useRef<HTMLInputElement>(null),
+    dialog = useRef<HTMLDialogElement>(null);
+  const prices = replay ?? feeds.prices?.series;
+  const last = (prices?.rt.length ?? 1) - 1,
+    idx = replay ? index : last,
+    t = prices?.rt[idx]?.[0] ?? 0;
+  const metered = sites.find(
+    (a) => a.key === picked?.p.ref && picked.layer === "twins",
+  );
+  const selected = imports.find(
+    (a) => a.key === picked?.p.ref && picked.layer === "twins",
+  );
+  const delayed = (key: keyof Feeds) =>
+    !online ||
+    feeds[key]?.error ||
+    clock -
+      Math.min(
+        feeds[key]?.updated ?? 0,
+        (key === "prices" ? feeds.prices?.series?.rt : feeds[key]?.series)?.at(
+          -1,
+        )?.[0] ?? 0,
+      ) >
+      { reserves: 180, prices: 1500, demand: 720, storage: 720, fuel: 720 }[
+        key
+      ] *
+        1000;
+  const anyDelay = (Object.keys(links) as (keyof Feeds)[]).some(delayed);
+  function show(layer: string, p: Picked["p"]) {
+    pick(layer ? { layer, p } : undefined);
+    if (layer) {
+      R(true);
+      if (innerWidth <= 1050) L(false);
+    }
+  }
+  useEffect(() => {
+    fetchGrid()
+      .then((grid) => {
+        setG(grid);
+        setChunks(grid.chunks ?? []);
+      })
+      .catch(() =>
+        fail(
+          hosted
+            ? "Texas layers unavailable. Reload to retry."
+            : "Texas layers unavailable. Run prepare.py, then reload.",
+        ),
+      );
+    let privateTimer = 0;
+    async function refreshMeters(expected: number) {
+      try {
+        const r = await fetch(
+          base + (exampleMode ? "api/examples" : "api/meters"),
+          {
+            cache: "no-store",
+            headers: { "X-Grid-View": "meter-v1" },
+            signal: AbortSignal.timeout(30000),
+          },
+        );
+        if (!r.ok) throw Error();
+        const portfolio = parsePortfolio(await r.json());
+        if (!stopped) {
+          setSites(portfolio);
+          setUnavailable(Math.max(0, expected - portfolio.length));
+        }
+      } catch {
+        if (!stopped) {
+          setSites([]);
+          setUnavailable(expected);
+        }
+      }
+      if (!stopped)
+        privateTimer = window.setTimeout(() => refreshMeters(expected), 300000);
+    }
+    fetch(base + "api/config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (exampleMode) d.meters = 3;
+        if (d.meters && !stopped) {
+          setMeterLoading(true);
+          refreshMeters(d.meters).finally(() => setMeterLoading(false));
+        }
+      })
+      .catch(() => {});
+    let stopped = false,
+      timer: number,
+      first = true;
+    async function poll() {
+      try {
+        const response = await fetch(base + "api/ercot", {
+          signal: AbortSignal.timeout(hosted ? 22000 : 6500),
+        });
+        if (!response.ok) throw Error();
+        const d: Feeds = await response.json();
+        setFeeds(d);
+        setOnline(true);
+      } catch {
+        setOnline(false);
+      }
+      setClock(Date.now());
+      if (!stopped)
+        timer = window.setTimeout(poll, hosted ? 45000 : first ? 2400 : 15000);
+      first = false;
+    }
+    poll();
+    return () => {
+      stopped = true;
+      clearTimeout(privateTimer);
+      clearTimeout(timer);
+    };
+  }, []);
+  useEffect(() => {
+    if (!g) return;
+    try {
+      const m = setup(
+        container.current!,
+        g,
+        (m) => {
+          setMap(m);
+          m.on("pitchend", () => setPitch(m.getPitch() > 0));
+        },
+        show,
+      );
+      m.on("error", (e) => fail("Map error · " + e.error.message.slice(0, 95)));
+      return () => m.remove();
+    } catch {
+      fail(
+        "WebGL 2 is required. Open this local address in a hardware-accelerated browser.",
+      );
+    }
+  }, [g]);
+  useEffect(() => {
+    if (map) change(map, v, kv, tech, picked?.layer, picked?.p.ref);
+  }, [map, v, kv, tech, picked]);
+  useEffect(() => {
+    if (map) drawTwins(map, twins);
+  }, [map, twins]);
+  useEffect(() => {
+    if (!playing) return;
+    if (idx >= last) {
+      play(false);
+      return;
+    }
+    const timer = setTimeout(() => setIndex(idx + 1), 800);
+    return () => clearTimeout(timer);
+  }, [idx, last, playing]);
+  function jump(name: string) {
+    setZone(name);
+    pick(undefined);
+    R(true);
+    if (innerWidth <= 1050) L(false);
+  }
+  function goTwin(twin: Twin) {
+    setV((prev) => ({ ...prev, twins: true }));
+    show("twins", { ref: twin.key });
+    if (map)
+      focus(
+        map,
+        twin.origin,
+        sites.find((x) => x.key === twin.key)?.meter.zoom ?? 16.5,
+        52,
+      );
+    document.querySelector("aside.right")?.scrollTo(0, 0);
+  }
+  useEffect(() => {
+    if (!map) return;
+    const markers: maplibregl.Marker[] = [];
+    function marker(
+      pos: [number, number],
+      css: string,
+      txt: string,
+      zoom: number,
+      action?: () => void,
+    ) {
+      const el = document.createElement(action ? "button" : "span");
+      el.className = css;
+      el.textContent = txt;
+      el.dataset.title = txt;
+      if (css === "city" && txt === "Houston") el.classList.add("coast");
+      if (action)
+        el.onclick = (e) => {
+          e.stopPropagation();
+          action();
+        };
+      el.dataset.min = String(zoom);
+      const pin = new maplibregl.Marker({
+        element: el,
+        anchor: "left",
+        offset: [5, 0],
+      })
+        .setLngLat(pos)
+        .addTo(map!);
+      markers.push(pin);
+      el.setAttribute("aria-label", txt);
+      return el;
+    }
+    Object.entries(cities).forEach(([name, loc], i) => {
+      const z = Object.keys(anchors).find(
+        (z) => anchors[z].join() === loc.join(),
+      );
+      const m = marker(loc, "city", name, i < 6 ? 0 : i < 10 ? 5.8 : 7, () =>
+        focus(map, loc, 10),
+      );
+      if (z && v.prices && t) {
+        const s = document.createElement("b");
+        s.textContent = money(priceAt(prices, t, z)[0]);
+        m.append(s);
+        s.setAttribute("aria-label", label(z) + " RT");
+        m.title = label(z) + " regional RT $/MWh · schematic label";
+      }
+    });
+    if (v.prices && t)
+      for (const z of ["Lcra", "Raybn"]) {
+        const badge = marker(
+          anchors[z],
+          "city extra",
+          label(z) + " " + money(priceAt(prices, t, z)[0]),
+          7.3,
+          () => jump(z),
+        );
+        badge.title = "Regional RT $/MWh · schematic label";
+      }
+    for (const [name, x, y] of [
+      ["OKLAHOMA", -98, 35.6],
+      ["MEXICO", -103, 27.8],
+      ["GULF OF MEXICO", -95, 27.7],
+      ["NEW MEXICO", -106, 34.4],
+    ] as const)
+      marker([x, y], "state", name, 0);
+    if (v.twins)
+      twins.forEach((t, i) => {
+        const metered = i < sites.length;
+        const pin = marker(
+          t.origin,
+          metered ? "pin metered" : "pin",
+          t.name,
+          0,
+          () => goTwin(t),
+        );
+        if (metered) {
+          pin.dataset.rank = String(i + 1);
+          pin.title = t.name + " · Open meter usage";
+        }
+      });
+    function sync() {
+      const occupied: { x: number; y: number }[] = [];
+      for (const m of markers) {
+        const el = m.getElement();
+        el.hidden =
+          map!.getZoom() < Number(el.dataset.min) ||
+          (el.classList.contains("state") && map!.getZoom() > 7);
+        if (el.dataset.rank) {
+          const z = map!.getZoom();
+          el.hidden = z > 14;
+          el.classList.toggle("compact", z < 9);
+          const p = map!.project(m.getLngLat());
+          const initial = p.y;
+          while (
+            occupied.some(
+              (o) =>
+                Math.abs(o.y - p.y) < 30 &&
+                Math.abs(o.x - p.x) < (z < 9 ? 34 : 155),
+            )
+          )
+            p.y += 31;
+          occupied.push(p);
+          m.setOffset([z < 9 ? -13 : 4, p.y - initial]);
+        }
+      }
+    }
+    sync();
+    map.on("zoom", sync);
+    return () => {
+      map.off("zoom", sync);
+      markers.forEach((m) => m.remove());
+    };
+  }, [map, t, v.prices, v.twins, twins, sites, prices?.rt.at(-1)?.[0]]);
+  const results = useMemo(() => {
+    if (!g || !q.trim()) return [];
+    const key = q.trim().toLowerCase();
+    const list = twins
+      .filter((t) => t.name.toLowerCase().includes(key))
+      .map((t) => ({
+        layer: "twins",
+        p: { name: t.name, ref: t.key } as Record<string, any>,
+        f: undefined as import("geojson").Feature | undefined,
+        score: -1,
+      }));
+    for (const layer of ["places", "plants", "stations", "lines"]) {
+      for (const f of g.layers[layer]) {
+        const p = f.properties!;
+        if ((p.name && p.name.toLowerCase().includes(key)) || p.ref === key)
+          list.push({
+            layer,
+            p,
+            f,
+            score: p.name?.toLowerCase() === key ? 0 : 1,
+          });
+      }
+    }
+    return list.sort((a, b) => a.score - b.score).slice(0, 8);
+  }, [q, g, twins]);
+  function choose({ layer, p, f }: (typeof results)[number]) {
+    search("");
+    if (layer === "twins") {
+      goTwin(twins.find((x) => x.key === p.ref)!);
+      return;
+    }
+    if (map && f) focus(map, locate(f), layer === "places" ? 10 : 13);
+    if (layer !== "places") {
+      setV({ ...v, [layer]: true });
+      if (layer === "lines") setKV(0);
+      if (layer === "plants") filterTech("");
+      show(layer, p);
+    } else pick(undefined);
+  }
+  async function load(files: FileList | null) {
+    if (!files?.length) return;
+    try {
+      const imported = await Promise.all(
+        Array.from(files, async (file) => {
+          if (file.size > 12000000) throw Error();
+          return parseTwin(JSON.parse(await file.text()));
+        }),
+      );
+      if (imported.some((t) => t.key.startsWith("meter:"))) throw Error();
+      const all = new Map([...imports, ...imported].map((x) => [x.key, x]));
+      setTwins([...all.values()]);
+      goTwin(imported.at(-1)!);
+      fail("");
+    } catch {
+      fail(
+        "Choose scene.json with a site origin, footprints and optional simulation lanes.",
+      );
+    }
+    if (input.current) input.current.value = "";
+  }
+  const readings = frozen ?? feeds;
+  const now = replay ? t : Infinity;
+  const fuel = sample(readings.fuel?.series, now, replay ? 0 : Infinity);
+  const stats = [
+    [
+      "Demand",
+      "demand",
+      sample(readings.demand?.series, now, replay ? 0 : Infinity),
+    ],
+    [
+      "Operating reserves",
+      "reserves",
+      sample(readings.reserves?.series, now, replay ? 60000 : Infinity),
+    ],
+    ["Wind", "fuel", fuel?.[0]],
+    ["Solar", "fuel", fuel?.[1]],
+    [
+      "Net storage",
+      "storage",
+      sample(readings.storage?.series, now, replay ? 0 : Infinity),
+    ],
+  ] as const;
+
+  return (
+    <div
+      className="grid"
+      data-theme={light ? "light" : "dark"}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        load(e.dataTransfer.files);
+      }}
+    >
+      <header>
+        <div className="brand">
+          <img src={mark} alt="" width="36" height="36" />
+          <span>
+            PULSIX <em>GRID</em>
+          </span>
+        </div>
+        <strong className="market">
+          {profile.name} / {profile.market}
+        </strong>
+        <div className="search">
+          <Search size={18} />
+          <input
+            placeholder="Search places and assets"
+            aria-label="Search places and assets"
+            value={q}
+            onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") search("");
+              if (e.key === "Enter" && results.length) choose(results[0]);
+            }}
+          />
+          {q && (
+            <>
+              <button aria-label="Clear search" onClick={() => search("")}>
+                <X />
+              </button>
+              <div className="results panel">
+                {results.length
+                  ? results.map(({ layer, p }, i) => (
+                      <button key={i} onClick={() => choose(results[i])}>
+                        {assetName(layer, p)}
+                        <small>
+                          {layer === "places"
+                            ? "Place"
+                            : layers[layer as keyof Layers]}{" "}
+                          · {p.ref}
+                        </small>
+                      </button>
+                    ))
+                  : "No matches"}
+              </div>
+            </>
+          )}
+        </div>
+        <div className={"status " + (anyDelay ? "delay" : "")}>
+          <i />
+          ERCOT{" "}
+          <span>
+            {replay
+              ? "Replay"
+              : !online
+                ? "Offline"
+                : anyDelay
+                  ? "Check feeds"
+                  : ct(feeds.reserves?.updated)}
+          </span>
+        </div>
+        <button
+          className="appearance"
+          title="Switch appearance"
+          aria-label="Switch appearance"
+          onClick={() => theme(!light)}
+        >
+          {light ? <Moon /> : <Sun />}
+        </button>
+        <a
+          className="github"
+          href={repo}
+          rel="noreferrer"
+          target="_blank"
+          aria-label="Contribute on GitHub"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16" />
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button className="source" onClick={() => dialog.current?.showModal()}>
+          Sources <ExternalLink size={14} />
+        </button>
+      </header>
+      <div className={"stats " + (replay ? "replaying" : "")}>
+        {stats.map(([name, key, value]) => (
+          <div key={name} title={ct(replay ? t : feeds[key]?.updated, true)}>
+            <label>
+              {name}
+              {delayed(key) && !replay && <small> · delayed</small>}
+            </label>
+            <strong>{display(value)}</strong> MW
+          </div>
+        ))}
+      </div>
+      <main>
+        <div id="map" ref={container} />
+        {(!map || error) && (
+          <div className="notice panel">
+            {error || "Loading Texas infrastructure…"}
+            {error && (
+              <button onClick={() => fail("")}>
+                <X />
+              </button>
+            )}
+          </div>
+        )}
+        <Panel
+          title="Layers"
+          icon={<Layers3 />}
+          side="left"
+          open={left}
+          toggle={() => {
+            L(!left);
+            if (innerWidth <= 1050) R(false);
+          }}
+        >
+          {hosted && (
+            <a className="tryDemo" href={base + (exampleMode ? "" : "?demo=1")}>
+              {exampleMode
+                ? "Synthetic twins · Exit demo"
+                : "Explore demo twins →"}
+            </a>
+          )}
+          {meterLoading && (
+            <p className="checking" role="status">
+              <Activity size={15} />
+              Checking meter connections…
+            </p>
+          )}
+          <Portfolio
+            sites={sites}
+            active={metered?.key}
+            select={goTwin}
+            unavailable={unavailable}
+          />
+          {Object.entries(layers).map(([k, title]) => (
+            <label className={"switch " + k} key={k}>
+              <input
+                type="checkbox"
+                checked={v[k as keyof Layers]}
+                onChange={(e) => {
+                  setV({ ...v, [k]: e.target.checked });
+                  if (k === picked?.layer) pick(undefined);
+                }}
+              />
+              {title}
+              <small>
+                {k === "prices"
+                  ? "$/MWh"
+                  : k === "twins"
+                    ? twins.length
+                    : display(g?.counts[k])}
+              </small>
+            </label>
+          ))}
+          <div className="voltage">
+            <strong>Plant type</strong>
+            <select
+              aria-label="Plant type"
+              value={tech}
+              onChange={(e) => {
+                filterTech(e.target.value);
+                pick(undefined);
+                setV({ ...v, plants: true });
+              }}
+            >
+              {[
+                "",
+                "Batteries",
+                "Solar",
+                "Wind",
+                "Natural Gas",
+                "Nuclear",
+                "Coal",
+                "Hydroelectric",
+              ].map((x) => (
+                <option key={x} value={x}>
+                  {x || "All"}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="voltage">
+            <strong>Line voltage</strong>
+            <select
+              aria-label="Minimum voltage"
+              value={kv}
+              onChange={(e) => {
+                setKV(+e.target.value);
+                pick(undefined);
+                setV({ ...v, lines: true });
+              }}
+            >
+              {[0, 69, 115, 200, 345].map((x) => (
+                <option key={x} value={x}>
+                  {x ? x + "+ kV" : "All"}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="keys">
+            {[
+              "≥ 345 kV",
+              "200–344",
+              "115–199",
+              "69–114",
+              "Other / unknown",
+            ].map((a, i) => (
+              <span key={a}>
+                <i style={{ background: palette[i] }} />
+                {a}
+              </span>
+            ))}
+          </div>
+          {imports.map((a) => (
+            <button key={a.key} className="twinlink" onClick={() => goTwin(a)}>
+              <Box />
+              {a.name}
+            </button>
+          ))}
+          <button className="outline" onClick={() => input.current?.click()}>
+            <Box />
+            Import twins
+          </button>
+          <small className="hint">Drop scene.json · Stays on device</small>
+        </Panel>
+        <input
+          ref={input}
+          hidden
+          multiple
+          type="file"
+          accept=".json"
+          onChange={(e) => load(e.target.files)}
+        />
+        <Panel
+          title={
+            picked
+              ? metered
+                ? "Meter usage"
+                : selected
+                  ? "Building twin"
+                  : "Asset details"
+              : "ERCOT prices"
+          }
+          icon={picked ? <Box /> : <Bolt />}
+          open={right}
+          side="right"
+          toggle={() => {
+            R(!right);
+            if (innerWidth <= 1050) L(false);
+          }}
+        >
+          {picked ? (
+            <>
+              <button className="back" onClick={() => pick(undefined)}>
+                ← ERCOT prices
+              </button>
+              {metered ? (
+                <MeterPanel
+                  key={
+                    metered.key + ":" + metered.meter.days[0].channels.length
+                  }
+                  t={metered}
+                  zoom={(z) => {
+                    if (map) {
+                      if (z) focus(map, metered.origin, z, z > 13 ? 52 : 0);
+                      else fit(map);
+                    }
+                    if (innerWidth <= 1050) R(false);
+                  }}
+                />
+              ) : selected && g ? (
+                <TwinInfo
+                  key={selected.key}
+                  t={selected}
+                  g={g}
+                  zoom={(wide) => {
+                    if (map)
+                      focus(
+                        map,
+                        selected.origin,
+                        wide ? 12.2 : 16.5,
+                        wide ? 0 : 52,
+                      );
+                    if (innerWidth < 760) R(false);
+                  }}
+                  remove={() => {
+                    setTwins(imports.filter((x) => x !== selected));
+                    pick(undefined);
+                  }}
+                />
+              ) : picked.layer === "twins" ? (
+                <p>Meter access unavailable</p>
+              ) : (
+                <Asset asset={picked} close={() => pick(undefined)} />
+              )}
+            </>
+          ) : (
+            <>
+              <small className="stamp">
+                {ct(t, true)} · $/MWh {delayed("prices") ? "· delayed" : ""}
+              </small>
+              <div className="row labels">
+                <span>Zone</span>
+                <span>RT</span>
+                <span>DA</span>
+              </div>
+              {zones.map((z) => {
+                const [rt, da] = priceAt(prices, t, z);
+                return (
+                  <button
+                    key={z}
+                    aria-pressed={z === zone}
+                    className="row"
+                    onClick={() => jump(z)}
+                  >
+                    <span>{label(z)}</span>
+                    <span>{money(rt)}</span>
+                    <span>{money(da)}</span>
+                  </button>
+                );
+              })}
+              {prices && <Chart prices={prices} z={zone} t={t} />}
+              <small className="hint">
+                Approximate zone labels · No line telemetry
+              </small>
+            </>
+          )}
+        </Panel>
+        <div className="controls">
+          <div className="panel pair">
+            <button aria-label="Zoom in" onClick={() => map?.zoomIn()}>
+              <Plus />
+            </button>
+            <button aria-label="Zoom out" onClick={() => map?.zoomOut()}>
+              <Minus />
+            </button>
+          </div>
+          <button
+            className="panel"
+            aria-label="Reset north"
+            onClick={() => map?.resetNorth()}
+          >
+            <Navigation2 />
+          </button>
+          <button
+            className="panel"
+            aria-label="Fit Texas"
+            onClick={() => {
+              if (map) fit(map);
+              pick(undefined);
+            }}
+          >
+            <Maximize />
+          </button>
+          <button
+            className="panel"
+            aria-pressed={pitch}
+            onClick={() =>
+              map?.easeTo({ pitch: pitch ? 0 : 50, bearing: pitch ? 0 : -16 })
+            }
+          >
+            3D
+          </button>
+        </div>
+        <div className="timeline panel">
+          <button
+            aria-label={playing ? "Pause" : "Play intervals"}
+            disabled={!prices}
+            onClick={() => {
+              if (!prices) return;
+              if (!playing) {
+                freeze(readings);
+                setReplay(prices);
+                if (idx === last) setIndex(0);
+              }
+              play(!playing);
+            }}
+          >
+            {playing ? <Pause /> : <Play />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={last}
+            value={idx}
+            aria-label="Interval ending"
+            disabled={!prices}
+            onChange={(e) => {
+              freeze(readings);
+              setReplay(prices);
+              setIndex(+e.target.value);
+              play(false);
+            }}
+          />
+          <time>
+            {replay ? "Replay · " : ""}
+            {ct(t, true)}
+          </time>
+          <button
+            className="live"
+            aria-pressed={!replay}
+            onClick={() => {
+              play(false);
+              freeze(undefined);
+              setReplay(undefined);
+            }}
+          >
+            {anyDelay ? "Latest" : "Live"}
+          </button>
+        </div>
+        <div className="credit">
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            © OpenStreetMap contributors · ODbL
+          </a>{" "}
+          · EIA · Census · Natural Earth
+        </div>
+      </main>
+      <dialog ref={dialog}>
+        <button
+          className="close"
+          aria-label="Close"
+          onClick={() => dialog.current?.close()}
+        >
+          <X />
+        </button>
+        <h2>Sources & freshness</h2>
+        <p>
+          <a href="https://pulsixenergy.ai/grid">Pulsix Energy</a> ·{" "}
+          <a href={repo}>Contribute on GitHub</a> ·{" "}
+          <a href={repo + "/blob/main/LICENSE"}>MIT license</a>
+          {hosted && (
+            <>
+              {" "}
+              · <a href={base + "notices.txt"}>Notices</a>
+            </>
+          )}
+        </p>
+        <p>
+          Source: ERCOT public data. Pulsix Grid is independent of ERCOT. Read
+          the <a href="https://www.ercot.com/help/terms">ERCOT Terms of Use</a>.
+          The dashboard is for information only.
+        </p>
+        <p>
+          Texas geography extends beyond ERCOT. Prices are regional wholesale
+          benchmarks. Map callouts indicate approximate regions. Neither a
+          nearby line nor a price label identifies a building’s connection.
+        </p>
+        {Object.entries(links).map(([k, slug]) => (
+          <div className="feed" key={k}>
+            <a href={url + slug} target="_blank" rel="noreferrer">
+              ERCOT {k}
+            </a>
+            <small>
+              {ct(feeds[k as keyof Feeds]?.updated, true)} ·{" "}
+              {delayed(k as keyof Feeds) ? "Delayed or missing" : "Current"}
+            </small>
+          </div>
+        ))}
+        <p>
+          Publication times in Central time. Live shows each feed’s latest
+          reading. Replay samples system readings at the selected quarter-hour
+          end, using the preceding minute for reserves. Missing readings show a
+          dash. RT is provisional settlement price. DA is the matching hourly
+          day-ahead price. Negative storage means charging.
+        </p>
+        <p>
+          <a href="https://www.openstreetmap.org/copyright">
+            OpenStreetMap contributors
+          </a>{" "}
+          · {g?.osm.slice(0, 10)} ·{" "}
+          <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.
+          Mapped overhead lines and substation centers. Shared segments and
+          border crossings are possible. Voltage color uses the highest listed
+          value. No flow, capacity confirmation or outage status.
+        </p>
+        <p>
+          {chunks.map((s, i) => (
+            <a key={s} download={s} href={base + "data/" + s}>
+              OSM extract {i + 1} ↓　
+            </a>
+          ))}
+          <a href="https://www.eia.gov/electricity/data/eia860m/">EIA-860M</a> ·{" "}
+          {g?.eia} operating inventory, including standby units. Generator
+          nameplate ratings summed by plant. Boundaries and places from US
+          Census 2024. Primary and secondary roads from TIGER 2025 appear on
+          zoom. Land and shaded relief from Natural Earth.
+        </p>
+        <p>
+          Import a local campus scene.json for building footprints and optional
+          modeled hourly kW. Reloading clears imported scenes. Connected meters,
+          when enabled, refresh separately every five minutes. Readings are
+          dated utility intervals. No instantaneous building load or physical
+          feeder connection is inferred. No building controls or uploads.
+        </p>
+      </dialog>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<GridApp />);

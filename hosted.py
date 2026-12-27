@@ -1,0 +1,102 @@
+"""Public HTTP API adapter for a read-only deployment. Includes no customer provider."""
+
+import base64
+import gzip
+import json
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from server import ROOT, Cache
+
+cache = Cache(Path("/tmp"))
+POLICY = (
+    "default-src 'self'; connect-src 'self'; worker-src 'self' blob:; "
+    "font-src 'self' data:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+    "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+)
+TYPES = {
+    "js": "text/javascript",
+    "json": "application/json",
+    "woff2": "font/woff2",
+    "css": "text/css",
+    "png": "image/png",
+    "svg": "image/svg+xml",
+    "txt": "text/plain",
+    "html": "text/html",
+}
+
+
+def observe():
+    # Wait for all due sources before Lambda freezes this execution environment.
+    with ThreadPoolExecutor(5) as pool:
+        cache.snapshot(pool)
+    return json.dumps(cache.items, allow_nan=False, separators=(",", ":")).encode()
+
+
+def allowed(path):
+    return path in {"index.html", "data/texas.json", "notices.txt", "examples.json"} or bool(
+        re.fullmatch(
+            r"assets/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg)|data/osm-[0-9a-f]{12}\.json", path
+        )
+    )
+
+
+def handler(event, _context):
+    method = event["requestContext"]["http"]["method"]
+    path = event["rawPath"].removeprefix("/").removeprefix("grid/map/") or "index.html"
+    if path == "grid/map":
+        path = "index.html"
+    headers = {
+        "content-security-policy": POLICY,
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "cache-control": "no-store",
+        "vary": "Accept-Encoding",
+    }
+
+    def error(status):
+        return {"statusCode": status, "headers": headers, "body": ""}
+
+    if method not in {"GET", "HEAD"}:
+        return error(405)
+    encoded = False
+    if path == "api/config":
+        body = b'{"meters":0,"badge":false}'
+        ext = "json"
+    elif path == "api/ercot":
+        body = observe()
+        ext = "json"
+        headers["cache-control"] = "public,max-age=25"
+    else:
+        if path == "api/examples":
+            path = "examples.json"
+        if not allowed(path):
+            return error(404)
+        file = ROOT / "dist" / path
+        if path.startswith("data/"):
+            file = Path(str(file) + ".gz")
+            encoded = True
+        if not file.is_file() or file.is_symlink():
+            return error(404)
+        body = file.read_bytes()
+        ext = path.rsplit(".", 1)[-1]
+        immutable = path.startswith(("assets/", "data/osm-")) and path != "assets/relief.png"
+        headers["cache-control"] = (
+            "public,max-age=31536000,immutable" if immutable else "public,max-age=120"
+        )
+    headers["content-type"] = TYPES[ext]
+    if encoded or (
+        len(body) > 1024
+        and ext in {"html", "json", "txt", "js", "css", "svg"}
+        and "gzip" in event.get("headers", {}).get("accept-encoding", "")
+    ):
+        if not encoded:
+            body = gzip.compress(body, compresslevel=4)
+        headers["content-encoding"] = "gzip"
+    return {
+        "statusCode": 200,
+        "headers": headers,
+        "isBase64Encoded": True,
+        "body": base64.b64encode(body).decode() if method == "GET" else "",
+    }

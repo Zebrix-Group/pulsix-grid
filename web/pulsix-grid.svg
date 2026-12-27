@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Pulsix Grid">
+  <rect width="96" height="96" rx="23" fill="#061510"/>
+  <g stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <path stroke="#1e965e" stroke-width="3.2" d="M14 48 30 19 66 19 82 48 66 77 30 77Z M30 19 66 77 M66 19 30 77 M14 48 66 19 M30 19 82 48 M14 48 66 77 M30 77 82 48"/>
+    <path stroke="#0b241a" stroke-width="11" d="M14 48H32L42 29 54 67 64 48H82"/>
+    <path stroke="#22ff88" stroke-width="5.8" d="M14 48H32L42 29 54 67 64 48H82"/>
+  </g>
+  <g fill="#22ff88">
+    <circle cx="30" cy="19" r="6"/><circle cx="66" cy="19" r="6"/>
+    <circle cx="30" cy="77" r="6"/><circle cx="66" cy="77" r="6"/>
+    <circle cx="14" cy="48" r="7"/><circle cx="82" cy="48" r="7"/>
+  </g>
+  <g fill="#eafff5"><circle cx="42" cy="29" r="4.5"/><circle cx="54" cy="67" r="4.5"/></g>
+</svg>

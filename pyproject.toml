@@ -1,0 +1,12 @@
+[project]
+name = "pulsix-grid"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = []
+[dependency-groups]
+build = ["openpyxl>=3.1.5", "shapely>=2.1", "pyshp>=3.0"]
+dev = ["pytest>=8", "ruff>=0.12"]
+[tool.pytest.ini_options]
+pythonpath = ["."]
+[tool.ruff]
+line-length = 100

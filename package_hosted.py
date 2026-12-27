@@ -1,0 +1,84 @@
+"""Assemble a public-only zip after npm run build:hosted. Exclude local state and providers."""
+
+import gzip
+import hashlib
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from demo import example
+from hosted import allowed
+
+
+def chunks(data):
+    # Keep each API response below the synchronous Lambda payload limit after base64.
+    lines = data["layers"].pop("lines")
+    stations = data["layers"].pop("stations")
+    data["chunks"] = []
+    result = {}
+
+    def encode(d):
+        return gzip.compress(
+            json.dumps(d, separators=(",", ":"), allow_nan=False).encode(), compresslevel=6, mtime=0
+        )
+
+    for i in range(0, len(lines), 12000):
+        body = encode(
+            {
+                "credit": "© OpenStreetMap contributors, https://opendatacommons.org/licenses/odbl/1-0/",
+                "lines": lines[i : i + 12000],
+                "stations": stations if i == 0 else [],
+            }
+        )
+        name = "osm-" + hashlib.sha256(body).hexdigest()[:12] + ".json"
+        data["chunks"].append(name)
+        result[name] = body
+    result["texas.json"] = encode(data)
+    if max(map(len, result.values())) > 4_200_000:
+        raise ValueError("Reduce layer chunk size")
+    return result
+
+
+def notices():
+    out = [
+        Path("LICENSE").read_text(),
+        "OpenStreetMap contributors · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
+        "Source: ERCOT public data. Terms of Use https://www.ercot.com/help/terms",
+        "US EIA, US Census Bureau, Natural Earth",
+    ]
+    for folder, entry in json.loads(Path("package-lock.json").read_text())["packages"].items():
+        if not folder or entry.get("dev"):
+            continue
+        files = [
+            f
+            for f in Path(folder).iterdir()
+            if f.name.lower().startswith(("license", "copying", "ofl")) and f.is_file()
+        ]
+        out.append(folder + " " + entry["version"] + " " + entry.get("license", ""))
+        out.extend(f.read_text(encoding="utf8") for f in files)
+    return "\n\n".join(out)
+
+
+def build():
+    dist = Path("dist")
+    if (
+        "/grid/map/assets/" not in (dist / "index.html").read_text()
+        or not (dist / "assets/relief.png").is_file()
+    ):
+        raise ValueError("Prepare the public data and run npm run build:hosted first")
+    with ZipFile(".cache/public.zip", "w", compression=ZIP_DEFLATED) as z:
+        for f in ("hosted.py", "server.py", "texas.json", "LICENSE"):
+            z.write(f)
+        for f in [dist / "index.html", *(dist / "assets").iterdir()]:
+            if not allowed(f.relative_to(dist).as_posix()) or f.is_symlink():
+                raise ValueError(f)
+            z.write(f)
+        z.writestr("dist/examples.json", json.dumps({"version": 1, "sites": example(None, None)}))
+        z.writestr("dist/notices.txt", notices())
+        with gzip.open(".cache/texas.json.gz") as src:
+            for name, blob in chunks(json.load(src)).items():
+                z.writestr("dist/data/" + name + ".gz", blob)
+
+
+if __name__ == "__main__":
+    build()

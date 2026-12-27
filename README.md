@@ -1,0 +1,103 @@
+<img src="web/pulsix-grid.svg" alt="" width="72" align="left" />
+
+# Pulsix Grid
+
+**An open-source grid explorer from Pulsix AI.**
+
+[Explore Texas](https://pulsixenergy.ai/grid/map) · [Try synthetic building twins](https://pulsixenergy.ai/grid/map/?demo=1) · [Contribute](CONTRIBUTING.md) · [Roadmap](OPEN_SOURCE.md) · [MIT](LICENSE)
+
+Trace a transmission line, look up a plant, inspect regional ERCOT prices or compare a building's demand across meter channels. Texas is our first region. Our goal is a reusable map that brings public infrastructure, regional observations and building models together.
+
+## Help build the next release
+
+Try a [starter issue](https://github.com/Zebrix-Group/pulsix-grid/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). We especially welcome help with accessible charts, regional data adapters, building imports and data quality. No cloud credentials are needed. To propose a feature, describe a question someone should be able to answer with the map.
+
+## Privacy
+
+A local, read-only Texas grid viewer. Run the public map without accounts, cloud infrastructure, customer files or API keys. Optional campus scenes stay in browser memory. This prototype is for exploration, not operations, dispatch, billing, emergency decisions or interconnection studies.
+
+## Run from source
+
+Use Python 3.13 with uv, Node 24 and a browser with WebGL 2. From this directory run the following commands in order.
+
+```sh
+npm ci
+uv run --locked --group build python prepare.py
+npm run build
+uv run --locked --no-dev python server.py
+```
+
+Open [Pulsix Grid](http://127.0.0.1:4178/). Stop the foreground server with Ctrl+C. To change ports, add `--port 4180` to the server command. The source package includes neither the generated map nor private site data. Network access is needed for the initial downloads and current observations. The public server listens only on loopback and allows only known routes. Keep it local.
+
+Once built, launch with just `python server.py` using Python 3.13. On Windows `py -3.13 server.py` also works. The interface follows [Pulsix AI](https://pulsixai.io/) dark and light tokens with locally bundled Inter and JetBrains Mono. The shade and line geometry remain dark in both modes.
+
+## Explore
+
+- Pan or zoom, click an asset, or search a place, plant, named substation or line. Plant IDs and OSM references such as `way/123` also work. The view includes Texas outside the ERCOT market. A line crossing the border may continue into a neighboring state.
+- Use Layers to toggle geometry, filter plants by technology, and set a minimum voltage. Green marks the highest voltage band. Pale dots are mapped substations. Gold dots are plant sites. A hybrid plant is included in each applicable technology filter and its displayed MW is the total site nameplate.
+- Select a zone in the prices panel. RT is the provisional quarter-hour settlement point price in USD/MWh and DA is the corresponding hourly day-ahead value. Labels on the map are approximate regional callouts. A city, ZIP, parcel, neighboring line or substation does **not** establish a settlement assignment or electrical connection. Use verified service records for that purpose. Zoom in to see more labels.
+- Live follows the latest available observation per feed. The clock beside ERCOT shows the reserves publication time. Open Sources for all publication times. Delayed feeds keep their last readings with a warning. The button reads Latest if any feed is delayed. During a new fetch the viewer can initially show cached data.
+- Play or drag the timeline to freeze the currently available day and inspect interval ends. Metrics use matching observations, with up to 60 seconds of lookback for PRC. System readings are snapshots, not quarter-hour averages. Missing observations show a dash. Return to Live for current data. Battery charging is negative. A price is not a retail bill.
+- The public dashboard endpoints can change. The shared cache checks reserves at most every 30 seconds and the other sources at most every 90 seconds as viewers poll. It keeps only the latest successful response for each feed in `.cache`. The server rejects a regressing publication time. Warnings begin on request errors or after 3 minutes for reserves, 12 for five-minute products and 25 for prices. This is a prototype policy, not an ERCOT service guarantee.
+
+## Add a private digital twin
+
+Drop one or more **scene.json** files onto the map, or use **Import twins**. In an existing campus workspace look in the scene directory beside the USD layers. The files are read in the browser. The viewer does not publish them or record site coordinates in URLs. Reload clears the session. Reimporting a matching key replaces that site. Keep the originals outside this source tree.
+
+Grid reads the same small geometry and simulation manifest used to describe a campus stage. Below is a synthetic example of the schema. Origin is WGS84. Ring vertices are metres east and north of origin, height in metres. Parcels and trees are optional. Each tree stores east, north and radius. A lane contains modeled kW by simulation hour.
+
+```json
+{
+  "site": {
+    "key": "example",
+    "name": "Synthetic building",
+    "origin": {"longitude": -97.74, "latitude": 30.27},
+    "footprints": [{"height": 12, "ring": [[0,0],[55,0],[55,45],[0,45]]}],
+    "parcels": [[[-20,-20],[80,-20],[80,70],[-20,70]]],
+    "trees": [[-5,10,3]]
+  },
+  "replay": {"lanes": {"fixed": {"kw": [50,46,42,65]}}}
+}
+```
+
+**Building** frames the extruded footprint. **Nearby grid** widens the view. Use the scenario selector and hour slider to inspect precomputed EnergyPlus loads independently of market time. Grid does not execute an IDF, infer a measured load or automatically align a simulation year with the current date.
+
+**OpenUSD context** downloads `grid-context.usda`. Save it beside the matching `twin-<lane>.usda` or `site.usda` for a scene with no lanes. Open the new layer in a USD viewer or Omniverse with its original sibling files present. It sublayers the campus and adds a Z-up metre-scale /GridContext sibling in the same local frame. The export includes nearby substation points and runs of line vertices within 5 km. Segments straddling the clipping radius can be truncated or omitted. The lines sit on a reference plane. They do not depict sag, conductor height, flow or feeder membership. Treat any exported stage as private. The browser preview uses footprints, not a full USD renderer.
+
+## Data and maintenance
+
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Overpass](https://overpass-api.de/). © OpenStreetMap contributors, Open Database License 1.0. One state query retrieves mapped power=line ways and substation centers. Some overhead lines are lower voltage or missing tags. A way is a segment, not a unique circuit. Centers of polygons and relations are approximations. Coverage varies. This uses public OSM directly, with no customer records.
+- [EIA-860M](https://www.eia.gov/electricity/data/eia860m/) November 2026 Operating sheet. Generator MW summed by plant ID for Texas inventory, including standby units. The fixed workbook may move to the EIA archive. Update the source path if needed. The sheet is a dated inventory, not live plant output.
+- [Census cartographic boundaries](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) 2024 counties and places, with [TIGER](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) 2025 primary and secondary roads on zoom. [Natural Earth](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/) provides the land and shaded relief. The 3D button tilts the map. Relief is cartographic shading.
+- [ERCOT](https://www.ercot.com/gridmktinfo/dashboards) public demand, PRC, fuel mix, storage and prices. See [ERCOT terms](https://www.ercot.com/help/terms). The app does not use participant credentials or submit actions.
+
+The builder downloads missing files into `.cache/`, then writes a compressed GeoJSON bundle. Rebuild after changing the source list. `prepare.py --refresh` redownloads all source files. Run `npm run build` after preparing data to reproject the shaded relief. Avoid frequent statewide queries. For large deployments switch from public Overpass to regional extracts. If a public service is unavailable, keep the previous generated bundle until refresh succeeds.
+
+## Architecture and release boundary
+
+- `texas.json` centralizes bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` is the Texas geography adapter. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/app.tsx` hosts the controls and the local import boundary.
+- For national coverage, partition the geometry by region into versioned vector tiles. Keep market adapters separate from state boundaries, since a state can span multiple balancing authorities. Preserve IDs, source dates, units, publication times, DST-aware interval ends and revisions. The current adapter, time steps, labels, basemap frame and URLs are Texas-specific. This build is not a national data service.
+- The hosted build uses a separate read-only handler with public infrastructure layers, ERCOT observations and opt-in synthetic twins. It has no private meter route. To build that package, run `npm run build:hosted` after preparing the geography, then `python package_hosted.py`. This produces an ignored `.cache/public.zip` for a Lambda HTTP API mounted at /grid/map. Run the regular build again before starting the local viewer.
+
+## License and credits
+
+Copyright © 2026 Pulsix AI (Zebrix Group Inc.). The software is available under the [MIT License](LICENSE). Retain the copyright and permission notice when distributing copies or substantial portions. The license covers the software. Third-party software, fonts and datasets keep their respective licenses. The project name and brand identify the upstream project. Please distinguish independent deployments from the official Pulsix service.
+
+Grid geometry derived from © OpenStreetMap contributors is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Download the derived OSM extracts from Sources in the hosted map. The [source recipe](prepare.py) describes the transformation. Source: ERCOT public data. Pulsix Grid is independent of ERCOT. [ERCOT Terms of Use](https://www.ercot.com/help/terms).
+
+## Checks
+
+```sh
+uv run --locked --group build pytest -q
+uv run --locked --group build ruff check prepare.py server.py tests
+uv run --locked --group build ruff format --check prepare.py server.py tests
+npm test
+npm run build
+```
+
+For interactive verification, check returned dates under Sources, replay a negative price interval where available, verify search and layer toggles, and drop a local scene. Check the network log for local GETs only during import. Verify the downloaded stage composes alongside its original campus and that the hour range is preserved.
+
+
+## Metered site demo
+
+After preparing the grid, run `python server.py --demo` to explore three fictional twins with five synthetic meter channels. Start without the flag for the public grid alone. See [the provider contract and open-source roadmap](OPEN_SOURCE.md) for data quality rules, a release checklist and proposed next contributions. Metered sites are searchable and have a 3D view, interval inspector and daily comparison. The numbered markers can move apart at low zoom to keep nearby sites selectable.
