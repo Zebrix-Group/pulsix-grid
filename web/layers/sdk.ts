@@ -1,12 +1,19 @@
-/** v1 is a snapshot of WGS84 points. No remote code, URLs or map callbacks. */
+/** Local layers are data only. All coordinates are WGS84 longitude, latitude. */
+export type Position = [longitude: number, latitude: number];
+export type Geometry =
+  | { type: "Point"; coordinates: Position }
+  | { type: "LineString"; coordinates: Position[] }
+  | { type: "Polygon"; coordinates: Position[][] };
 export type LayerPoint = {
   id: string;
   label: string;
-  coordinates: [longitude: number, latitude: number];
+  coordinates: Position;
   value: number;
 };
-export type PointLayer = {
-  layerVersion: 1;
+export type LayerFeature = Omit<LayerPoint, "coordinates"> & {
+  geometry: Geometry;
+};
+export type Metadata = {
   id: string;
   title: string;
   color: string;
@@ -14,14 +21,40 @@ export type PointLayer = {
   source: string;
   license: string;
   observation: "measured" | "estimated" | "inferred" | "simulated";
-  asOf: string;
   freshForMinutes: number;
+};
+export type PointLayer = Metadata & {
+  layerVersion: 1;
+  asOf: string;
   points: LayerPoint[];
 };
+export type FeatureLayer = Metadata & {
+  layerVersion: 2;
+  asOf: string;
+  features: LayerFeature[];
+};
+export type Layer = PointLayer | FeatureLayer;
+
+export function featuresOf(layer: Layer): LayerFeature[] {
+  if (layer.layerVersion === 2) return layer.features;
+  return layer.points.map(({ coordinates, ...item }) => ({
+    ...item,
+    geometry: { type: "Point", coordinates },
+  }));
+}
+
+export function shape(layer: Layer) {
+  return layer.layerVersion === 1 ? "Point" : layer.features[0]?.geometry.type;
+}
 
 export const maxLayerBytes = 2 * 1024 * 1024;
 export const maxLayers = 12;
-export type Entry = { layer: PointLayer; enabled: boolean; local: boolean };
+export type Entry = {
+  layer: Layer;
+  enabled: boolean;
+  local: boolean;
+  status?: "waiting" | "current" | "unavailable" | "delayed";
+};
 
 function check(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Error(message);
@@ -37,7 +70,7 @@ function fields(
       !Array.isArray(value) &&
       Object.keys(value).length === keys.length &&
       keys.every((k) => Object.hasOwn(value, k)),
-    "Use only the required v1 layer and point fields.",
+    "Use only the required layer, feature and geometry fields.",
   );
 }
 function label(value: unknown, max: number): value is string {
@@ -52,25 +85,72 @@ function validId(id: unknown): id is string {
   return typeof id === "string" && /^[a-z][a-z0-9-]{0,47}$/.test(id);
 }
 
-/** Validate an untrusted local JSON document. Error text never includes field values. */
-export function parseLayer(input: unknown): PointLayer {
-  fields(input, [
-    "layerVersion",
-    "id",
-    "title",
-    "color",
-    "unit",
-    "source",
-    "license",
-    "observation",
-    "asOf",
-    "freshForMinutes",
-    "points",
-  ]);
-  check(
-    input.layerVersion === 1,
-    "Unsupported layer version. Use layerVersion 1.",
+function position(c: unknown): c is Position {
+  return (
+    Array.isArray(c) &&
+    c.length === 2 &&
+    c.every(Number.isFinite) &&
+    Math.abs(c[0]) <= 180 &&
+    Math.abs(c[1]) <= 85
   );
+}
+function path(c: unknown, ring: boolean): number {
+  check(
+    Array.isArray(c) &&
+      c.length >= (ring ? 4 : 2) &&
+      c.length <= 20000 &&
+      c.every(position),
+    "Invalid path length or coordinates.",
+  );
+  let area = 0;
+  const [x, y] = c[0];
+  for (let i = 1; i < c.length; i++) {
+    const [a, b] = c[i - 1],
+      [d, e] = c[i];
+    check(a !== d || b !== e, "Remove consecutive duplicate vertices.");
+    check(Math.abs(d - a) <= 180, "Split paths at the antimeridian.");
+    area += (a - x) * (e - y) - (b - y) * (d - x);
+  }
+  if (ring) {
+    check(
+      c[c.length - 1][0] === x && c[c.length - 1][1] === y,
+      "Close every polygon ring.",
+    );
+    check(area !== 0, "Polygon rings must enclose an area.");
+  }
+  return c.length;
+}
+function geometry(g: unknown): number {
+  fields(g, ["type", "coordinates"]);
+  const c = g.coordinates;
+  switch (g.type) {
+    case "Point":
+      check(position(c), "Invalid point coordinates.");
+      return 1;
+    case "LineString":
+      return path(c, false);
+    case "Polygon":
+      check(
+        Array.isArray(c) && c.length > 0 && c.length <= 64,
+        "Supply an exterior ring and at most 63 holes.",
+      );
+      return c.reduce((n, r) => n + path(r, true), 0);
+    default:
+      throw Error("Use Point, LineString or Polygon geometry.");
+  }
+}
+
+const metadataKeys = [
+  "id",
+  "title",
+  "color",
+  "unit",
+  "source",
+  "license",
+  "observation",
+  "freshForMinutes",
+];
+export function validateMetadata(input: Record<string, unknown>) {
   check(
     validId(input.id),
     "Use a lowercase layer ID with letters, digits or hyphens.",
@@ -92,14 +172,6 @@ export function parseLayer(input: unknown): PointLayer {
     ),
     "Choose a supported observation type.",
   );
-  const stamp = input.asOf;
-  check(
-    typeof stamp === "string" &&
-      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(stamp) &&
-      Number.isFinite(Date.parse(stamp)) &&
-      new Date(stamp).toISOString() === stamp.replace("Z", ".000Z"),
-    "Provide a valid UTC timestamp with seconds, ending in Z.",
-  );
   check(
     typeof input.freshForMinutes === "number" &&
       Number.isInteger(input.freshForMinutes) &&
@@ -107,31 +179,59 @@ export function parseLayer(input: unknown): PointLayer {
       input.freshForMinutes <= 525600,
     "Set a freshness window of 1–525600 minutes.",
   );
+}
+
+/** Validate an untrusted local JSON document without echoing field values. */
+export function parseLayer(input: unknown): Layer {
   check(
-    Array.isArray(input.points) &&
-      input.points.length > 0 &&
-      input.points.length <= 5000,
-    "Include 1–5,000 points.",
+    input &&
+      typeof input === "object" &&
+      "layerVersion" in input &&
+      (input.layerVersion === 1 || input.layerVersion === 2),
+    "Unsupported layer version. Use 1 or 2.",
+  );
+  const legacy = input.layerVersion === 1;
+  const key = legacy ? "points" : "features";
+  fields(input, [...metadataKeys, "layerVersion", "asOf", key]);
+  validateMetadata(input);
+  const record: Record<string, unknown> = input;
+  const stamp = record.asOf;
+  check(
+    typeof stamp === "string" &&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(stamp) &&
+      Number.isFinite(Date.parse(stamp)) &&
+      new Date(stamp).toISOString() === stamp.replace("Z", ".000Z"),
+    "Provide a valid UTC timestamp with seconds, ending in Z.",
+  );
+  const items = record[key];
+  check(
+    Array.isArray(items) && items.length > 0 && items.length <= 5000,
+    "Include 1–5,000 features.",
   );
   const ids = new Set<string>();
-  for (const [index, p] of input.points.entries()) {
-    fields(p, ["id", "label", "coordinates", "value"]);
-    const c = p.coordinates;
+  let vertices = 0,
+    kind: unknown;
+  for (const [index, p] of items.entries()) {
+    fields(p, ["id", "label", "value", legacy ? "coordinates" : "geometry"]);
     check(
       validId(p.id) &&
         !ids.has(p.id) &&
         label(p.label, 100) &&
-        Number.isFinite(p.value) &&
-        Array.isArray(c) &&
-        c.length === 2 &&
-        c.every(Number.isFinite) &&
-        Math.abs(c[0]) <= 180 &&
-        Math.abs(c[1]) <= 85,
-      `Check point ${index + 1} for a unique ID, label, numeric value and longitude/latitude.`,
+        Number.isFinite(p.value),
+      `Check feature ${index + 1} for a unique ID, label and numeric value.`,
     );
+    if (legacy)
+      check(position(p.coordinates), "Check point longitude and latitude.");
+    else {
+      vertices += geometry(p.geometry);
+      check(vertices <= 50000, "Limit each layer to 50,000 vertices.");
+      const type = (p.geometry as Geometry).type;
+      kind ??= type;
+      check(type === kind, "Use one geometry type per layer.");
+    }
     ids.add(p.id);
   }
-  return input as PointLayer;
+  return input as Layer;
 }
 
 export function registerLayer(
@@ -151,7 +251,7 @@ export function registerLayer(
   return [...entries, { layer, local, enabled: local }];
 }
 
-export function freshness(layer: PointLayer, now: number) {
+export function freshness(layer: Layer, now: number) {
   const elapsed = now - Date.parse(layer.asOf);
   if (elapsed < 0) return "Future timestamp";
   if (elapsed > layer.freshForMinutes * 60000) return "Stale snapshot";

@@ -1,17 +1,21 @@
-import { useRef, type Dispatch } from "react";
+import { useState, useRef, type Dispatch } from "react";
 import { Download, Plus } from "lucide-react";
-import { example } from "./bundled.ts";
+import { example, lineExample, polygonExample } from "./bundled.ts";
 import {
+  featuresOf,
   freshness,
+  shape,
   maxLayerBytes,
-  type LayerPoint,
-  type PointLayer,
+  type Entry,
+  type LayerFeature,
+  type Layer,
 } from "./sdk.ts";
 import type { Action, Catalog } from "./catalog.ts";
 
-function download() {
+const templates = [example, lineExample, polygonExample];
+function download(layer: Layer) {
   const data = JSON.stringify(
-    { ...example, id: "my-wind", title: "My wind demo" },
+    { ...layer, id: "my-" + layer.id, title: "My " + layer.title },
     null,
     2,
   );
@@ -20,69 +24,164 @@ function download() {
   );
   const a = document.createElement("a");
   a.href = url;
-  a.download = "wind.layer.json";
+  a.download = layer.id + ".layer.json";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-function Credits({ layer, now }: { layer: PointLayer; now: number }) {
+function Credits({ entry, now }: { entry: Entry; now: number }) {
+  const { layer, status } = entry;
   return (
     <div className="layer-credits">
-      <strong>{layer.observation}</strong> · {freshness(layer, now)}
-      <time dateTime={layer.asOf}>
-        {layer.asOf.replace("T", " ").replace("Z", " UTC")}
-      </time>
+      <strong>{layer.observation}</strong> ·{" "}
+      {status === "waiting"
+        ? "Waiting for data"
+        : status === "unavailable"
+          ? "Feed unavailable"
+          : status === "delayed"
+            ? "Delayed · last valid data"
+            : freshness(layer, now)}
+      {layer.asOf && (
+        <time dateTime={layer.asOf}>
+          {layer.asOf.replace("T", " ").replace("Z", " UTC")}
+        </time>
+      )}
       <span>
         {layer.source} · {layer.license}
       </span>
+      {layer.id === "ercot-price-spread" && status && (
+        <span>
+          Larger dots show wider spreads. Positive means real-time prices are
+          higher.
+        </span>
+      )}
     </div>
   );
 }
 
 export function LayerDetails({
-  layer,
-  point,
+  entry,
+  feature,
   now,
 }: {
-  layer: PointLayer;
-  point: LayerPoint;
+  entry: Entry;
+  feature: LayerFeature;
   now: number;
 }) {
   return (
     <div className="layer-details">
-      <h3>{point.label}</h3>
-      <p>{layer.title}</p>
+      <h3>{feature.label}</h3>
+      <p>{entry.layer.title}</p>
       <strong>
-        {point.value.toLocaleString("en-US", { maximumSignificantDigits: 10 })}{" "}
-        {layer.unit}
+        {feature.value.toLocaleString("en-US", {
+          maximumSignificantDigits: 10,
+        })}{" "}
+        {entry.layer.unit}
       </strong>
-      <Credits layer={layer} now={now} />
-      <small>Fixed snapshot, independent of the ERCOT timeline.</small>
+      <Credits entry={entry} now={now} />
+      <small>
+        {entry.status
+          ? "Latest available feed, independent of replay."
+          : "Fixed snapshot, independent of the ERCOT timeline."}
+      </small>
     </div>
   );
 }
 
-export function LayerControls({
-  state,
+function LayerRow({
+  entry,
   dispatch,
   inspect,
   now,
-}: {
+}: Omit<Controls, "state"> & { entry: Entry }) {
+  const { layer, enabled, local, status } = entry;
+  const kind = shape(layer);
+  const noun =
+    kind === "Polygon" ? "polygon" : kind === "LineString" ? "line" : "point";
+  const features = featuresOf(layer);
+  return (
+    <div className="layer-entry">
+      <label>
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={() => dispatch({ type: "toggle", id: layer.id })}
+        />
+        <i
+          aria-hidden="true"
+          data-shape={kind}
+          style={{ background: layer.color }}
+        />
+        {layer.title}
+      </label>
+      <small>
+        {status ? "Live adapter" : local ? "Local" : "Bundled"} ·{" "}
+        {features.length} {noun}
+        {features.length !== 1 ? "s" : ""} · {layer.unit}
+      </small>
+      {enabled && (
+        <>
+          <Credits entry={entry} now={now} />
+          {features.length > 0 && (
+            <select
+              aria-label={"Inspect " + layer.title}
+              value=""
+              onChange={(event) => {
+                const feature = features.find(
+                  (f) => f.id === event.target.value,
+                );
+                if (feature) inspect(layer, feature);
+              }}
+            >
+              <option value="" disabled>
+                Inspect a {noun}…
+              </option>
+              {features.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </>
+      )}
+      {local && (
+        <button
+          className="remove"
+          aria-label={"Remove " + layer.title}
+          onClick={() => dispatch({ type: "remove", id: layer.id })}
+        >
+          Remove layer
+        </button>
+      )}
+    </div>
+  );
+}
+
+type Controls = {
   state: Catalog;
   dispatch: Dispatch<Action>;
-  inspect: (layer: PointLayer, point: LayerPoint) => void;
+  inspect: (layer: Layer, feature: LayerFeature) => void;
   now: number;
-}) {
+};
+export function LayerControls({ state, ...controls }: Controls) {
   const input = useRef<HTMLInputElement>(null);
+  const [template, setTemplate] = useState(0);
   async function load(file: File) {
     if (file.size > maxLayerBytes) {
-      dispatch({ type: "error", message: "Choose a layer up to 2 MiB." });
+      controls.dispatch({
+        type: "error",
+        message: "Choose a layer up to 2 MiB.",
+      });
       return;
     }
     try {
-      dispatch({ type: "add", input: JSON.parse(await file.text()) });
+      controls.dispatch({ type: "add", input: JSON.parse(await file.text()) });
     } catch {
-      dispatch({ type: "error", message: "Choose a valid layer JSON file." });
+      controls.dispatch({
+        type: "error",
+        message: "Choose a valid layer JSON file.",
+      });
     }
   }
   const active = state.entries.filter((e) => e.enabled).length;
@@ -91,55 +190,8 @@ export function LayerControls({
       <summary>
         Community layers <span>{active} on</span>
       </summary>
-      {state.entries.map(({ layer, enabled, local }) => (
-        <div key={layer.id} className="layer-entry">
-          <label>
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={() => dispatch({ type: "toggle", id: layer.id })}
-            />
-            <i aria-hidden="true" style={{ background: layer.color }} />
-            {layer.title}
-          </label>
-          <small>
-            {local ? "Local" : "Bundled"} · {layer.points.length}{" "}
-            {layer.points.length === 1 ? "point" : "points"} · {layer.unit}
-          </small>
-          {enabled && (
-            <>
-              <Credits layer={layer} now={now} />
-              <select
-                aria-label={"Inspect " + layer.title}
-                value=""
-                onChange={(event) => {
-                  const point = layer.points.find(
-                    (p) => p.id === event.target.value,
-                  );
-                  if (point) inspect(layer, point);
-                }}
-              >
-                <option value="" disabled>
-                  Inspect a point…
-                </option>
-                {layer.points.map((point) => (
-                  <option key={point.id} value={point.id}>
-                    {point.label}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-          {local && (
-            <button
-              className="remove"
-              aria-label={"Remove " + layer.title}
-              onClick={() => dispatch({ type: "remove", id: layer.id })}
-            >
-              Remove layer
-            </button>
-          )}
-        </div>
+      {state.entries.map((entry) => (
+        <LayerRow key={entry.layer.id} entry={entry} {...controls} />
       ))}
       <button className="outline" onClick={() => input.current?.click()}>
         <Plus /> Add layer JSON
@@ -155,7 +207,22 @@ export function LayerControls({
           if (file) void load(file);
         }}
       />
-      <button className="twinlink" onClick={download}>
+      <label className="template-type">
+        Template
+        <select
+          aria-label="Layer template type"
+          value={template}
+          onChange={(e) => setTemplate(+e.target.value)}
+        >
+          <option value={0}>Point</option>
+          <option value={1}>Line</option>
+          <option value={2}>Polygon</option>
+        </select>
+      </label>
+      <button
+        className="twinlink"
+        onClick={() => download(templates[template])}
+      >
         <Download /> Download layer template
       </button>
       <small>Local files stay on this device. Reload to clear.</small>

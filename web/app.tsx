@@ -65,6 +65,7 @@ import { parsePortfolio, type MeterTwin } from "./meter.ts";
 import { exampleTwin } from "../standard/example.ts";
 import { IntervalPreview } from "./IntervalPreview.tsx";
 import { LayerDetails, LayerControls } from "./layers/LayerPanel.tsx";
+import { featuresOf, type Layer } from "./layers/sdk.ts";
 import { catalog, initialCatalog } from "./layers/catalog.ts";
 import { layerId, syncLayers } from "./layers/render.ts";
 import "./theme.css";
@@ -376,7 +377,15 @@ function GridApp() {
     [index, setIndex] = useState(0),
     [playing, play] = useState(false);
   const [community, dispatch] = useReducer(catalog, undefined, initialCatalog);
-  const activeLayers = useRef(new Set<string>());
+  const activeLayers = useRef(new Map<string, Layer>());
+  const enabledAdapters = community.entries
+    .filter((e) => e.status && e.enabled)
+    .map((e) => e.layer.id)
+    .join(",");
+  useEffect(() => {
+    if (enabledAdapters)
+      dispatch({ type: "refresh", feeds: online ? feeds : null });
+  }, [feeds, online, enabledAdapters]);
   const [imports, setTwins] = useState<Twin[]>([]);
   const [sites, setSites] = useState<MeterTwin[]>([]);
   const [unavailable, setUnavailable] = useState(0);
@@ -395,12 +404,16 @@ function GridApp() {
   const last = (prices?.rt.length ?? 1) - 1,
     idx = replay ? index : last,
     t = prices?.rt[idx]?.[0] ?? 0;
-  const communityLayer = community.entries.find(
+  const selectedEntry = community.entries.find(
     (e) => e.enabled && layerId(e.layer.id) === picked?.layer,
-  )?.layer;
-  const communityPoint = communityLayer?.points.find(
-    (p) => p.id === picked?.p.ref,
   );
+  const communityFeature =
+    selectedEntry &&
+    featuresOf(selectedEntry.layer).find((f) => f.id === picked?.p.ref);
+  useEffect(() => {
+    if (picked?.layer.startsWith("community-") && !communityFeature)
+      pick(undefined);
+  }, [picked, communityFeature]);
   const metered = sites.find(
     (a) => a.key === picked?.p.ref && picked.layer === "twins",
   );
@@ -1022,9 +1035,25 @@ function GridApp() {
               dispatch(action);
             }}
             now={clock}
-            inspect={(layer, point) => {
-              show(layerId(layer.id), { ref: point.id });
-              if (map) focus(map, point.coordinates, 8);
+            inspect={(layer, feature) => {
+              show(layerId(layer.id), { ref: feature.id });
+              if (!map) return;
+              const g = feature.geometry;
+              if (g.type === "Point") focus(map, g.coordinates, 8);
+              else {
+                const bounds = new maplibregl.LngLatBounds();
+                const path =
+                  g.type === "Polygon" ? g.coordinates[0] : g.coordinates;
+                for (const position of path) bounds.extend(position);
+                map.fitBounds(bounds, {
+                  padding:
+                    innerWidth > 1050
+                      ? { left: 270, right: 315, top: 60, bottom: 120 }
+                      : 45,
+                  duration: 600,
+                  maxZoom: 15,
+                });
+              }
             }}
           />
           {imports.map((a) => (
@@ -1053,8 +1082,8 @@ function GridApp() {
         />
         <Panel
           title={
-            communityPoint
-              ? "Community point"
+            communityFeature
+              ? "Community feature"
               : picked
                 ? metered
                   ? "Meter usage"
@@ -1076,10 +1105,10 @@ function GridApp() {
               <button className="back" onClick={() => pick(undefined)}>
                 ← ERCOT prices
               </button>
-              {communityLayer && communityPoint ? (
+              {selectedEntry && communityFeature ? (
                 <LayerDetails
-                  layer={communityLayer}
-                  point={communityPoint}
+                  entry={selectedEntry}
+                  feature={communityFeature}
                   now={clock}
                 />
               ) : metered ? (

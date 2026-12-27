@@ -1478,3 +1478,30 @@ dialog h2 {
   margin-top: 8px;
   color: var(--gold);
 }
+
+.layer-entry i[data-shape="LineString"] {
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  transform: rotate(-24deg);
+}
+.layer-entry i[data-shape="Polygon"] {
+  border-radius: 2px;
+  opacity: 0.8;
+}
+.template-type {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.left.expanded {
+  scroll-padding-top: 54px;
+}
+.left.expanded .heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sub);
+}

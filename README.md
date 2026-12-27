@@ -50,7 +50,7 @@ Once built, launch with just `python server.py` using Python 3.13. On Windows `p
 
 ## Add a community data layer
 
-Open **Layers → Community layers** and switch on **Wind speed demo**. Select a marker to inspect the simulated value, timestamp and source. Choose **Download layer template** to adapt the example and **Add layer JSON** to load your own points locally. See the [layer SDK and contributor tutorial](LAYERS.md).
+Open **Layers → Community layers** and switch on **Wind speed demo**. Try **Route demo** and **Study area demo** for lines and polygons. Enable **ERCOT price spread** for a live regional comparison of real-time and day-ahead prices. Choose **Download layer template** to adapt the example and **Add layer JSON** to load your own features locally. See the [layer SDK and contributor tutorial](LAYERS.md).
 
 ## Preview a meter CSV locally
 
