@@ -6,6 +6,10 @@ Start with a [small issue](https://github.com/Zebrix-Group/pulsix-grid/issues?q=
 
 [Join the Pulsix AI Discord](https://discord.gg/Z3UUyvvk7K). The public invite lands in **#welcome**. For access to the private development, data and review channels, request the **Grid Contributor** role in **#help** and include a public issue or pull request link. Maintainers assign access manually. Keep decisions and reproduction steps on GitHub so anyone can participate without Discord.
 
+## Contribute a layer
+
+Follow the [layer SDK walkthrough](LAYERS.md). You can try a JSON point layer locally before proposing a bundled example.
+
 ## Local development
 
 1. Fork the project and make a branch. Install Python 3.13, uv and Node 24.
