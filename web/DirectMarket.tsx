@@ -20,7 +20,7 @@ function Operator({ data }: { data: Snapshot }) {
     return (
       <p>
         {access === "restricted"
-          ? "PJM prices and dispatched reserves are limited to the local viewer."
+          ? `Direct ${market} prices and reserves are pending permission for public display. Hourly EIA reports remain available below.`
           : "Set PJM_API_KEY locally to load Data Miner hub prices and dispatched reserves."}
       </p>
     );
@@ -196,7 +196,8 @@ export function DirectMarket() {
         )
       )}
       <a href={sources[region]} target="_blank" rel="noreferrer">
-        {market} market data ↗
+        {region === "caiso" ? "California ISO OASIS" : market + " market data"}{" "}
+        ↗
       </a>
     </section>
   );

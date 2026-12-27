@@ -155,7 +155,21 @@ def test_pjm_only_approved_hubs_and_dispatched_products(monkeypatch):
     assert get("reserves") == [reports.reserve("RTO", "Sync", 10, 0, 20)]
 
 
+@pytest.mark.parametrize("market", ["pjm", "nyiso", "isone", "caiso"])
+def test_hosted_reports_require_explicit_permission(monkeypatch, market):
+    monkeypatch.delenv("GRID_PUBLIC_REPORTS", raising=False)
+    monkeypatch.setattr(direct, "instances", {})
+    monkeypatch.setattr(direct, "fetch", lambda *args: pytest.fail("Restricted upstream request"))
+    doc = json.loads(direct.get("api/direct/" + market, hosted=True))
+    assert doc["access"] == "restricted"
+    assert all(doc[k]["values"] is None for k in direct.KINDS)
+    monkeypatch.setenv("GRID_PUBLIC_REPORTS", "caiso")
+    assert direct.mode(market, True) == ("public" if market == "caiso" else "restricted")
+    assert direct.mode("nyiso", False) == "public"
+
+
 def test_hosted_does_not_use_local_credentials(monkeypatch):
+    monkeypatch.setenv("GRID_PUBLIC_REPORTS", "pjm,isone")
     for k in ("PJM_API_KEY", "ISONE_API_USERNAME", "ISONE_API_PASSWORD"):
         monkeypatch.setenv(k, "private-test")
     calls = []
