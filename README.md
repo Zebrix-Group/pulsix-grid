@@ -4,13 +4,15 @@
 
 **An open-source grid explorer from Pulsix AI.**
 
-[Explore Texas](https://pulsixenergy.ai/grid/map) · [Try synthetic building twins](https://pulsixenergy.ai/grid/map/?demo=1) · [Contribute](CONTRIBUTING.md) · [Roadmap](OPEN_SOURCE.md) · [MIT](LICENSE)
+[Explore Texas](https://pulsixenergy.ai/grid/map) · [Try synthetic building twins](https://pulsixenergy.ai/grid/map/?demo=1) · [Join Discord](https://discord.gg/Z3UUyvvk7K) · [Contribute](CONTRIBUTING.md) · [Roadmap](OPEN_SOURCE.md) · [MIT](LICENSE)
 
 Trace a transmission line, look up a plant, inspect regional ERCOT prices or compare a building's demand across meter channels. Texas is our first region. Our goal is a reusable map that brings public infrastructure, regional observations and building models together.
 
 ## Help build the next release
 
 Try a [starter issue](https://github.com/Zebrix-Group/pulsix-grid/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). We especially welcome help with accessible charts, regional data adapters, building imports and data quality. No cloud credentials are needed. To propose a feature, describe a question someone should be able to answer with the map.
+
+Join the [Pulsix AI Discord](https://discord.gg/Z3UUyvvk7K) for community help. To request the **Grid Contributor** role, post in **#help** with a link to your public issue or pull request. The role opens **#grid-development**, **#grid-data** and **#grid-reviews**. GitHub issues and pull requests stay open to everyone.
 
 ## Privacy
 

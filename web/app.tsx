@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import maplibregl from "maplibre-gl";
 import {
   Search,
+  MessageCircle,
   Sun,
   Moon,
   Box,
@@ -56,6 +57,7 @@ import { parsePortfolio, type MeterTwin } from "./meter.ts";
 import "./theme.css";
 import mark from "./pulsix-grid.svg?inline";
 const base = import.meta.env.BASE_URL;
+const community = "https://discord.gg/Z3UUyvvk7K";
 const repo = "https://github.com/Zebrix-Group/pulsix-grid";
 const hosted = base !== "/";
 const exampleMode =
@@ -811,6 +813,17 @@ function GridApp() {
           </svg>
           <span>GitHub</span>
         </a>
+        <a
+          className="github discord"
+          href={community}
+          target="_blank"
+          rel="noreferrer"
+          title="Join Pulsix AI on Discord"
+          aria-label="Join Pulsix AI on Discord"
+        >
+          <MessageCircle size={18} />
+          <span>Discord</span>
+        </a>
         <button className="source" onClick={() => dialog.current?.showModal()}>
           Sources <ExternalLink size={14} />
         </button>
@@ -1165,14 +1178,25 @@ function GridApp() {
         <h2>Sources & freshness</h2>
         <p>
           <a href="https://pulsixenergy.ai/grid">Pulsix Energy</a> ·{" "}
-          <a href={repo}>Contribute on GitHub</a> ·{" "}
-          <a href={repo + "/blob/main/LICENSE"}>MIT license</a>
+          <a href={repo} target="_blank" rel="noreferrer">
+            Contribute on GitHub
+          </a>{" "}
+          ·{" "}
+          <a href={community} target="_blank" rel="noreferrer">
+            Join Discord
+          </a>{" "}
+          · <a href={repo + "/blob/main/LICENSE"}>MIT license</a>
           {hosted && (
             <>
               {" "}
               · <a href={base + "notices.txt"}>Notices</a>
             </>
           )}
+        </p>
+        <p>
+          For private contributor channels, request the Grid Contributor role in
+          #help with a link to your public issue or pull request. You can also
+          contribute directly on GitHub.
         </p>
         <p>
           Source: ERCOT public data. Pulsix Grid is independent of ERCOT. Read

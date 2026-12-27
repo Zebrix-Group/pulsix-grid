@@ -2,6 +2,10 @@
 
 Start with a [small issue](https://github.com/Zebrix-Group/pulsix-grid/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or the [roadmap](OPEN_SOURCE.md). For a new data provider or a large design change, describe the user, the outcome, example inputs and how you would test it in an issue first.
 
+## Community
+
+[Join the Pulsix AI Discord](https://discord.gg/Z3UUyvvk7K). The public invite lands in **#welcome**. For access to the private development, data and review channels, request the **Grid Contributor** role in **#help** and include a public issue or pull request link. Maintainers assign access manually. Keep decisions and reproduction steps on GitHub so anyone can participate without Discord.
+
 ## Local development
 
 1. Fork the project and make a branch. Install Python 3.13, uv and Node 24.

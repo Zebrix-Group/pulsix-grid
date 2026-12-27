@@ -1275,3 +1275,28 @@ dialog h2 {
     display: none;
   }
 }
+@media (max-width: 440px) {
+  header a.github {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  header {
+    gap: 4px;
+  }
+  .brand {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .source {
+    padding: 4px;
+  }
+}
+@media (min-width: 1151px) and (max-width: 1390px) {
+  header {
+    gap: 12px;
+  }
+  .search {
+    width: 28vw;
+  }
+}
