@@ -27,6 +27,17 @@ Supply environment variables through the local server's secret manager or proces
 - For ISO-NE, set both `ISONE_API_USERNAME` and `ISONE_API_PASSWORD`. The adapter requests `fiveminutelmp/current/all` and `fiveminutereserveprice/current` over HTTPS. Day-ahead data still comes from the public report. Without both variables the viewer stays in archive mode.
 - The hosted handler ignores these variables. Credentials stay in request headers on the server. Never add them to client builds, URLs, screenshots or issue reports. The MIT license covers code. Confirm the operator's data terms and permission to redistribute before publishing reports. Follow [PJM website rules](https://www.pjm.com/markets-and-operations/etools/pjm-website).
 
+### Checking PJM locally
+
+Sign in to the [PJM API Portal](https://apiportal.pjm.com/) and confirm an active Data Miner subscription in your profile. A PJM account password and an API subscription key serve different purposes. Use only the subscription key in the local viewer.
+
+Run `python pjm_viewer.py --check-only` to test all three Data Miner reports. The command reads `PJM_API_KEY` or prompts without echo in a private terminal. Never pass a key as a command argument. The summary contains row counts and UTC interval ends. Exit status 0 means all three reports supplied usable intervals, 1 means at least one was missing or failed, and 2 means no usable key was supplied. A successful check does not establish data freshness, full hub coverage or redistribution rights.
+
+After building the local viewer, run `python pjm_viewer.py --port 4193` to check and launch together. Open [PJM reports](http://127.0.0.1:4193/?region=pjm). The viewer reuses the check's in-memory snapshot for four minutes. Each new process makes up to three calls. Avoid repeated launches and concurrent processes under one subscription.
+
+- For 401, check your subscription key. For 403, verify the API subscription and report entitlement with PJM. For 429, wait for the rate limit to clear.
+- Missing delivery intervals or unexpected formats require a separate report check. Compare the displayed times with the operator's latest interval. Rejected access clears earlier values for that report. A temporary outage can retain a clearly marked last reading.
+
 ## Reading and testing the API
 
 `GET /api/direct/{market}` accepts the four lower-case region IDs above. The response includes `market`, `access`, `checked` and three independent reports called `rt`, `da` and `reserves`. Each has an interval `end`, `values` and an `error` flag. Timestamps are UTC epoch milliseconds. Prices are keyed by location. Reserve rows carry `area`, `product`, `mw`, `price` and `required`. Missing fields are null. Zero is a reading.

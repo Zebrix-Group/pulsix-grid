@@ -1,4 +1,9 @@
-type Report<T> = { end: number | null; values: T | null; error: boolean };
+type Report<T> = {
+  end: number | null;
+  values: T | null;
+  error: boolean;
+  issue?: string;
+};
 type Prices = Record<string, number>;
 type Reserve = {
   area: string;

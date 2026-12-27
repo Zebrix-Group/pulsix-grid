@@ -21,14 +21,33 @@ function Operator({ data }: { data: Snapshot }) {
       <p>
         {access === "restricted"
           ? `Direct ${market} prices and reserves are pending permission for public display. Hourly EIA reports remain available below.`
-          : "Set PJM_API_KEY locally to load Data Miner hub prices and dispatched reserves."}
+          : "Run python pjm_viewer.py locally to check your Data Miner key and load hub prices and reserves."}
       </p>
     );
+  const problems = new Map<string, string[]>();
+  if (region === "pjm" && access === "account") {
+    for (const [label, report] of [
+      ["Real-time", rt],
+      ["Day-ahead", da],
+      ["Reserves", reserves],
+    ] as const) {
+      if (report.issue)
+        problems.set(report.issue, [
+          ...(problems.get(report.issue) ?? []),
+          label,
+        ]);
+    }
+  }
   const archive = access === "archive";
   const ca = region === "caiso";
   const now = Date.now();
   return (
     <>
+      {Array.from(problems, ([issue, labels]) => (
+        <small className="late" role="status" key={issue}>
+          {labels.join(", ")} · {issue}
+        </small>
+      ))}
       <div className="feed">
         <strong>{linked ? "Zonal LBMP" : "Energy LMP"} · $/MWh</strong>
         <small className={archive || delayed(rt, now, 15) ? "late" : ""}>
