@@ -40,6 +40,7 @@ import {
   display,
   label,
   parseTwin,
+  TwinFormatError,
   priceAt,
   sample,
   usd,
@@ -54,6 +55,7 @@ import "@fontsource-variable/jetbrains-mono/index.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MeterPanel, Portfolio } from "./MeterPanel.tsx";
 import { parsePortfolio, type MeterTwin } from "./meter.ts";
+import { exampleTwin } from "../standard/example.ts";
 import { IntervalPreview } from "./IntervalPreview.tsx";
 import "./theme.css";
 import mark from "./pulsix-grid.svg?inline";
@@ -205,6 +207,18 @@ function Panel({
     </aside>
   );
 }
+function downloadExample() {
+  const data = JSON.stringify(exampleTwin(), null, 2);
+  const url = URL.createObjectURL(
+    new Blob([data], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "scene.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
 function TwinInfo({
   t,
   remove,
@@ -217,9 +231,12 @@ function TwinInfo({
   g: Grid;
 }) {
   const names = Object.keys(t.lanes),
-    [lane, setLane] = useState(names[0] ?? ""),
-    [hour, setHour] = useState(0);
+    [choice, setLane] = useState(names[0] ?? ""),
+    [position, setHour] = useState(0);
+  // A replacement file with the same key can remove a scenario or shorten it.
+  const lane = names.includes(choice) ? choice : (names[0] ?? "");
   const kw = t.lanes[lane];
+  const hour = Math.min(position, (kw?.length ?? 1) - 1);
   function download() {
     const uri = URL.createObjectURL(
       new Blob([usd(t, lane, g)], { type: "text/plain" }),
@@ -241,7 +258,7 @@ function TwinInfo({
       {kw && (
         <>
           <label>
-            EnergyPlus scenario
+            Simulated scenario
             <select
               value={lane}
               onChange={(e) => {
@@ -266,7 +283,9 @@ function TwinInfo({
             value={hour}
             onChange={(e) => setHour(+e.target.value)}
           />
-          <small>Modeled year, independent of the ERCOT clock.</small>
+          <small>
+            Simulated hourly averages, independent of the ERCOT clock.
+          </small>
         </>
       )}
       <button className="outline" onClick={download}>
@@ -687,9 +706,11 @@ function GridApp() {
       setTwins([...all.values()]);
       goTwin(imported.at(-1)!);
       fail("");
-    } catch {
+    } catch (error) {
       fail(
-        "Choose scene.json with a site origin, footprints and optional simulation lanes.",
+        error instanceof TwinFormatError
+          ? error.message
+          : "Choose scene.json with a site origin, footprints and optional simulation lanes.",
       );
     }
     if (input.current) input.current.value = "";
@@ -971,6 +992,9 @@ function GridApp() {
             Import twins
           </button>
           <small className="hint">Drop scene.json · Stays on device</small>
+          <button className="twinlink" onClick={downloadExample}>
+            <Download /> Download v1 example
+          </button>
           <IntervalPreview />
         </Panel>
         <input

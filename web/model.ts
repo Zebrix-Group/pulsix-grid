@@ -1,3 +1,4 @@
+import validateTwin from "./twinValidator.mjs";
 import profile from "../texas.json" with { type: "json" };
 import type { Feature, MultiPolygon } from "geojson";
 export type Pair<T> = [number, T];
@@ -74,7 +75,20 @@ export type Twin = {
   lanes: Record<string, number[]>;
 };
 const scale = (Math.PI * 6371008.8) / 180;
+export class TwinFormatError extends Error {}
+
 export function parseTwin(input: unknown): Twin {
+  // Unversioned campus exports and provider envelopes predate the standard.
+  if (input && typeof input === "object" && "twinVersion" in input) {
+    if (input.twinVersion !== 1)
+      throw new TwinFormatError(
+        "Unsupported twin version. Choose a v1 or unversioned scene.",
+      );
+    if (!validateTwin(input))
+      throw new TwinFormatError(
+        "Invalid v1 scene. Check the site geometry, fields and simulation lanes.",
+      );
+  }
   const doc = input as {
     site: {
       name: string;

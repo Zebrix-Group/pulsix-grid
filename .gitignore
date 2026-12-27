@@ -16,3 +16,4 @@ scene.json
 .pytest_cache/
 .ruff_cache/
 private/
+/web/twinValidator.mjs
