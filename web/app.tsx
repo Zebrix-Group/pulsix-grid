@@ -95,8 +95,8 @@ import { HourlyPanel } from "./HourlyPanel.tsx";
 import mark from "./pulsix-grid.svg?inline";
 document.title =
   region === "national"
-    ? "Pulsix Grid · National"
-    : `Pulsix Grid · ${profile.name} / ${market}`;
+    ? "U.S. Power Grid Map: Lower 48 Demand | Pulsix Grid"
+    : `${profile.name} Power Grid Map: ${market} | Pulsix Grid`;
 const base = import.meta.env.BASE_URL;
 const discordUrl = "https://discord.gg/Z3UUyvvk7K";
 const repo = "https://github.com/Zebrix-Group/pulsix-grid";
