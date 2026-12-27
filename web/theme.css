@@ -1505,3 +1505,76 @@ dialog h2 {
   z-index: 1;
   background: var(--sub);
 }
+
+.weather-options {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+}
+.weather-options button,
+.storm-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.weather-options button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.weather-options button small {
+  margin: 0;
+  font-family: var(--mono);
+}
+.weather-readout {
+  padding: 9px 3px 4px;
+}
+.weather-readout select {
+  width: 100%;
+  max-width: 100%;
+  min-height: 34px;
+  margin-top: 8px;
+}
+.weather-readout p {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.weather-scale {
+  height: 7px;
+  border-radius: 4px;
+}
+.weather-values {
+  display: flex;
+  justify-content: space-between;
+  font: 11px var(--mono);
+  margin: 5px 0;
+}
+.storm-toggle {
+  justify-content: flex-start;
+  gap: 7px;
+  cursor: pointer;
+  margin-top: 8px;
+}
+.storm-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.storm-toggle:after {
+  content: "";
+  width: 12px;
+  height: 10px;
+  background: #ff476b;
+  margin-left: auto;
+  border-radius: 2px;
+}
+.weather + .community {
+  margin-top: 0;
+  border-top: 0;
+}

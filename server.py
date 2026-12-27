@@ -14,6 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from weather import paths as weather_paths
+from weather import weather
+
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / ".cache"
 BASE = "https://www.ercot.com/api/1/services/read/dashboards/"
@@ -150,7 +153,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
             return self.send_error(403)
         path = self.path.split("?", 1)[0]
-        if path == "/api/ercot":
+        if path[1:] in weather_paths:
+            body = weather.get(weather_paths[path[1:]])
+            mime = "application/json"
+        elif path == "/api/ercot":
             body = json.dumps(
                 self.server.cache.snapshot(self.server.pool), allow_nan=False
             ).encode()

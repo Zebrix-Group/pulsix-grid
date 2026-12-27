@@ -1,3 +1,5 @@
+import { metrics, type Metric } from "../weather.ts";
+import type { ExpressionSpecification } from "maplibre-gl";
 import type {
   Map as MapView,
   GeoJSONSource,
@@ -25,6 +27,17 @@ function data(layer: Layer): FeatureCollection {
 
 function style(id: string, layer: Layer, live: boolean): LayerSpecification {
   const color = layer.color;
+  const metric = layer.id.startsWith("weather:")
+    ? metrics[layer.id.slice(8) as Metric]
+    : null;
+  const ramp = metric
+    ? ([
+        "interpolate",
+        ["linear"],
+        ["get", "value"],
+        ...metric.limits.flatMap((limit, i) => [limit, metric.colors[i]]),
+      ] as ExpressionSpecification)
+    : null;
   switch (shape(layer)) {
     case "Polygon":
       return {
@@ -51,9 +64,10 @@ function style(id: string, layer: Layer, live: boolean): LayerSpecification {
         source: id,
         type: "circle",
         paint: {
-          "circle-color": color,
-          "circle-radius":
-            live && layer.id === "ercot-price-spread"
+          "circle-color": ramp ?? color,
+          "circle-radius": metric
+            ? 9
+            : live && layer.id === "ercot-price-spread"
               ? [
                   "interpolate",
                   ["linear"],
@@ -98,7 +112,9 @@ export function syncLayers(
         // Keep station, line and plant hit targets above filled regions.
         map.addLayer(
           style(id, layer, !!status),
-          shape(layer) === "Polygon" ? "lines" : undefined,
+          shape(layer) === "Polygon" && layer.id !== "weather:storms"
+            ? "lines"
+            : undefined,
         );
       }
       active.set(id, layer);
