@@ -8,6 +8,10 @@ A facilities engineer should be able to find a building, check its meter coverag
 
 [Explore Texas](https://pulsixenergy.ai/grid/map) · [Browse milestones](https://github.com/Zebrix-Group/pulsix-grid/milestones) · [Contributor guide](CONTRIBUTING.md) · [Join Discord](https://discord.gg/Z3UUyvvk7K)
 
+## Regional preview
+
+The [MISO preview](MISO.md) brings the first Phase 4 regional adapter into local testing. It combines a 15-state context map with MISO plants, hub prices, system observations, forecasts, weather and synthetic buildings. Remaining work includes provider review, cross-instance caching, mobile performance and verified territory boundaries.
+
 ## Seven phases
 
 These are planning targets measured from the Texas launch. Timing depends on contributors, engineering capacity, data availability and permission to redistribute each source.

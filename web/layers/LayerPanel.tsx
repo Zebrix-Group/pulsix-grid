@@ -1,3 +1,4 @@
+import { spreadId } from "../region.ts";
 import { useState, useRef, type Dispatch } from "react";
 import { Download, Plus } from "lucide-react";
 import { example, lineExample, polygonExample } from "./bundled.ts";
@@ -49,7 +50,7 @@ function Credits({ entry, now }: { entry: Entry; now: number }) {
       <span>
         {layer.source} · {layer.license}
       </span>
-      {layer.id === "ercot-price-spread" && status && (
+      {layer.id === spreadId && status && (
         <span>
           Larger dots show wider spreads. Positive means real-time prices are
           higher.
@@ -82,7 +83,7 @@ export function LayerDetails({
       <small>
         {entry.status
           ? "Latest available feed, independent of replay."
-          : "Fixed snapshot, independent of the ERCOT timeline."}
+          : "Fixed snapshot, independent of the market timeline."}
       </small>
     </div>
   );

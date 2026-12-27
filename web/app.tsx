@@ -38,7 +38,7 @@ import {
   Download,
   Trash2,
 } from "lucide-react";
-import profile from "../texas.json" with { type: "json" };
+import { profile, isMiso, market, region, switchRegion } from "./region.ts";
 import {
   anchors,
   change,
@@ -79,16 +79,23 @@ import { catalog, initialCatalog } from "./layers/catalog.ts";
 import { layerId, syncLayers } from "./layers/render.ts";
 import "./theme.css";
 import mark from "./pulsix-grid.svg?inline";
+document.title = `Pulsix Grid · ${profile.name} / ${market}`;
 const base = import.meta.env.BASE_URL;
 const discordUrl = "https://discord.gg/Z3UUyvvk7K";
 const repo = "https://github.com/Zebrix-Group/pulsix-grid";
 const hosted = base !== "/";
 const exampleMode =
-  hosted && new URLSearchParams(location.search).get("demo") === "1";
+  (hosted || isMiso) &&
+  new URLSearchParams(location.search).get("demo") === "1";
 async function fetchGrid() {
-  const response = await fetch(base + "data/texas.json");
+  const response = await fetch(base + `data/${region}.json`);
   if (!response.ok) throw Error();
-  const grid = (await response.json()) as Grid & { chunks?: string[] };
+  const grid = (await response.json()) as Grid & {
+    chunks?: string[];
+    region: string;
+  };
+  if (grid.region !== profile.region) throw Error();
+  if (grid.roadChunks) grid.layers.roads = [];
   if (grid.chunks) {
     const parts = await Promise.all(
       grid.chunks.map(async (name) => {
@@ -116,20 +123,30 @@ const layers = {
   plants: "Power plants",
   counties: "County lines",
   twins: "Building twins",
-  prices: "Zone prices",
+  prices: isMiso ? "Hub prices" : "Zone prices",
 };
 const money = (n?: number | null) => (n == null ? "—" : n.toFixed(2));
 const assetName = (key: string, p: Picked["p"]) =>
   p.name || (key === "lines" ? "Line " : "Substation ") + p.ref;
 const palette = ["#22ff88", "#48e2cc", "#5ec0f7", "#4687ac", "#6c8a81"];
-const url = "https://www.ercot.com/gridmktinfo/dashboards/";
-const links = {
-  demand: "supplyanddemand",
-  reserves: "gridconditions",
-  fuel: "fuelmix",
-  storage: "energystorageresources",
-  prices: "systemwideprices",
-};
+const url = isMiso
+  ? "https://public-api.misoenergy.org/api/"
+  : "https://www.ercot.com/gridmktinfo/dashboards/";
+const links = isMiso
+  ? {
+      demand: "RealTimeTotalLoad",
+      reserves: "CsatRealTimeReserveMargin",
+      fuel: "FuelMix/Today",
+      storage: "FuelMix/Today",
+      prices: "MarketPricing/GetLmpConsolidatedTable",
+    }
+  : {
+      demand: "supplyanddemand",
+      reserves: "gridconditions",
+      fuel: "fuelmix",
+      storage: "energystorageresources",
+      prices: "systemwideprices",
+    };
 function Chart({ prices, z, t }: { prices: Prices; z: string; t: number }) {
   const data = prices.rt.map(([end]) => priceAt(prices, end, z));
   const vals = data.flatMap((a) => a).filter((n): n is number => n != null);
@@ -304,7 +321,7 @@ function TwinInfo({
             onChange={(e) => setHour(+e.target.value)}
           />
           <small>
-            Simulated hourly averages, independent of the ERCOT clock.
+            Simulated hourly averages, independent of the market clock.
           </small>
         </>
       )}
@@ -376,7 +393,7 @@ function GridApp() {
   const [tech, filterTech] = useState("");
   const [v, setV] = useState<Layers>(visibility),
     [kv, setKV] = useState(0),
-    [zone, setZone] = useState("North"),
+    [zone, setZone] = useState(zones[0]),
     [pitch, setPitch] = useState(false);
   const [feeds, setFeeds] = useState<Feeds>({}),
     [online, setOnline] = useState(true),
@@ -445,9 +462,13 @@ function GridApp() {
           -1,
         )?.[0] ?? 0,
       ) >
-      { reserves: 180, prices: 1500, demand: 720, storage: 720, fuel: 720 }[
-        key
-      ] *
+      {
+        reserves: isMiso ? 1800 : 180,
+        prices: isMiso ? 900 : 1500,
+        demand: 720,
+        storage: 720,
+        fuel: 720,
+      }[key] *
         1000;
   const anyDelay = (Object.keys(links) as (keyof Feeds)[]).some(delayed);
   function inspectLayer(layer: Layer, feature: LayerFeature) {
@@ -485,15 +506,20 @@ function GridApp() {
       .catch(() =>
         fail(
           hosted
-            ? "Texas layers unavailable. Reload to retry."
-            : "Texas layers unavailable. Run prepare.py, then reload.",
+            ? `${profile.name} layers unavailable. Reload to retry.`
+            : `${profile.name} layers unavailable. Run prepare.py --region ${region}, then reload.`,
         ),
       );
     let privateTimer = 0;
     async function refreshMeters(expected: number) {
       try {
         const r = await fetch(
-          base + (exampleMode ? "api/examples" : "api/meters"),
+          base +
+            (exampleMode
+              ? isMiso
+                ? "api/miso/examples"
+                : "api/examples"
+              : "api/meters"),
           {
             cache: "no-store",
             headers: { "X-Grid-View": "meter-v1" },
@@ -519,7 +545,7 @@ function GridApp() {
       .then((r) => r.json())
       .then((d) => {
         if (exampleMode) d.meters = 3;
-        if (d.meters && !stopped) {
+        if ((!isMiso || exampleMode) && d.meters && !stopped) {
           setMeterLoading(true);
           refreshMeters(d.meters).finally(() => setMeterLoading(false));
         }
@@ -530,8 +556,8 @@ function GridApp() {
       first = true;
     async function poll() {
       try {
-        const response = await fetch(base + "api/ercot", {
-          signal: AbortSignal.timeout(hosted ? 22000 : 6500),
+        const response = await fetch(base + "api/" + market.toLowerCase(), {
+          signal: AbortSignal.timeout(hosted || isMiso ? 22000 : 6500),
         });
         if (!response.ok) throw Error();
         const d: Feeds = await response.json();
@@ -610,6 +636,44 @@ function GridApp() {
     const timer = setTimeout(() => setIndex(idx + 1), 800);
     return () => clearTimeout(timer);
   }, [idx, last, playing]);
+  // The 15-state road overlay is only visible at zoom 7 and above.
+  useEffect(() => {
+    const names = g?.roadChunks;
+    if (!g || !map || !names?.length) return;
+    const controller = new AbortController();
+    async function ensureRoads() {
+      if (!map || !names || !g || map.getZoom() < 6) return;
+      map.off("zoomend", ensureRoads);
+      try {
+        const features = (
+          await Promise.all(
+            names.map(async (name) => {
+              if (!/^roads-[0-9a-f]{12}\.json$/.test(name)) throw Error();
+              const result = await fetch(base + "data/" + name, {
+                signal: controller.signal,
+              });
+              if (!result.ok) throw Error();
+              return result.json();
+            }),
+          )
+        ).flat();
+        if (features.length !== g.counts.roads) throw Error();
+        if (!controller.signal.aborted)
+          map
+            .getSource<maplibregl.GeoJSONSource>("roads")
+            ?.setData({ type: "FeatureCollection", features });
+      } catch {
+        if (!controller.signal.aborted)
+          fail("Road layer unavailable. Reload to retry.");
+      }
+    }
+    map.on("zoomend", ensureRoads);
+    ensureRoads();
+    return () => {
+      controller.abort();
+      map.off("zoomend", ensureRoads);
+    };
+  }, [map, g]);
   function jump(name: string) {
     setZone(name);
     pick(undefined);
@@ -649,10 +713,13 @@ function GridApp() {
           action();
         };
       el.dataset.min = String(zoom);
+      const inward =
+        isMiso && css === "city" && innerWidth < 760 && pos[0] > -93;
+      if (inward) el.classList.add("inward");
       const pin = new maplibregl.Marker({
         element: el,
-        anchor: "left",
-        offset: [5, 0],
+        anchor: inward ? "right" : "left",
+        offset: [inward ? -5 : 5, 0],
       })
         .setLngLat(pos)
         .addTo(map!);
@@ -664,8 +731,24 @@ function GridApp() {
       const z = Object.keys(anchors).find(
         (z) => anchors[z].join() === loc.join(),
       );
-      const m = marker(loc, "city", name, i < 6 ? 0 : i < 10 ? 5.8 : 7, () =>
-        focus(map, loc, 10),
+      const m = marker(
+        loc,
+        "city",
+        name,
+        isMiso
+          ? innerWidth < 760 && name === "St. Louis"
+            ? 5
+            : i < 6
+              ? 0
+              : z
+                ? 5
+                : 5.7
+          : i < 6
+            ? 0
+            : i < 10
+              ? 5.8
+              : 7,
+        () => focus(map, loc, 10),
       );
       if (z && v.prices && t) {
         const s = document.createElement("b");
@@ -675,7 +758,7 @@ function GridApp() {
         m.title = label(z) + " regional RT $/MWh · schematic label";
       }
     });
-    if (v.prices && t)
+    if (!isMiso && v.prices && t)
       for (const z of ["Lcra", "Raybn"]) {
         const badge = marker(
           anchors[z],
@@ -686,13 +769,14 @@ function GridApp() {
         );
         badge.title = "Regional RT $/MWh · schematic label";
       }
-    for (const [name, x, y] of [
-      ["OKLAHOMA", -98, 35.6],
-      ["MEXICO", -103, 27.8],
-      ["GULF OF MEXICO", -95, 27.7],
-      ["NEW MEXICO", -106, 34.4],
-    ] as const)
-      marker([x, y], "state", name, 0);
+    if (!isMiso)
+      for (const [name, x, y] of [
+        ["OKLAHOMA", -98, 35.6],
+        ["MEXICO", -103, 27.8],
+        ["GULF OF MEXICO", -95, 27.7],
+        ["NEW MEXICO", -106, 34.4],
+      ] as const)
+        marker([x, y], "state", name, 0);
     if (v.twins)
       twins.forEach((t, i) => {
         const metered = i < sites.length;
@@ -760,7 +844,13 @@ function GridApp() {
             layer,
             p,
             f,
-            score: p.name?.toLowerCase() === key ? 0 : 1,
+            score:
+              p.name?.toLowerCase() === key ||
+              (layer === "places" &&
+                p.name?.toLowerCase().split(", ")[0] === key) ||
+              p.ref === key
+                ? 0
+                : 1,
           });
       }
     }
@@ -813,9 +903,13 @@ function GridApp() {
       sample(readings.demand?.series, now, replay ? 0 : Infinity),
     ],
     [
-      "Operating reserves",
+      isMiso ? "Est. reserve margin" : "Operating reserves",
       "reserves",
-      sample(readings.reserves?.series, now, replay ? 60000 : Infinity),
+      sample(
+        readings.reserves?.series,
+        now,
+        replay ? (isMiso ? 900000 : 60000) : Infinity,
+      ),
     ],
     ["Wind", "fuel", fuel?.[0]],
     ["Solar", "fuel", fuel?.[1]],
@@ -843,9 +937,24 @@ function GridApp() {
             PULSIX <em>GRID</em>
           </span>
         </div>
-        <strong className="market">
-          {profile.name} / {profile.market}
-        </strong>
+        <select
+          className="region-switch"
+          aria-label="Grid region"
+          title="Switch region and reset this view"
+          value={region}
+          onChange={(e) => {
+            if (
+              (imports.length ||
+                community.entries.some((entry) => entry.local)) &&
+              !confirm("Switching regions clears local imports. Continue?")
+            )
+              return;
+            switchRegion(e.currentTarget.value);
+          }}
+        >
+          <option value="texas">ERCOT</option>
+          <option value="miso">MISO</option>
+        </select>
         <div className="search">
           <Search size={18} />
           <input
@@ -883,7 +992,7 @@ function GridApp() {
         </div>
         <div className={"status " + (anyDelay ? "delay" : "")}>
           <i />
-          ERCOT{" "}
+          {profile.name}{" "}
           <span>
             {replay
               ? "Replay"
@@ -891,7 +1000,9 @@ function GridApp() {
                 ? "Offline"
                 : anyDelay
                   ? "Check feeds"
-                  : ct(feeds.reserves?.updated)}
+                  : ct(
+                      isMiso ? feeds.prices?.updated : feeds.reserves?.updated,
+                    )}
           </span>
         </div>
         <button
@@ -953,7 +1064,7 @@ function GridApp() {
         <div id="map" ref={container} />
         {(!map || error) && (
           <div className="notice panel">
-            {error || "Loading Texas infrastructure…"}
+            {error || `Loading ${profile.name} infrastructure…`}
             {error && (
               <button onClick={() => fail("")}>
                 <X />
@@ -971,8 +1082,24 @@ function GridApp() {
             if (innerWidth <= 1050) R(false);
           }}
         >
-          {hosted && (
-            <a className="tryDemo" href={base + (exampleMode ? "" : "?demo=1")}>
+          {isMiso && (
+            <small className="market-note">
+              15-state map · Lines and substations include neighboring grids.
+              Plants are filtered to MISO.
+            </small>
+          )}
+          {(hosted || isMiso) && (
+            <a
+              className="tryDemo"
+              href={
+                base +
+                (isMiso
+                  ? "?region=miso" + (exampleMode ? "" : "&demo=1")
+                  : exampleMode
+                    ? ""
+                    : "?demo=1")
+              }
+            >
               {exampleMode
                 ? "Synthetic twins · Exit demo"
                 : "Explore demo twins →"}
@@ -1122,7 +1249,7 @@ function GridApp() {
                   : selected
                     ? "Building twin"
                     : "Asset details"
-                : "ERCOT prices"
+                : market + " prices"
           }
           icon={picked ? <Box /> : <Bolt />}
           open={right}
@@ -1135,7 +1262,7 @@ function GridApp() {
           {picked ? (
             <>
               <button className="back" onClick={() => pick(undefined)}>
-                ← ERCOT prices
+                ← {market} prices
               </button>
               {selectedEntry &&
               communityFeature &&
@@ -1202,7 +1329,7 @@ function GridApp() {
                 {ct(t, true)} · $/MWh {delayed("prices") ? "· delayed" : ""}
               </small>
               <div className="row labels">
-                <span>Zone</span>
+                <span>{isMiso ? "Hub" : "Zone"}</span>
                 <span>RT</span>
                 <span>DA</span>
               </div>
@@ -1223,7 +1350,10 @@ function GridApp() {
               })}
               {prices && <Chart prices={prices} z={zone} t={t} />}
               <small className="hint">
-                Approximate zone labels · No line telemetry
+                {isMiso
+                  ? "Hub LMP · Approximate locations"
+                  : "Approximate zone labels"}{" "}
+                · No line telemetry
               </small>
             </>
           )}
@@ -1246,7 +1376,7 @@ function GridApp() {
           </button>
           <button
             className="panel"
-            aria-label="Fit Texas"
+            aria-label={"Fit " + profile.name}
             onClick={() => {
               if (map) fit(map);
               pick(undefined);
@@ -1318,7 +1448,7 @@ function GridApp() {
           >
             © OpenStreetMap contributors · ODbL
           </a>{" "}
-          · EIA · Census · Natural Earth
+          · EIA · Census · Natural Earth {isMiso && "· 15 states"}
         </div>
       </main>
       <dialog ref={dialog}>
@@ -1355,9 +1485,9 @@ function GridApp() {
           >
             NWS alerts
           </a>
-          . Times are Central. Station readings can lag. Alert polygons show
-          warning areas, not radar. Check official warnings for safety
-          decisions.
+          . Market times use {isMiso ? "fixed EST (UTC−5)" : "Central time"}.
+          Station readings can lag. Alert polygons show warning areas, not
+          radar. Check official warnings for safety decisions.
         </p>
         <p>
           <a href="https://pulsixenergy.ai/grid">Pulsix Energy</a> ·{" "}
@@ -1381,20 +1511,46 @@ function GridApp() {
           #help with a link to your public issue or pull request. You can also
           contribute directly on GitHub.
         </p>
-        <p>
-          Source: ERCOT public data. Pulsix Grid is independent of ERCOT. Read
-          the <a href="https://www.ercot.com/help/terms">ERCOT Terms of Use</a>.
-          The dashboard is for information only.
-        </p>
-        <p>
-          Texas geography extends beyond ERCOT. Prices are regional wholesale
-          benchmarks. Map callouts indicate approximate regions. Neither a
-          nearby line nor a price label identifies a building’s connection.
-        </p>
+        {isMiso ? (
+          <>
+            <p>
+              Source{" "}
+              <a href="https://www.misoenergy.org/markets-and-operations/rtdataapis/">
+                MISO public displays
+              </a>{" "}
+              and{" "}
+              <a href="https://www.misoenergy.org/markets-and-operations/market-reports/">
+                market reports
+              </a>
+              . Pulsix Grid is independent of MISO.
+            </p>
+            <p>
+              Lines, substations and weather cover 15 U.S. states, including
+              other operators’ territories. Plants use the EIA MISO balancing
+              authority code. Manitoba is outside this map. Hub markers are
+              approximate and do not establish service or a building connection.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              Source: ERCOT public data. Pulsix Grid is independent of ERCOT.
+              Read the{" "}
+              <a href="https://www.ercot.com/help/terms">ERCOT Terms of Use</a>.
+              The dashboard is for information only.
+            </p>
+            <p>
+              Texas geography extends beyond ERCOT. Prices are regional
+              wholesale benchmarks. Map callouts indicate approximate regions.
+              Neither a nearby line nor a price label identifies a building’s
+              connection.
+            </p>
+          </>
+        )}
         {Object.entries(links).map(([k, slug]) => (
           <div className="feed" key={k}>
             <a href={url + slug} target="_blank" rel="noreferrer">
-              ERCOT {k}
+              {market} {k}
             </a>
             <small>
               {ct(feeds[k as keyof Feeds]?.updated, true)} ·{" "}
@@ -1402,13 +1558,24 @@ function GridApp() {
             </small>
           </div>
         ))}
-        <p>
-          Publication times in Central time. Live shows each feed’s latest
-          reading. Replay samples system readings at the selected quarter-hour
-          end, using the preceding minute for reserves. Missing readings show a
-          dash. RT is provisional settlement price. DA is the matching hourly
-          day-ahead price. Negative storage means charging.
-        </p>
+        {isMiso ? (
+          <p>
+            Fixed EST. RT shows five-minute ex-post LMP. DA shows hourly ex-post
+            LMP. Replay uses matching intervals and the most recent system
+            reserve margin within 15 minutes. The margin is a CSAT estimate.
+            Missing data is shown as a dash. Negative battery output indicates
+            charging. Forecasts use CSAT load and MISO wind and solar, with
+            retrieval times shown.
+          </p>
+        ) : (
+          <p>
+            Publication times in Central time. Live shows each feed’s latest
+            reading. Replay samples system readings at the selected quarter-hour
+            end, using the preceding minute for reserves. Missing readings show
+            a dash. RT is provisional settlement price. DA is the matching
+            hourly day-ahead price. Negative storage means charging.
+          </p>
+        )}
         <p>
           <a href="https://www.openstreetmap.org/copyright">
             OpenStreetMap contributors

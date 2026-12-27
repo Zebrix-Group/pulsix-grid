@@ -132,10 +132,46 @@ header {
   font-style: normal;
   color: var(--accent);
 }
-.market {
-  border-left: 1px solid var(--line);
-  padding-left: 20px;
-  font-size: 15px;
+select.region-switch {
+  width: auto;
+  max-width: none;
+  padding: 7px 9px;
+  color: var(--accent);
+  font: 600 13px var(--mono);
+  background: var(--surf);
+  border-color: var(--line);
+}
+.market-note {
+  display: block;
+  line-height: 1.45;
+  margin: 0 0 10px;
+}
+@media (max-width: 1150px) {
+  select.region-switch {
+    font-size: 12px;
+    padding: 5px 3px;
+  }
+  header .search {
+    flex: 1;
+    min-width: 130px;
+  }
+}
+@media (max-width: 760px) {
+  header .search {
+    flex: 1 0 100%;
+  }
+  header .status {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 375px) {
+  header .status {
+    display: none;
+  }
+  header .brand {
+    margin-right: auto;
+  }
 }
 .search,
 select,
@@ -279,6 +315,9 @@ main,
   white-space: nowrap;
   display: flex;
   align-items: center;
+}
+.city.inward {
+  flex-direction: row-reverse;
 }
 .city:before {
   content: "";
@@ -617,9 +656,6 @@ dialog h2 {
   float: right;
 }
 @media (max-width: 1150px) {
-  .market {
-    display: none;
-  }
   header {
     gap: 13px;
   }
@@ -683,8 +719,7 @@ dialog h2 {
   .timeline {
     width: 94vw;
   }
-  .status span,
-  .market {
+  .status span {
     display: none;
   }
   .stats label {
@@ -861,8 +896,8 @@ dialog h2 {
     font-size: 13px;
     letter-spacing: 0.05em;
   }
-  .status {
-    font-size: 10px;
+  header .status {
+    display: none;
   }
   header {
     gap: 4px 8px;

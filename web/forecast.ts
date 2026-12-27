@@ -135,7 +135,7 @@ export function forecastLayer(
       thunder = s.probabilityOfThunder[i] ?? null;
     const c = s.temperature[i];
     features.push({
-      id: s.name.toLowerCase().replaceAll(" ", "-"),
+      id: s.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
       label: s.name,
       geometry: { type: "Point", coordinates: s.coordinates },
       value: risk(gust, thunder),

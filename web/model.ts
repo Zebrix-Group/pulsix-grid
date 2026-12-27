@@ -1,5 +1,5 @@
 import validateTwin from "./twinValidator.mjs";
-import profile from "../texas.json" with { type: "json" };
+import { profile, isMiso } from "./region.ts";
 import type { Feature, MultiPolygon } from "geojson";
 export type Pair<T> = [number, T];
 export type Prices = {
@@ -15,21 +15,15 @@ export type Feeds = {
   fuel?: Feed<Pair<number[]>[]>;
 };
 export type Grid = {
+  roadChunks?: string[];
   osm: string;
   eia: string;
   counts: Record<string, number>;
   layers: Record<string, Feature[]>;
 };
-export const zones = [
-  "North",
-  "Houston",
-  "South",
-  "West",
-  "Aen",
-  "Cps",
-  "Lcra",
-  "Raybn",
-];
+export const zones = isMiso
+  ? Object.keys(profile.anchors)
+  : ["North", "Houston", "South", "West", "Aen", "Cps", "Lcra", "Raybn"];
 export function sample<T>(
   rows: Pair<T>[] | undefined,
   at: number,
@@ -58,7 +52,10 @@ const date = new Intl.DateTimeFormat("en-US", {
   month: "short",
 });
 export function ct(t?: number, day = false) {
-  return t ? (day ? date.format(t) + " · " : "") + fmt.format(t) : "—";
+  return t
+    ? (day ? date.format(t) + " · " : "") +
+        fmt.format(t).replace("GMT-5", "EST")
+    : "—";
 }
 export const display = (n?: number | null) =>
   n == null ? "—" : Math.round(n).toLocaleString("en-US");

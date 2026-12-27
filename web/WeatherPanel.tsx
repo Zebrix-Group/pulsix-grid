@@ -13,6 +13,7 @@ import {
   type WeatherLayer,
 } from "./weather.ts";
 
+import { weatherPath } from "./region.ts";
 const intervals = { stations: 300000, solar: 1800000, storms: 120000 };
 type Resource = keyof typeof intervals;
 function useFeed<T extends Observations | Storms>(
@@ -31,7 +32,7 @@ function useFeed<T extends Observations | Storms>(
     async function poll() {
       let data: T | null = null;
       try {
-        const r = await fetch(base + "api/weather/" + source, {
+        const r = await fetch(base + weatherPath + source, {
           signal: AbortSignal.any([
             controller.signal,
             AbortSignal.timeout(20000),

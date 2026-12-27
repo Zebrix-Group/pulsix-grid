@@ -16,6 +16,7 @@ import {
 } from "./forecast.ts";
 import { timeLabel } from "./weather.ts";
 
+import { isMiso, market, weatherPath } from "./region.ts";
 export function useOutlook(
   base: string,
   replay: boolean,
@@ -37,7 +38,7 @@ export function useOutlook(
     async function check() {
       let result: Outlook | null = null;
       try {
-        const r = await fetch(base + "api/weather/forecast", {
+        const r = await fetch(base + weatherPath + "forecast", {
           signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(18000)]),
         });
         if (r.ok) {
@@ -187,7 +188,7 @@ export function ForecastPanel({
       ) : (
         <>
           <div className="forecast-time">
-            <small>ERCOT · Hour ending</small>
+            <small>{market} · Hour ending</small>
             <strong>{timeLabel(h.end)}</strong>
           </div>
           <Chart hours={hours} index={index} />
@@ -216,7 +217,7 @@ export function ForecastPanel({
             (h) => h.demand == null || h.wind == null || h.solar == null,
           ) && (
             <small role="status">
-              Partial ERCOT coverage. Peaks and ramps use available hours.
+              Partial {market} coverage. Peaks and ramps use available hours.
             </small>
           )}
           {peak && (
@@ -293,13 +294,13 @@ export function ForecastPanel({
               inputs.
             </small>
             <small>
-              ERCOT demand ·{" "}
+              {market} demand {isMiso ? "retrieved" : ""} ·{" "}
               {data.demandUpdated
                 ? timeLabel(data.demandUpdated)
                 : "Unavailable"}
             </small>
             <small>
-              Wind and solar ·{" "}
+              Wind and solar {isMiso ? "retrieved" : ""} ·{" "}
               {data.renewablesUpdated
                 ? timeLabel(data.renewablesUpdated)
                 : "Unavailable"}

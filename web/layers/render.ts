@@ -1,3 +1,4 @@
+import { spreadId } from "../region.ts";
 import { colors } from "../forecast.ts";
 import { metrics, type Metric } from "../weather.ts";
 import type { ExpressionSpecification } from "maplibre-gl";
@@ -83,7 +84,7 @@ function style(id: string, layer: Layer, live: boolean): LayerSpecification {
             ? 11
             : metric
               ? 9
-              : live && layer.id === "ercot-price-spread"
+              : live && layer.id === spreadId
                 ? [
                     "interpolate",
                     ["linear"],
