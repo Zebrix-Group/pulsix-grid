@@ -10,7 +10,7 @@ from demo import example
 from hosted import allowed
 
 
-def chunks(data):
+def chunks(data, region="texas"):
     # Keep each API response below the synchronous Lambda payload limit after base64.
     lines = data["layers"].pop("lines")
     stations = data["layers"].pop("stations")
@@ -22,18 +22,26 @@ def chunks(data):
             json.dumps(d, separators=(",", ":"), allow_nan=False).encode(), compresslevel=6, mtime=0
         )
 
-    for i in range(0, len(lines), 12000):
+    for i in range(0, max(len(lines), len(stations)), 12000):
         body = encode(
             {
                 "credit": "© OpenStreetMap contributors, https://opendatacommons.org/licenses/odbl/1-0/",
                 "lines": lines[i : i + 12000],
-                "stations": stations if i == 0 else [],
+                "stations": stations[i : i + 12000],
             }
         )
         name = "osm-" + hashlib.sha256(body).hexdigest()[:12] + ".json"
         data["chunks"].append(name)
         result[name] = body
-    result["texas.json"] = encode(data)
+    if region == "miso":
+        roads = data["layers"].pop("roads")
+        data["roadChunks"] = []
+        for i in range(0, len(roads), 10000):
+            body = encode(roads[i : i + 10000])
+            name = "roads-" + hashlib.sha256(body).hexdigest()[:12] + ".json"
+            data["roadChunks"].append(name)
+            result[name] = body
+    result[region + ".json"] = encode(data)
     if max(map(len, result.values())) > 4_200_000:
         raise ValueError("Reduce layer chunk size")
     return result
@@ -45,6 +53,7 @@ def notices():
         "OpenStreetMap contributors · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
         "Source: ERCOT public data. Terms of Use https://www.ercot.com/help/terms",
         "US EIA, US Census Bureau, Natural Earth",
+        "MISO public data https://www.misoenergy.org/markets-and-operations/rtdataapis/",
         "NOAA/NWS Aviation Weather Center METAR and NWS alerts and grid forecasts. https://www.weather.gov/disclaimer",
         "NOAA NCEI USCRN solar radiation. Diamond et al. (2013). https://www.ncei.noaa.gov/access/crn/products.html",
     ]
@@ -69,17 +78,31 @@ def build():
     ):
         raise ValueError("Prepare the public data and run npm run build:hosted first")
     with ZipFile(".cache/public.zip", "w", compression=ZIP_DEFLATED) as z:
-        for f in ("hosted.py", "server.py", "weather.py", "forecast.py", "texas.json", "LICENSE"):
+        for f in (
+            "hosted.py",
+            "server.py",
+            "weather.py",
+            "forecast.py",
+            "miso.py",
+            "miso.json",
+            "texas.json",
+            "LICENSE",
+        ):
             z.write(f)
         for f in [dist / "index.html", *(dist / "assets").iterdir()]:
             if not allowed(f.relative_to(dist).as_posix()) or f.is_symlink():
                 raise ValueError(f)
             z.write(f)
         z.writestr("dist/examples.json", json.dumps({"version": 1, "sites": example(None, None)}))
+        z.writestr(
+            "dist/miso-examples.json",
+            json.dumps({"version": 1, "sites": example(None, None, midcontinent=True)}),
+        )
         z.writestr("dist/notices.txt", notices())
-        with gzip.open(".cache/texas.json.gz") as src:
-            for name, blob in chunks(json.load(src)).items():
-                z.writestr("dist/data/" + name + ".gz", blob)
+        for region in ("texas", "miso"):
+            with gzip.open(f".cache/{region}.json.gz") as src:
+                for name, blob in chunks(json.load(src), region).items():
+                    z.writestr("dist/data/" + name + ".gz", blob)
 
 
 if __name__ == "__main__":

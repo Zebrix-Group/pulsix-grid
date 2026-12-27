@@ -1,6 +1,6 @@
 import type { Feeds } from "../model.ts";
 import { label, priceAt, zones } from "../model.ts";
-import profile from "../../texas.json" with { type: "json" };
+import { profile, market, spreadId, isMiso } from "../region.ts";
 import {
   parseLayer,
   shape,
@@ -24,12 +24,13 @@ export type LiveAdapter = {
 
 export const priceSpread: LiveAdapter = {
   metadata: {
-    id: "ercot-price-spread",
-    title: "ERCOT price spread",
+    id: spreadId,
+    title: market + " price spread",
     unit: "$/MWh",
     color: "#ff9880",
-    source: "ERCOT · regional RT minus day-ahead, approximate label positions",
-    license: "ERCOT Terms of Use",
+    source:
+      market + " · regional RT minus day-ahead, approximate label positions",
+    license: isMiso ? "MISO public data" : "ERCOT Terms of Use",
     observation: "inferred",
     freshForMinutes: 25,
   },
@@ -41,7 +42,7 @@ export const priceSpread: LiveAdapter = {
     const features: LayerFeature[] = [];
     for (const zone of zones) {
       const [rt, da] = priceAt(series, end, zone);
-      const coords = profile.anchors[zone as keyof typeof profile.anchors];
+      const coords = (profile.anchors as Record<string, number[]>)[zone];
       if (
         rt == null ||
         da == null ||
@@ -52,7 +53,7 @@ export const priceSpread: LiveAdapter = {
         continue;
       features.push({
         id: zone.toLowerCase(),
-        label: label(zone) + " region",
+        label: label(zone) + (isMiso ? " hub" : " region"),
         value: Math.round((rt - da) * 100) / 100,
         geometry: { type: "Point", coordinates: [coords[0], coords[1]] },
       });

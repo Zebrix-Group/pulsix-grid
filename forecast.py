@@ -5,6 +5,8 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
+import miso
+
 HOUR = 3_600_000
 ERCOT = "https://www.ercot.com/api/1/services/read/dashboards/"
 NWS = "https://api.weather.gov/gridpoints/"
@@ -68,7 +70,7 @@ def intervals(field, unit, low, high):
         yield t, t + (days * 24 + hours) * HOUR + minutes * 60000, value
 
 
-def location(name, doc, ends, now):
+def location(name, doc, ends, now, locations=SITES):
     p = doc["properties"]
     updated = stamp(p["updateTime"])
     if not -300000 <= now - updated <= 18 * HOUR:
@@ -85,25 +87,37 @@ def location(name, doc, ends, now):
         fields[key] = [
             next((v for a, b, v in series if a <= t - HOUR // 2 < b), None) for t in ends
         ]
-    _, lon, lat = SITES[name]
+    _, lon, lat = locations[name]
     return {"name": name, "coordinates": [lon, lat], "updated": updated, **fields}
 
 
-def outlook(now, read, errors):
+def outlook(now, read, errors, midcontinent=False):
+    locations = SITES
+    sources = ["supply-demand", "combine-wind-solar"]
+    if midcontinent:
+        locations = {
+            name: (cell, *miso.PROFILE["cities"][name])
+            for name, cell in miso.PROFILE["forecastPoints"].items()
+        }
+        sources = ["demand", "renewable"]
     now = int(now * 1000)
     # Keep a spare end so the UI can roll over an hour between cache refreshes.
     ends = [(now // HOUR + k) * HOUR for k in range(1, 26)]
 
     def source(key):
         try:
-            if key in SITES:
-                return location(key, json.loads(read(NWS + SITES[key][0])), ends, now)
+            if key in locations:
+                return location(
+                    key, json.loads(read(NWS + locations[key][0])), ends, now, locations
+                )
+            if midcontinent:
+                return miso.forecast(key)
             return grid(json.loads(read(ERCOT + key + ".json")), key == "supply-demand", now)
         except errors:
             return None
 
     with ThreadPoolExecutor(max_workers=5) as pool:
-        load, renewable, *points = pool.map(source, ["supply-demand", "combine-wind-solar", *SITES])
+        load, renewable, *points = pool.map(source, [*sources, *locations])
     demand_at, demand = load or (None, {})
     renew_at, renew = renewable or (None, {})
     hours = []
@@ -116,7 +130,7 @@ def outlook(now, read, errors):
     return {
         "hours": hours,
         "sites": sites,
-        "expected": len(SITES),
+        "expected": len(locations),
         "demandUpdated": demand_at,
         "renewablesUpdated": renew_at,
     }

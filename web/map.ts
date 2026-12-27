@@ -14,7 +14,7 @@ export const visibility = {
   prices: true,
 };
 export type Layers = typeof visibility;
-import profile from "../texas.json" with { type: "json" };
+import { profile, isMiso } from "./region.ts";
 function points(
   data: Record<string, number[]>,
 ): Record<string, [number, number]> {
@@ -89,9 +89,9 @@ export function setup(
       ],
     },
     attributionControl: false,
-    center: [-99.6, 31.4],
+    center: isMiso ? [-94, 40] : [-99.6, 31.4],
     zoom: 5,
-    minZoom: 3,
+    minZoom: isMiso ? 1 : 3,
     maxZoom: 20,
     renderWorldCopies: false,
     canvasContextAttributes: { antialias: true },
@@ -102,10 +102,10 @@ export function setup(
       type: "image",
       url: import.meta.env.BASE_URL + "assets/relief.png",
       coordinates: [
-        [-117, 44],
-        [-82, 44],
-        [-82, 18],
-        [-117, 18],
+        [-122, 55],
+        [-75, 55],
+        [-75, 18],
+        [-122, 18],
       ],
     });
     const source = (key: string, data: Feature[]) =>
@@ -150,7 +150,7 @@ export function setup(
       paint: { "fill-color": "#121d19", "fill-opacity": 0.24 },
     });
     map.addLayer({
-      id: "texas",
+      id: "region",
       type: "fill",
       source: "counties",
       paint: {
@@ -177,7 +177,16 @@ export function setup(
         "line-width": 1,
         "line-color": [
           "case",
-          ["==", ["get", "state"], profile.fips],
+          [
+            "in",
+            ["get", "state"],
+            [
+              "literal",
+              "states" in profile
+                ? Object.values(profile.states)
+                : [profile.fips],
+            ],
+          ],
           "#b0d0ba",
           "#496156",
         ],

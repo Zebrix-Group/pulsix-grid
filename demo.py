@@ -1,11 +1,16 @@
-"""Synthetic Texas sites for integration tests. No connections to utility accounts."""
+"""Synthetic sites for integration tests. No connections to utility accounts."""
 
 import math
 
 
-def example(_client, _port):
+def example(_client, _port, *, midcontinent=False):
     sites = []
-    for i, (lon, lat) in enumerate([(-96.8, 32.8), (-95.38, 29.76), (-95.54, 29.83)]):
+    locations = (
+        [(-93.265, 44.978), (-90.199, 38.627), (-92.289, 34.746)]
+        if midcontinent
+        else [(-96.8, 32.8), (-95.38, 29.76), (-95.54, 29.83)]
+    )
+    for i, (lon, lat) in enumerate(locations):
 
         def channel(index, site=i):
             return {

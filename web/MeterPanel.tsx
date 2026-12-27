@@ -96,7 +96,7 @@ export function MeterPanel({
         {d.channels.length === 1 ? "meter" : "meters"} · {m.source}
       </small>
       <div className="meterTools">
-        <button onClick={() => zoom(0)}>Texas</button>
+        <button onClick={() => zoom(0)}>Region</button>
         <button onClick={() => zoom(12)}>Area</button>
         <button onClick={() => zoom(m.zoom)}>3D twin</button>
       </div>
@@ -253,7 +253,7 @@ export function MeterPanel({
       <small>Map grid · 10 m spacing, major lines every 50 m</small>
       <small>
         {m.source === "Synthetic" ? "Demo" : "Private"} · Meter days are
-        independent of ERCOT price replay.
+        independent of market price replay.
       </small>
     </section>
   );

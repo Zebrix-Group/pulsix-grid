@@ -65,16 +65,19 @@ export type WeatherFeature = LayerFeature & {
 export type WeatherLayer = Omit<FeatureLayer, "features"> & {
   features: WeatherFeature[];
 };
+import { profile } from "./region.ts";
 const minute = 60000;
 export const timeLabel = (ms: number) =>
-  new Date(ms).toLocaleString("en-US", {
-    timeZone: "America/Chicago",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  });
+  new Date(ms)
+    .toLocaleString("en-US", {
+      timeZone: profile.timezone,
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    })
+    .replace("GMT-5", "EST");
 
 function weatherLayer(
   id: string,

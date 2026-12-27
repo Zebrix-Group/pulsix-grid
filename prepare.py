@@ -45,7 +45,7 @@ def ensure(file, url, refresh):
             body = response.read()
             if response.headers.get("Content-Encoding") == "gzip":
                 body = gzip.decompress(body)
-        if file == "osm.json":
+        if file == "osm.json" or file.startswith("miso-"):
             result = json.loads(body)
             if result.get("remark") or not result["elements"]:
                 raise ValueError("Partial Overpass response")
@@ -84,10 +84,12 @@ def osm_features(rows):
     return lines, subs
 
 
-def plants(rows, state):
+def plants(rows, state=None, *, authority=None):
     grouped = {}
     for row in rows:
-        if row["Plant State"] != state:
+        if authority and row.get("Balancing Authority Code") != authority:
+            continue
+        if state and row["Plant State"] != state:
             continue
         pid = str(row["Plant ID"])
         x, y = row["Longitude"], row["Latitude"]
@@ -116,32 +118,27 @@ def plants(rows, state):
     return list(grouped.values())
 
 
-def shapes(file):
+def shapes(file, frame=FRAME):
     with shapefile.Reader(str(CACHE / file), encodingErrors="replace") as reader:
         for rec in reader.iterShapeRecords():
             geom = shape(rec.shape.__geo_interface__)
-            if geom.intersects(FRAME):
+            if geom.intersects(frame):
                 yield geom, rec.record.as_dict()
 
 
-def geography():
+def geography(fips=(FIPS,), frame=FRAME):
     counties, places, states = [], [], {}
-    for geom, props in shapes("county.zip"):
+    for geom, props in shapes("county.zip", frame):
         state = props["STATEFP"]
         states.setdefault(state, []).append(geom)
-        if state == FIPS:
+        if state in fips:
             counties.append(feature(mapping(geom), name=props["NAMELSAD"], ref=props["GEOID"]))
     borders = [feature(mapping(union_all(group).boundary), state=s) for s, group in states.items()]
-    for geom, props in shapes("place.zip"):
-        p = geom.representative_point()
-        places.append(point(round(p.x, 6), round(p.y, 6), name=props["NAME"], ref=props["GEOID"]))
     land = [
-        feature(mapping(set_precision(g.intersection(FRAME), 0.0001)))
-        for g, _ in shapes("land.zip")
+        feature(mapping(set_precision(g.intersection(frame), 0.0001)))
+        for g, _ in shapes("land.zip", frame)
     ]
-    roads = [
-        feature(mapping(set_precision(g.simplify(0.00013), 0.00001))) for g, _ in shapes("road.zip")
-    ]
+    roads = []
     return {
         "roads": roads,
         "counties": counties,
@@ -151,39 +148,111 @@ def geography():
     }
 
 
-def build(refresh):
-    CACHE.mkdir(exist_ok=True)
-    for name, url in URLS.items():
-        ensure(name, url, refresh)
-    osm = json.loads((CACHE / "osm.json").read_bytes())
-    lines, subs = osm_features(osm["elements"])
+def add_context(data, frame, state=None, fips=FIPS, refresh=False):
+    for key in ["place", "road"]:
+        name = f"{key}-{state}.zip" if state else f"{key}.zip"
+        ensure(name, URLS[key + ".zip"].replace("_48_", f"_{fips}_"), refresh)
+        for g, props in shapes(name, frame):
+            if key == "place":
+                p = g.representative_point()
+                label = props["NAME"] + (", " + state if state else "")
+                data["places"].append(
+                    point(round(p.x, 6), round(p.y, 6), name=label, ref=props["GEOID"])
+                )
+            else:
+                data["roads"].append(
+                    feature(
+                        mapping(set_precision(g.simplify(0.00035 if state else 0.00013), 0.00001))
+                    )
+                )
+
+
+def inventory(**filters):
     book = openpyxl.load_workbook(CACHE / "plants.xlsx", read_only=True, data_only=True)
     rows = book["Operating"].iter_rows(min_row=3, values_only=True)
     keys = next(rows)
-    sites = plants((dict(zip(keys, r, strict=True)) for r in rows), REGION)
+    sites = plants((dict(zip(keys, r, strict=True)) for r in rows), **filters)
     book.close()
-    data = dict(lines=lines, stations=subs, plants=sites, **geography())
+    return sites
+
+
+def build(refresh):
+    CACHE.mkdir(exist_ok=True)
+    for name, url in URLS.items():
+        if name not in ("place.zip", "road.zip"):
+            ensure(name, url, refresh)
+    osm = json.loads((CACHE / "osm.json").read_bytes())
+    lines, subs = osm_features(osm["elements"])
+    data = dict(lines=lines, stations=subs, plants=inventory(state=REGION), **geography())
+    add_context(data, FRAME, refresh=refresh)
     if not all(data.values()) or len(data["counties"]) != PROFILE["counties"]:
         raise ValueError("Incomplete Texas layers")
+    save(data, REGION, osm["osm3s"]["timestamp_osm_base"], "texas")
+
+
+def miso_build(refresh):
+    """Map state context separately from EIA balancing authority membership."""
+    profile = json.loads(Path(__file__).with_name("miso.json").read_bytes())
+    states = profile["states"]
+    frame = box(-122, 20, -75, 55)
+    CACHE.mkdir(exist_ok=True)
+    for name in ["county.zip", "land.zip", "terrain.zip", "plants.xlsx"]:
+        ensure(name, URLS[name], refresh)
+    data = geography(set(states.values()), frame)
+    data.update(lines=[], stations=[])
+    dates = []
+    seen = set()
+    for state, fips in states.items():
+        file = f"miso-{state}.json"
+        ensure(
+            file,
+            URLS["osm.json"].split("?")[0]
+            + "?data="
+            + quote(QUERY.replace("US-TX", "US-" + state)),
+            refresh,
+        )
+        doc = json.loads((CACHE / file).read_bytes())
+        if doc.get("remark") or not doc["elements"]:
+            raise ValueError("Partial OSM response for " + state)
+        dates.append(doc["osm3s"]["timestamp_osm_base"])
+        for key, features in zip(("lines", "stations"), osm_features(doc["elements"]), strict=True):
+            for f in features:
+                ref = f["properties"]["ref"]
+                if ref not in seen:
+                    data[key].append(f)
+                    seen.add(ref)
+        add_context(data, frame, state, fips, refresh)
+        print("Prepared", state, flush=True)
+    data["plants"] = inventory(authority=profile["market"])
+    if not all(data.values()) or {f["properties"]["ref"][:2] for f in data["counties"]} != set(
+        states.values()
+    ):
+        raise ValueError("Incomplete MISO layers")
+    save(data, "MISO", min(dates), "miso")
+
+
+def save(data, region, osm_date, stem):
     result = {
-        "region": REGION,
-        "osm": osm["osm3s"]["timestamp_osm_base"],
+        "region": region,
+        "osm": osm_date,
         "built": dt.datetime.now(dt.UTC).isoformat(),
         "eia": "November 2026",
         "counts": {key: len(rows) for key, rows in data.items()},
         "layers": data,
     }
     print(result["counts"])
-    path = CACHE / "texas.json.tmp"
+    path = CACHE / f"{stem}.json.tmp"
     path.write_bytes(
         gzip.compress(
             json.dumps(result, separators=(",", ":"), allow_nan=False).encode(), compresslevel=5
         )
     )
-    path.replace(CACHE / "texas.json.gz")
+    path.replace(CACHE / f"{stem}.json.gz")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--refresh", action="store_true", help="Replace cached source extracts")
-    build(parser.parse_args().refresh)
+    parser.add_argument("--region", choices=["texas", "miso"], default="texas")
+    args = parser.parse_args()
+    (miso_build if args.region == "miso" else build)(args.refresh)

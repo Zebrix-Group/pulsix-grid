@@ -12,6 +12,7 @@ from http.client import HTTPException
 from urllib.request import Request, urlopen
 
 from forecast import outlook
+from miso import PROFILE
 
 AIRPORTS = [
     "KAMA",
@@ -85,16 +86,17 @@ def valid(x, lo, hi):
     return type(x) in (float, int) and math.isfinite(x) and lo <= x <= hi
 
 
-def reports(rows, now):
+def reports(rows, now, airports=AIRPORTS, bounds=((-107, 25), (-93, 37))):
+    (west, south), (east, north) = bounds
     stations = {}
     for row in rows:
         code = row.get("icaoId")
         lon, lat = row.get("lon"), row.get("lat")
         stamp = row.get("obsTime")
         if (
-            code not in AIRPORTS
-            or not valid(lon, -107, -93)
-            or not valid(lat, 25, 37)
+            code not in airports
+            or not valid(lon, west, east)
+            or not valid(lat, south, north)
             or not valid(stamp, now - 27 * 3600, now)
         ):
             continue
@@ -118,7 +120,8 @@ def reports(rows, now):
     return list(stations.values())
 
 
-def solar_rows(data, site, now):
+def solar_rows(data, site, now, bounds=((-107, 25), (-93, 37))):
+    (west, south), (east, north) = bounds
     rows = []
     for line in data.splitlines():
         fields = line.split()
@@ -136,8 +139,8 @@ def solar_rows(data, site, now):
         if (
             now - 32 * 3600 <= stamp <= now
             and valid(value, 0, 2000)
-            and valid(lon, -107, -93)
-            and valid(lat, 25, 37)
+            and valid(lon, west, east)
+            and valid(lat, south, north)
         ):
             rows.append([int(stamp * 1000), value])
             coordinates = [lon, lat]
@@ -151,22 +154,27 @@ def solar_rows(data, site, now):
     }
 
 
-def observations(kind, now):
+def observations(kind, now, midcontinent=False):
+    airports = PROFILE["airports"] if midcontinent else AIRPORTS
+    sensors = PROFILE["solar"] if midcontinent else SOLAR
+    bounds = PROFILE["bounds"] if midcontinent else ((-107, 25), (-93, 37))
+
     def batch(ids, index):
-        # Space the three METAR requests while bounding the overall wait.
-        time.sleep(index * 0.75)
+        # Space the METAR requests while bounding the overall wait.
+        time.sleep(index * 1.05)
         url = (
             "https://aviationweather.gov/api/data/metar?ids="
             + ",".join(ids)
             + "&format=json&hours=26"
         )
-        return reports(json.loads(read(url)), now)
+        return reports(json.loads(read(url)), now, airports, bounds)
 
     def radiation(site):
         year = datetime.fromtimestamp(now, UTC).year
 
         def url(y):
-            return f"https://www.ncei.noaa.gov/pub/data/uscrn/products/subhourly01/{y}/CRNS0101-05-{y}-TX_{site}.txt"
+            station = site if midcontinent else "TX_" + site
+            return f"https://www.ncei.noaa.gov/pub/data/uscrn/products/subhourly01/{y}/CRNS0101-05-{y}-{station}.txt"
 
         data = []
         for y in {year, datetime.fromtimestamp(now - 32 * 3600, UTC).year}:
@@ -174,10 +182,10 @@ def observations(kind, now):
                 data.append(read(url(y), tail=True))
             except ERRORS:
                 continue
-        return [solar_rows(b"\n".join(data), site, now)]
+        return [solar_rows(b"\n".join(data), site, now, bounds)]
 
     solar = kind == "solar"
-    groups = SOLAR if solar else [AIRPORTS[i : i + 9] for i in range(0, len(AIRPORTS), 9)]
+    groups = sensors if solar else [airports[i : i + 9] for i in range(0, len(airports), 9)]
     stations = []
     with ThreadPoolExecutor(max_workers=4) as pool:
         tasks = [
@@ -191,7 +199,7 @@ def observations(kind, now):
                 continue
     if not stations:
         raise ValueError("No weather stations")
-    return {"stations": stations, "expected": len(SOLAR if solar else AIRPORTS)}
+    return {"stations": stations, "expected": len(sensors if solar else airports)}
 
 
 def instant(value):
@@ -236,14 +244,18 @@ def alerts(doc, now):
 
 
 def load(kind, now):
+    midcontinent = kind.startswith("miso/")
+    kind = kind.removeprefix("miso/")
     if kind == "forecast":
-        return outlook(now, read, ERRORS)
+        return outlook(now, read, ERRORS, midcontinent)
     if kind == "storms":
-        return alerts(json.loads(read("https://api.weather.gov/alerts/active?area=TX")), now)
-    return observations(kind, now)
+        area = ",".join(PROFILE["states"]) if midcontinent else "TX"
+        return alerts(json.loads(read("https://api.weather.gov/alerts/active?area=" + area)), now)
+    return observations(kind, now, midcontinent)
 
 
 TTL = {"forecast": 900, "stations": 300, "solar": 1800, "storms": 120}
+TTL.update({"miso/" + key: ttl for key, ttl in TTL.items()})
 paths = {"api/weather/" + k: k for k in TTL}
 
 
@@ -264,7 +276,11 @@ class Weather:
                     self.next[kind] = now + TTL[kind]
                 except ERRORS:
                     # A failed request cannot confirm that a warning still applies.
-                    old = {} if kind in {"storms", "forecast"} else self.cache.get(kind, {})
+                    old = (
+                        {}
+                        if kind.split("/")[-1] in {"storms", "forecast"}
+                        else self.cache.get(kind, {})
+                    )
                     item = {**old, "error": True}
                     self.next[kind] = now + 120
                 self.cache[kind] = item
