@@ -418,7 +418,7 @@ function Asset({ asset, close }: { asset: Picked; close: () => void }) {
       )}
       <p>Inventory only. Flow, loading and operating status are unavailable.</p>
       <button className="outline" onClick={close}>
-        Return to {hourly ? "hourly data" : "prices"}
+        Return to {hourly ? "reports" : "prices"}
       </button>
     </>
   );
@@ -1357,7 +1357,7 @@ function GridApp() {
                   : selected
                     ? "Building twin"
                     : "Asset details"
-                : market + (hourly ? " hourly" : " prices")
+                : market + (hourly ? " reports" : " prices")
           }
           icon={picked ? <Box /> : <Bolt />}
           open={right}
@@ -1370,7 +1370,7 @@ function GridApp() {
           {picked ? (
             <>
               <button className="back" onClick={() => pick(undefined)}>
-                ← {market} {hourly ? "hourly" : "prices"}
+                ← {market} {hourly ? "reports" : "prices"}
               </button>
               {selectedEntry &&
               communityFeature &&
@@ -1695,8 +1695,8 @@ function GridApp() {
           <p>
             Hourly averages use the end of each reporting hour. Wind and solar
             can lag demand. Day-ahead demand forecasts cover available hours
-            only. The market operator does not supply direct prices or reserve
-            data to this view.
+            only. Operator prices and reserves have separate interval ends and
+            access limits. Open the reports panel in Latest to check coverage.
           </p>
         ) : isSpp ? (
           <p>

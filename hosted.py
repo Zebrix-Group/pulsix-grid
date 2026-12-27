@@ -7,6 +7,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import direct
 import eia
 import spp
 from miso import market
@@ -90,6 +91,10 @@ def handler(event, _context):
         body = weather.get(weather_paths[path])
         ext = "json"
         headers["cache-control"] = "public,max-age=30"
+    elif path in direct.ROUTES:
+        body = direct.get(path, hosted=True)
+        ext = "json"
+        headers["cache-control"] = "public,max-age=180"
     elif path in eia.ROUTES:
         body = json.dumps(eia.ROUTES[path](), allow_nan=False).encode()
         ext = "json"

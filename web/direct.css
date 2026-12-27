@@ -1,0 +1,62 @@
+.operator {
+  padding-bottom: 6px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.operator small {
+  display: block;
+  line-height: 1.5;
+}
+.operator .feed {
+  margin-bottom: 5px;
+  font-size: 13px;
+}
+.operator .late {
+  color: var(--gold);
+}
+.right .operator select {
+  margin: 4px 0 8px;
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 9px;
+  background: var(--surface);
+  color: var(--soft);
+  font: inherit;
+}
+.quotes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 3px 0 8px;
+}
+.quotes b {
+  display: block;
+  color: var(--accent);
+  font: 600 clamp(15px, 1.3vw, 19px) var(--mono);
+  overflow-wrap: anywhere;
+  margin: 2px 0;
+}
+.quotes small:last-child {
+  font-size: 10.5px;
+}
+.product {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+  margin: 7px 0;
+}
+.product div {
+  text-align: right;
+}
+.product b {
+  display: block;
+  font: 500 11.5px var(--mono);
+}
+.operator > small:last-of-type {
+  margin-top: 8px;
+}
