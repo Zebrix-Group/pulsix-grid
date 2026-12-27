@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { example, bundledLayers } from "../web/layers/bundled.ts";
+import { adapters } from "../web/layers/live.ts";
 import { initialCatalog, catalog } from "../web/layers/catalog.ts";
 import { layerId, syncLayers } from "../web/layers/render.ts";
 import {
@@ -11,10 +12,10 @@ import {
   maxLayers,
 } from "../web/layers/sdk.ts";
 
-test("all bundled point layers validate with distinct IDs and start disabled", () => {
+test("all bundled layers validate with distinct IDs and start disabled", () => {
   const state = initialCatalog();
   assert.equal(state.error, "");
-  assert.equal(state.entries.length, bundledLayers.length);
+  assert.equal(state.entries.length, bundledLayers.length + adapters.length);
   assert.ok(state.entries.every((e) => !e.enabled && !e.local));
   assert.ok(state.entries.some((e) => e.layer.id === example.id));
 });
@@ -100,7 +101,7 @@ function fakeMap() {
 
 test("toggling and removing isolates map resources, even with a built-in name", () => {
   const map = fakeMap(),
-    active = new Set();
+    active = new Map();
   let state = initialCatalog();
   function update(action) {
     state = catalog(state, action);
@@ -118,6 +119,7 @@ test("toggling and removing isolates map resources, even with a built-in name", 
   });
   assert.deepEqual(local.data.features[0].properties, {
     ref: example.points[0].id,
+    value: example.points[0].value,
   });
   for (let i = 0; i < 4; i++) {
     update({ type: "toggle", id: example.id });
@@ -136,7 +138,7 @@ test("toggling and removing isolates map resources, even with a built-in name", 
 
 test("a failed layer rolls back its source and leaves other layers usable", () => {
   const map = fakeMap(),
-    active = new Set();
+    active = new Map();
   const add = map.addLayer;
   map.addLayer = (layer) => {
     if (layer.id === layerId("bad")) throw Error("Rejected style");

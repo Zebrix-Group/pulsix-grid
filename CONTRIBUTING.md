@@ -8,7 +8,7 @@ Start with a [small issue](https://github.com/Zebrix-Group/pulsix-grid/issues?q=
 
 ## Contribute a layer
 
-Follow the [layer SDK walkthrough](LAYERS.md). You can try a JSON point layer locally before proposing a bundled example.
+Follow the [layer SDK walkthrough](LAYERS.md). You can try a JSON point, line or polygon layer locally before proposing a bundled example or a live adapter.
 
 ## Local development
 
