@@ -54,3 +54,22 @@ def test_layer_chunks_are_complete_and_downloadable(tmp_path, monkeypatch):
     assert [x for p in parts for x in p["lines"]] == list(range(12001))
     assert [x for p in parts for x in p["stations"]] == [1, 2]
     assert manifest["layers"] == {"plants": [3]}
+
+
+def test_only_opt_in_map_allows_same_origin_frames(tmp_path, monkeypatch):
+    monkeypatch.setattr(hosted, "ROOT", tmp_path)
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist/index.html").write_text("map")
+    event = {"requestContext": {"http": {"method": "GET"}}, "rawPath": "/grid/map/"}
+    normal = hosted.handler(event, None)
+    assert normal["statusCode"] == 200
+    assert "frame-ancestors 'none'" in normal["headers"]["content-security-policy"]
+    event["queryStringParameters"] = {"embed": "1"}
+    result = hosted.handler(event, None)
+    assert result["statusCode"] == 200
+    assert "frame-ancestors 'self'" in result["headers"]["content-security-policy"]
+    event["rawPath"] = "/grid/map/api/config"
+    assert (
+        "frame-ancestors 'none'"
+        in hosted.handler(event, None)["headers"]["content-security-policy"]
+    )

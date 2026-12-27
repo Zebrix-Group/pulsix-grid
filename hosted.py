@@ -55,6 +55,13 @@ def handler(event, _context):
         "vary": "Accept-Encoding",
     }
 
+    # The public homepage can embed only the opt-in map entry point.
+    params = event.get("queryStringParameters") or {}
+    if path == "index.html" and params.get("embed") == "1":
+        headers["content-security-policy"] = POLICY.replace(
+            "frame-ancestors 'none'", "frame-ancestors 'self'"
+        )
+
     def error(status):
         return {"statusCode": status, "headers": headers, "body": ""}
 
