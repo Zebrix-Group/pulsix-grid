@@ -112,7 +112,7 @@ def test_cached_observations_survive_failure_but_alerts_do_not(monkeypatch):
 
 def test_hosted_weather_routes_are_fixed(monkeypatch):
     monkeypatch.setattr(hosted.weather, "get", lambda kind: json.dumps({"kind": kind}).encode())
-    for kind in ["stations", "storms", "solar", "unknown", "../secret"]:
+    for kind in ["stations", "storms", "solar", "forecast", "unknown", "../secret"]:
         event = {
             "requestContext": {"http": {"method": "GET"}},
             "rawPath": "/grid/map/api/weather/" + kind,

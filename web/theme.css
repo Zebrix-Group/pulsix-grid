@@ -1578,3 +1578,65 @@ dialog h2 {
   margin-top: 0;
   border-top: 0;
 }
+
+.outlook + .community {
+  margin-top: 0;
+  border-top: 0;
+}
+.forecast-time,
+.outlook h4 {
+  margin: 12px 0 5px;
+}
+.forecast-chart,
+.outlook input,
+.outlook select,
+.forecast-peak {
+  max-width: 100%;
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+.outlook input {
+  cursor: pointer;
+}
+.forecast-table > div {
+  display: flex;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.forecast-table b {
+  margin-left: auto;
+  font: 600 12px var(--mono);
+}
+.outlook .forecast-table > div:last-child {
+  border-top: 1px solid var(--line);
+}
+.outlook i {
+  display: inline-block;
+  height: 9px;
+  width: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.outlook p {
+  margin: 7px 0;
+  font-size: 12px;
+}
+.outlook select,
+.forecast-peak {
+  min-height: 34px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  font-size: 12px;
+}
+.forecast-peak {
+  color: var(--accent);
+  text-align: left;
+}
+.forecast-notes {
+  margin-top: 9px;
+  font-size: 12px;
+}

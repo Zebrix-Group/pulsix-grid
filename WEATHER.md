@@ -25,7 +25,7 @@ The viewer distinguishes missing feeds from an empty successful alert result. It
 
 ## Contributing and operating the preview
 
-- The local and hosted services share three fixed routes under `/api/weather/`. They accept no caller-supplied source URLs or station locations. The hosted path starts with `/grid/map/`.
+- The local and hosted services share three observation and alert routes plus the [forecast route](FORECAST.md) under `/api/weather/`. They accept no caller-supplied source URLs or station locations. The hosted path starts with `/grid/map/`.
 - `stations` uses small, staggered airport batches over the previous 26 hours and a five-minute cache. AWC limits response size, so coverage can be partial. `solar` reads bounded byte ranges from the annual station files, including the previous year during rollover, with a 30-minute cache. `storms` checks the [NWS alerts API](https://www.weather.gov/documentation/services-web-alerts) every two minutes while enabled.
 - The server cache is per process or warm Lambda instance. Use a shared upstream cache and monitor provider limits before scaling to many simultaneous cold starts. The hosted responses permit 30 seconds of HTTP caching.
 - The [weather adapter](web/weather.ts) supplies the existing SDK renderer with measured point layers and alert polygons. Keep time alignment and missingness tests offline. Run `npm test` and `uv run --locked --group build pytest -q`. See [browser model tests](tests/weather.test.mjs) and [provider tests](tests/test_weather.py).
