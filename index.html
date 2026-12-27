@@ -5,14 +5,96 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#050807" />
     <link rel="icon" href="/web/pulsix-grid.svg" />
+    <title>U.S. Power Grid Map: ERCOT, PJM and More | Pulsix Grid</title>
     <meta
       name="description"
-      content="Explore transmission lines, substations and power plants alongside ERCOT and MISO grid conditions. An open-source interactive map by Pulsix AI."
+      content="Open-source map of U.S. transmission lines and power plants, with hourly demand for ERCOT, MISO, SPP, PJM, CAISO, NYISO, ISO-NE and the Lower 48."
     />
-    <title>Pulsix Grid · Texas / ERCOT</title>
+    <link rel="canonical" href="https://pulsixenergy.ai/grid/map" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Pulsix Grid" />
+    <meta property="og:url" content="https://pulsixenergy.ai/grid/map" />
+    <meta property="og:title" content="Pulsix Grid: an open-source map of the U.S. power grid" />
+    <meta
+      property="og:description"
+      content="Explore transmission lines, power plants and hourly electricity demand across the Lower 48 and seven grid operators."
+    />
+    <meta property="og:image" content="https://pulsixenergy.ai/assets/grid-card-4be495f3a1.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Map of U.S. transmission lines and power plants, with the name Pulsix Grid"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "@id": "https://pulsixenergy.ai/pulsix-grid#software",
+        "name": "Pulsix Grid",
+        "url": "https://pulsixenergy.ai/grid/map",
+        "description": "An open-source, interactive map of U.S. transmission lines, substations and power plants, with hourly demand for the Lower 48 and seven grid operators.",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Web",
+        "browserRequirements": "Requires JavaScript and WebGL 2",
+        "isAccessibleForFree": true,
+        "license": "https://opensource.org/license/mit",
+        "sameAs": ["https://github.com/Zebrix-Group/pulsix-grid"],
+        "publisher": {
+          "@type": "Organization",
+          "@id": "https://zebrixgroup.com/#organization",
+          "name": "Zebrix Group Inc.",
+          "url": "https://zebrixgroup.com/"
+        }
+      }
+    </script>
+    <style>
+      .intro {
+        box-sizing: border-box;
+        color: #d5e6dd;
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 12vh 24px;
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+      }
+      .intro a {
+        color: inherit;
+      }
+    </style>
   </head>
-  <body style="margin: 0">
-    <div id="root"></div>
+  <body style="margin: 0; background: #050807">
+    <!-- Shown until the map starts, and to readers that do not run scripts. -->
+    <div id="root">
+      <div class="intro">
+        <h1>Pulsix Grid: U.S. power grid map</h1>
+        <p>
+          Pulsix Grid is an open-source, interactive map from Pulsix AI. It shows transmission lines,
+          power plants and hourly electricity demand across the Lower 48 states, with a closer map for
+          each of seven grid operators.
+        </p>
+        <p>
+          <a href="/grid/map/?region=national">National</a> · <a href="/grid/map">ERCOT</a> ·
+          <a href="/grid/map/?region=miso">MISO</a> · <a href="/grid/map/?region=spp">SPP</a> ·
+          <a href="/grid/map/?region=pjm">PJM</a> · <a href="/grid/map/?region=caiso">CAISO</a> ·
+          <a href="/grid/map/?region=nyiso">NYISO</a> · <a href="/grid/map/?region=isone">ISO-NE</a>
+        </p>
+        <p>
+          Map data © OpenStreetMap contributors. Plants and hourly demand from EIA. Operator readings
+          from ERCOT, MISO and SPP public data. Not affiliated with or endorsed by EIA, ERCOT or any
+          other grid operator named here.
+        </p>
+        <p>
+          <a href="https://pulsixenergy.ai/pulsix-grid">About Pulsix Grid</a> ·
+          <a href="https://github.com/Zebrix-Group/pulsix-grid">Source code on GitHub</a> ·
+          <a href="https://pulsixenergy.ai/grid">Texas grid conditions with dates</a>
+        </p>
+        <noscript><p>The interactive map needs JavaScript and WebGL 2.</p></noscript>
+      </div>
+    </div>
     <script type="module" src="/web/app.tsx"></script>
   </body>
 </html>

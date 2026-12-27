@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: If you use Pulsix Grid in your work, please cite it as below.
+title: Pulsix Grid
+type: software
+abstract: An open-source, interactive map of U.S. transmission lines, substations and power plants, with hourly demand for the Lower 48 and seven grid operators.
+authors:
+  - name: Pulsix AI (Zebrix Group Inc.)
+    website: https://pulsixai.io/
+repository-code: https://github.com/Zebrix-Group/pulsix-grid
+url: https://pulsixenergy.ai/pulsix-grid
+license: MIT
+keywords:
+  - power grid
+  - ERCOT
+  - MISO
+  - transmission lines
+  - digital twin
