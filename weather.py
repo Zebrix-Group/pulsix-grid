@@ -11,6 +11,8 @@ from hashlib import sha256
 from http.client import HTTPException
 from urllib.request import Request, urlopen
 
+from forecast import outlook
+
 AIRPORTS = [
     "KAMA",
     "KLBB",
@@ -234,12 +236,14 @@ def alerts(doc, now):
 
 
 def load(kind, now):
+    if kind == "forecast":
+        return outlook(now, read, ERRORS)
     if kind == "storms":
         return alerts(json.loads(read("https://api.weather.gov/alerts/active?area=TX")), now)
     return observations(kind, now)
 
 
-TTL = {"stations": 300, "solar": 1800, "storms": 120}
+TTL = {"forecast": 900, "stations": 300, "solar": 1800, "storms": 120}
 paths = {"api/weather/" + k: k for k in TTL}
 
 
@@ -260,7 +264,7 @@ class Weather:
                     self.next[kind] = now + TTL[kind]
                 except ERRORS:
                     # A failed request cannot confirm that a warning still applies.
-                    old = {} if kind == "storms" else self.cache.get(kind, {})
+                    old = {} if kind in {"storms", "forecast"} else self.cache.get(kind, {})
                     item = {**old, "error": True}
                     self.next[kind] = now + 120
                 self.cache[kind] = item

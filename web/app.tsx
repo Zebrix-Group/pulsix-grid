@@ -1,3 +1,9 @@
+import {
+  ForecastPanel,
+  ForecastDetails,
+  useOutlook,
+} from "./ForecastPanel.tsx";
+import type { ForecastFeature } from "./forecast.ts";
 import { useWeather, WeatherPanel, WeatherDetails } from "./WeatherPanel.tsx";
 import type { WeatherFeature } from "./weather.ts";
 import type { LayerFeature } from "./layers/sdk.ts";
@@ -408,9 +414,10 @@ function GridApp() {
     idx = replay ? index : last,
     t = prices?.rt[idx]?.[0] ?? 0;
   const weather = useWeather(base, replay ? t : null, clock);
+  const outlook = useOutlook(base, !!replay, clock, g?.layers.stations);
   const overlays = useMemo(
-    () => [...community.entries, ...weather.entries],
-    [community.entries, weather.entries],
+    () => [...community.entries, ...weather.entries, ...outlook.entries],
+    [community.entries, weather.entries, outlook.entries],
   );
   const selectedEntry = overlays.find(
     (e) => e.enabled && layerId(e.layer.id) === picked?.layer,
@@ -1063,6 +1070,7 @@ function GridApp() {
             ))}
           </div>
           <WeatherPanel weather={weather} inspect={inspectLayer} />
+          <ForecastPanel view={outlook} inspect={inspectLayer} />
           <LayerControls
             state={community}
             dispatch={(action) => {
@@ -1103,9 +1111,11 @@ function GridApp() {
         <Panel
           title={
             communityFeature
-              ? selectedEntry?.layer.id.startsWith("weather:")
-                ? "Weather"
-                : "Community feature"
+              ? selectedEntry?.layer.id === "forecast:storms"
+                ? "Grid forecast"
+                : selectedEntry?.layer.id.startsWith("weather:")
+                  ? "Weather"
+                  : "Community feature"
               : picked
                 ? metered
                   ? "Meter usage"
@@ -1129,7 +1139,13 @@ function GridApp() {
               </button>
               {selectedEntry &&
               communityFeature &&
-              selectedEntry.layer.id.startsWith("weather:") ? (
+              selectedEntry.layer.id === "forecast:storms" ? (
+                <ForecastDetails
+                  feature={communityFeature as ForecastFeature}
+                />
+              ) : selectedEntry &&
+                communityFeature &&
+                selectedEntry.layer.id.startsWith("weather:") ? (
                 <WeatherDetails
                   layer={selectedEntry.layer}
                   feature={communityFeature as WeatherFeature}

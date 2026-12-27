@@ -1,3 +1,4 @@
+import { colors } from "../forecast.ts";
 import { metrics, type Metric } from "../weather.ts";
 import type { ExpressionSpecification } from "maplibre-gl";
 import type {
@@ -30,14 +31,27 @@ function style(id: string, layer: Layer, live: boolean): LayerSpecification {
   const metric = layer.id.startsWith("weather:")
     ? metrics[layer.id.slice(8) as Metric]
     : null;
-  const ramp = metric
+  const forecast = layer.id === "forecast:storms";
+  const ramp = forecast
     ? ([
-        "interpolate",
-        ["linear"],
+        "match",
         ["get", "value"],
-        ...metric.limits.flatMap((limit, i) => [limit, metric.colors[i]]),
+        1,
+        colors[1],
+        2,
+        colors[2],
+        3,
+        colors[3],
+        colors[0],
       ] as ExpressionSpecification)
-    : null;
+    : metric
+      ? ([
+          "interpolate",
+          ["linear"],
+          ["get", "value"],
+          ...metric.limits.flatMap((limit, i) => [limit, metric.colors[i]]),
+        ] as ExpressionSpecification)
+      : null;
   switch (shape(layer)) {
     case "Polygon":
       return {
@@ -65,19 +79,21 @@ function style(id: string, layer: Layer, live: boolean): LayerSpecification {
         type: "circle",
         paint: {
           "circle-color": ramp ?? color,
-          "circle-radius": metric
-            ? 9
-            : live && layer.id === "ercot-price-spread"
-              ? [
-                  "interpolate",
-                  ["linear"],
-                  ["abs", ["get", "value"]],
-                  0,
-                  6,
-                  50,
-                  14,
-                ]
-              : 7,
+          "circle-radius": forecast
+            ? 11
+            : metric
+              ? 9
+              : live && layer.id === "ercot-price-spread"
+                ? [
+                    "interpolate",
+                    ["linear"],
+                    ["abs", ["get", "value"]],
+                    0,
+                    6,
+                    50,
+                    14,
+                  ]
+                : 7,
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 1.5,
         },
