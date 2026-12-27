@@ -1,0 +1,31 @@
+# Direct market reports · preview
+
+Build the [regional maps](README.md) and start the local viewer. Open [CAISO](http://127.0.0.1:4178/?region=caiso), [NYISO](http://127.0.0.1:4178/?region=nyiso), [ISO-NE](http://127.0.0.1:4178/?region=isone) or [PJM](http://127.0.0.1:4178/?region=pjm). In **Latest**, open the market's **reports** panel and choose a pricing location. Changing the NYISO zone changes both energy and reserves. Other markets have separate reserve areas. A hub or zone selection does not assign a price to a mapped building.
+
+## Coverage
+
+| Operator and source | Energy in USD/MWh | Reserve products | Access and verification |
+| --- | --- | --- | --- |
+| [NYISO](https://www.nyiso.com/energy-market-operational-data) | Five-minute real-time and hourly day-ahead zonal LBMP for 11 internal zones | [Real-time zonal prices](https://oasis.nyiso.com/RT_ASP) in USD/MWh for 10-minute spinning, 10-minute non-synchronous and 30-minute operating reserve | Checked the public daily CSVs for all 11 zones. No reserve quantities in this view. |
+| [CAISO OASIS](https://oasis.caiso.com/) | Five-minute real-time and hourly day-ahead LMP at NP15, SP15 and ZP26 | Signed 15-minute real-time spinning and non-spinning results in MW for `AS_CAISO` | Checked all three public ZIP reports. Negative results are possible. These values cannot establish available capacity or a reliability margin. |
+| [ISO New England](https://www.iso-ne.com/isoexpress/web/reports/pricing) | Internal Hub and eight load zones. Preliminary five-minute LMP from completed four-hour blocks and hourly day-ahead LMP. | [Web Services](https://webservices.iso-ne.com/docs/v1.1/) can supply clearing prices and designated MW for 10-minute spinning, 10-minute non-spinning and 30-minute operating reserve by reserve zone. | Checked public archive prices. Current LMP and reserve requests are local account features tested with synthetic fixtures only. |
+| [PJM Data Miner](https://dataminer2.pjm.com/) | Unverified five-minute real-time and hourly day-ahead LMP for 12 configured hub IDs | Preliminary dispatched quantity, requirement in MW and clearing price by area and product | Local account only. Tested with synthetic fixtures. Hosted viewer returns an access notice. |
+
+LMP means locational marginal price. NYISO calls it location-based marginal price (LBMP). Product durations such as 10 minutes describe the reserve service. The report interval can be different. Reserve areas can overlap. Do not sum areas or use these preliminary reports for settlements or dispatch.
+
+## Local account setup
+
+Supply environment variables through the local server's secret manager or process environment before running `uv run --locked python server.py`. Restart after changing accounts. Keep this server on loopback. Anyone who can access it can read its normalized reports.
+
+- For PJM, use an authorized [Data Miner API](https://www.pjm.com/-/media/DotCom/etools/data-miner-2/data-miner-2-api-guide.ashx) subscription in `PJM_API_KEY`. The adapter requests `rt_unverified_fivemin_lmps`, `da_hrl_lmps` and `dispatched_reserves`.
+- For ISO-NE, set both `ISONE_API_USERNAME` and `ISONE_API_PASSWORD`. The adapter requests `fiveminutelmp/current/all` and `fiveminutereserveprice/current` over HTTPS. Day-ahead data still comes from the public report. Without both variables the viewer stays in archive mode.
+- The hosted handler ignores these variables. Credentials stay in request headers on the server. Never add them to client builds, URLs, screenshots or issue reports. The MIT license covers code. Confirm the operator's data terms and permission to redistribute before publishing reports. Follow [PJM website rules](https://www.pjm.com/markets-and-operations/etools/pjm-website).
+
+## Reading and testing the API
+
+`GET /api/direct/{market}` accepts the four lower-case region IDs above. The response includes `market`, `access`, `checked` and three independent reports called `rt`, `da` and `reserves`. Each has an interval `end`, `values` and an `error` flag. Timestamps are UTC epoch milliseconds. Prices are keyed by location. Reserve rows carry `area`, `product`, `mw`, `price` and `required`. Missing fields are null. Zero is a reading.
+
+- Compare the same location and delivery hour. For example, a five-minute interval ending at 10:00 pairs with the day-ahead hour ending at 10:00. An interval ending at 10:05 pairs with 11:00. Ambiguous Eastern timestamps without an offset leave a gap. The NYISO reader excludes future commitment intervals. The CAISO reader uses the total LMP and `AS_MW` only, excluding component rows.
+- EIA hourly demand and forecasts load independently. The latest operator reports disappear during hourly replay. The national view continues to compare the same EIA hour across markets.
+- The browser polls every five minutes. Each process caches for four minutes, or 15 minutes for archives. A failed refresh can retain readings up to 24 hours with a warning. Real-time readings older than 15 minutes are flagged, with 30 minutes allowed for CAISO reserves. OASIS requests are spaced within each process, so the first CAISO load can take more than ten seconds. Before deploying at scale, coordinate requests across instances and review redistribution rights.
+- Run `uv run --locked pytest -q tests/test_direct.py` and `npm test`. Use fabricated fixtures. To validate an account, compare a completed interval and a matching day-ahead hour against that operator's own display. Check product names, MW, prices, scope, time zone and publication delay. Report discrepancies without attaching private reports or credentials.

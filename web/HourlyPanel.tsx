@@ -1,6 +1,6 @@
 import type { Feeds, Pair } from "./model.ts";
 import { ct, display } from "./model.ts";
-import { market } from "./region.ts";
+import { DirectMarket } from "./DirectMarket.tsx";
 
 export function Trend({
   points,
@@ -77,6 +77,11 @@ export function HourlyPanel({
       : null;
   return (
     <div className="hourly-panel">
+      {replay ? (
+        <p>Return to Latest for operator prices and reserves.</p>
+      ) : (
+        <DirectMarket />
+      )}
       <small>EIA-930 · Hour ending</small>
       <h3>{ct(t, true)}</h3>
       <Trend points={rows} at={t} label="Hourly demand" />
@@ -105,7 +110,6 @@ export function HourlyPanel({
         Hourly averages. Positive interchange means net exports. Generation
         reports can arrive a day after demand. Replay matches exact hours.
       </p>
-      <small>{market} pricing and reserves are unavailable in this feed.</small>
       <a
         href="https://www.eia.gov/electricity/930-content/about.html"
         target="_blank"

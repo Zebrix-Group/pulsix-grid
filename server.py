@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import direct
 import eia
 import spp
 from miso import market
@@ -158,6 +159,9 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path[1:] in weather_paths:
             body = weather.get(weather_paths[path[1:]])
+            mime = "application/json"
+        elif path[1:] in direct.ROUTES:
+            body = direct.get(path[1:], hosted=False)
             mime = "application/json"
         elif path[1:] in eia.ROUTES:
             body = json.dumps(eia.ROUTES[path[1:]](), allow_nan=False).encode()
