@@ -1,4 +1,11 @@
-import { useEffect, useState, useMemo, useRef, type ReactNode } from "react";
+import {
+  useReducer,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import maplibregl from "maplibre-gl";
 import {
@@ -57,10 +64,13 @@ import { MeterPanel, Portfolio } from "./MeterPanel.tsx";
 import { parsePortfolio, type MeterTwin } from "./meter.ts";
 import { exampleTwin } from "../standard/example.ts";
 import { IntervalPreview } from "./IntervalPreview.tsx";
+import { LayerDetails, LayerControls } from "./layers/LayerPanel.tsx";
+import { catalog, initialCatalog } from "./layers/catalog.ts";
+import { layerId, syncLayers } from "./layers/render.ts";
 import "./theme.css";
 import mark from "./pulsix-grid.svg?inline";
 const base = import.meta.env.BASE_URL;
-const community = "https://discord.gg/Z3UUyvvk7K";
+const discordUrl = "https://discord.gg/Z3UUyvvk7K";
 const repo = "https://github.com/Zebrix-Group/pulsix-grid";
 const hosted = base !== "/";
 const exampleMode =
@@ -365,6 +375,8 @@ function GridApp() {
   const [replay, setReplay] = useState<Prices>(),
     [index, setIndex] = useState(0),
     [playing, play] = useState(false);
+  const [community, dispatch] = useReducer(catalog, undefined, initialCatalog);
+  const activeLayers = useRef(new Set<string>());
   const [imports, setTwins] = useState<Twin[]>([]);
   const [sites, setSites] = useState<MeterTwin[]>([]);
   const [unavailable, setUnavailable] = useState(0);
@@ -383,6 +395,12 @@ function GridApp() {
   const last = (prices?.rt.length ?? 1) - 1,
     idx = replay ? index : last,
     t = prices?.rt[idx]?.[0] ?? 0;
+  const communityLayer = community.entries.find(
+    (e) => e.enabled && layerId(e.layer.id) === picked?.layer,
+  )?.layer;
+  const communityPoint = communityLayer?.points.find(
+    (p) => p.id === picked?.p.ref,
+  );
   const metered = sites.find(
     (a) => a.key === picked?.p.ref && picked.layer === "twins",
   );
@@ -498,9 +516,13 @@ function GridApp() {
           m.on("pitchend", () => setPitch(m.getPitch() > 0));
         },
         show,
+        activeLayers.current,
       );
       m.on("error", (e) => fail("Map error · " + e.error.message.slice(0, 95)));
-      return () => m.remove();
+      return () => {
+        activeLayers.current.clear();
+        m.remove();
+      };
     } catch {
       fail(
         "WebGL 2 is required. Open this local address in a hardware-accelerated browser.",
@@ -510,6 +532,14 @@ function GridApp() {
   useEffect(() => {
     if (map) change(map, v, kv, tech, picked?.layer, picked?.p.ref);
   }, [map, v, kv, tech, picked]);
+  useEffect(() => {
+    if (!map) return;
+    const failed = syncLayers(map, activeLayers.current, community.entries);
+    if (failed.length) {
+      dispatch({ type: "failed", ids: failed });
+      fail("A community layer could not be drawn and was switched off.");
+    }
+  }, [map, community.entries]);
   useEffect(() => {
     if (map) drawTwins(map, twins);
   }, [map, twins]);
@@ -837,7 +867,7 @@ function GridApp() {
         </a>
         <a
           className="github discord"
-          href={community}
+          href={discordUrl}
           target="_blank"
           rel="noreferrer"
           title="Join Pulsix AI on Discord"
@@ -981,6 +1011,22 @@ function GridApp() {
               </span>
             ))}
           </div>
+          <LayerControls
+            state={community}
+            dispatch={(action) => {
+              if (
+                (action.type === "toggle" || action.type === "remove") &&
+                picked?.layer === layerId(action.id)
+              )
+                pick(undefined);
+              dispatch(action);
+            }}
+            now={clock}
+            inspect={(layer, point) => {
+              show(layerId(layer.id), { ref: point.id });
+              if (map) focus(map, point.coordinates, 8);
+            }}
+          />
           {imports.map((a) => (
             <button key={a.key} className="twinlink" onClick={() => goTwin(a)}>
               <Box />
@@ -1007,13 +1053,15 @@ function GridApp() {
         />
         <Panel
           title={
-            picked
-              ? metered
-                ? "Meter usage"
-                : selected
-                  ? "Building twin"
-                  : "Asset details"
-              : "ERCOT prices"
+            communityPoint
+              ? "Community point"
+              : picked
+                ? metered
+                  ? "Meter usage"
+                  : selected
+                    ? "Building twin"
+                    : "Asset details"
+                : "ERCOT prices"
           }
           icon={picked ? <Box /> : <Bolt />}
           open={right}
@@ -1028,7 +1076,13 @@ function GridApp() {
               <button className="back" onClick={() => pick(undefined)}>
                 ← ERCOT prices
               </button>
-              {metered ? (
+              {communityLayer && communityPoint ? (
+                <LayerDetails
+                  layer={communityLayer}
+                  point={communityPoint}
+                  now={clock}
+                />
+              ) : metered ? (
                 <MeterPanel
                   key={
                     metered.key + ":" + metered.meter.days[0].channels.length
@@ -1208,7 +1262,7 @@ function GridApp() {
             Contribute on GitHub
           </a>{" "}
           ·{" "}
-          <a href={community} target="_blank" rel="noreferrer">
+          <a href={discordUrl} target="_blank" rel="noreferrer">
             Join Discord
           </a>{" "}
           · <a href={repo + "/blob/main/LICENSE"}>MIT license</a>

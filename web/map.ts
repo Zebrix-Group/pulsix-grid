@@ -73,6 +73,7 @@ export function setup(
   g: Grid,
   loaded: (m: MapView) => void,
   select: (layer: string, props: Record<string, any>) => void,
+  activeLayers: ReadonlySet<string>,
 ) {
   const map = new maplibregl.Map({
     container,
@@ -330,7 +331,7 @@ export function setup(
           [p.x - r, p.y - r],
           [p.x + r, p.y + r],
         ],
-        { layers: picked },
+        { layers: activeLayers.size ? [...picked, ...activeLayers] : picked },
       )[0];
     }
     map.on("click", (e) => {

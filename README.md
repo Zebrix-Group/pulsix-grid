@@ -48,6 +48,10 @@ Once built, launch with just `python server.py` using Python 3.13. On Windows `p
 - Play or drag the timeline to freeze the currently available day and inspect interval ends. Metrics use matching observations, with up to 60 seconds of lookback for PRC. System readings are snapshots, not quarter-hour averages. Missing observations show a dash. Return to Live for current data. Battery charging is negative. A price is not a retail bill.
 - The public dashboard endpoints can change. The shared cache checks reserves at most every 30 seconds and the other sources at most every 90 seconds as viewers poll. It keeps only the latest successful response for each feed in `.cache`. The server rejects a regressing publication time. Warnings begin on request errors or after 3 minutes for reserves, 12 for five-minute products and 25 for prices. This is a prototype policy, not an ERCOT service guarantee.
 
+## Add a community data layer
+
+Open **Layers → Community layers** and switch on **Wind speed demo**. Select a marker to inspect the simulated value, timestamp and source. Choose **Download layer template** to adapt the example and **Add layer JSON** to load your own points locally. See the [layer SDK and contributor tutorial](LAYERS.md).
+
 ## Preview a meter CSV locally
 
 In your local build, open **Layers → Preview meter CSV → Try example**. Inspect missing quarter-hours, estimates and duplicate readings across two synthetic days. Use **Choose CSV** for one channel of your own. Closing clears the report. See the [file format and adapter SDK](INTERVALS.md) for a sample and testing guide.
