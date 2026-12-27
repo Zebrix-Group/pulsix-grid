@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Zebrix-Group/pulsix-grid/main/standard/twin-v1.schema.json",
+  "title": "Pulsix Grid Twin Standard v1",
+  "description": "One building or campus. Geometry uses metres east and north of a WGS84 origin. Replay contains simulated hourly mean kW only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["twinVersion", "site"],
+  "properties": {
+    "twinVersion": {
+      "const": 1
+    },
+    "site": {
+      "$ref": "#/$defs/site"
+    },
+    "replay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lanes"],
+      "properties": {
+        "lanes": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kw"],
+            "properties": {
+              "kw": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 1,
+                "maxItems": 8784
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "name", "origin", "footprints"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^(?=[\\s\\S]*\\S)[^\\u0000-\\u001f\\u007f]{1,160}$"
+        },
+        "origin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["longitude", "latitude"],
+          "properties": {
+            "longitude": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            },
+            "latitude": {
+              "type": "number",
+              "minimum": -85,
+              "maximum": 85
+            }
+          }
+        },
+        "footprints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ring", "height"],
+            "properties": {
+              "ring": {
+                "$ref": "#/$defs/ring"
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1500
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 2000
+        },
+        "parcels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ring"
+          },
+          "minItems": 0,
+          "maxItems": 2000
+        },
+        "trees": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/metres"
+              },
+              {
+                "$ref": "#/$defs/metres"
+              },
+              {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 15
+              }
+            ],
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "minItems": 0,
+          "maxItems": 50000
+        }
+      }
+    },
+    "metres": {
+      "type": "number",
+      "minimum": -50000,
+      "maximum": 50000
+    },
+    "ring": {
+      "description": "Exterior perimeter in boundary order. Supply each vertex once, the importer closes the ring.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/metres"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "minItems": 3,
+      "maxItems": 10000
+    }
+  }
+}

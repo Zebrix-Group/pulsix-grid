@@ -6,7 +6,11 @@
   "scripts": {
     "build": "tsc --noEmit && vite build && node relief.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "build:hosted": "tsc --noEmit && vite build --base=/grid/map/ && node relief.mjs"
+    "build:hosted": "tsc --noEmit && vite build --base=/grid/map/ && node relief.mjs",
+    "compile:twin": "node standard/compile.mjs",
+    "pretest": "npm run compile:twin",
+    "prebuild": "npm run compile:twin",
+    "prebuild:hosted": "npm run compile:twin"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",
@@ -20,6 +24,7 @@
     "@types/geojson": "^7946.0.16",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "ajv": "^8.21.0",
     "fflate": "^0.8.4",
     "geotiff": "^3.0.5",
     "pngjs": "^7.0.0",

@@ -56,10 +56,11 @@ In your local build, open **Layers → Preview meter CSV → Try example**. Insp
 
 Drop one or more **scene.json** files onto the map, or use **Import twins**. In an existing campus workspace look in the scene directory beside the USD layers. The files are read in the browser. The viewer does not publish them or record site coordinates in URLs. Reload clears the session. Reimporting a matching key replaces that site. Keep the originals outside this source tree.
 
-Grid reads the same small geometry and simulation manifest used to describe a campus stage. Below is a synthetic example of the schema. Origin is WGS84. Ring vertices are metres east and north of origin, height in metres. Parcels and trees are optional. Each tree stores east, north and radius. A lane contains modeled kW by simulation hour.
+For new exports use the [Pulsix Grid Twin Standard v1 draft](standard/README.md). Try **Layers → Download v1 example** for a synthetic office or check a scene locally with `node standard/check.mjs scene.json`. Existing unversioned scenes still open. The short example below uses v1. Origin is WGS84. Ring vertices are metres east and north of origin, height in metres. Parcels and trees are optional. Each tree stores east, north and radius. A lane contains modeled kW by simulation hour.
 
 ```json
 {
+  "twinVersion": 1,
   "site": {
     "key": "example",
     "name": "Synthetic building",
