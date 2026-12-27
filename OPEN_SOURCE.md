@@ -1,10 +1,12 @@
-# Pulsix Grid contributor roadmap
+# Pulsix Grid integration guide
+
+See the [mission and seven-phase roadmap](ROADMAP.md) for milestones and contributor issues.
 
 ## A workflow worth building
 
 A facilities engineer should be able to load their building shape and an interval export, see when demand peaked, and compare it with regional conditions for the same period. A municipal energy team could use the same workflow across a portfolio. A researcher should be able to reproduce a result from the source versions, interval conventions and quality flags.
 
-The first useful contribution would be a local CSV or Green Button importer with an explicit meter-to-site mapping. Include a preview of units, dates, daylight saving changes, estimates and gaps before drawing a chart. Keep identifiers local. Add historical ERCOT intervals before offering coincident cost or peak analysis. The current price replay covers the available dashboard day only. A past building day and today's market prices can differ by many days.
+Preview interval coverage, estimates and gaps before mapping a channel to a site. Keep identifiers local. Add historical ERCOT intervals before offering coincident cost or peak analysis. The current price replay covers the available dashboard day only. A past building day and today's market prices can differ by many days.
 
 ## Try the complete interaction
 
@@ -21,7 +23,7 @@ A provider returns a list of sites. See [demo.py](demo.py) for executable exampl
 - Aggregate only disjoint meters with aligned start times. The peak is four times the largest sum of quarter-hour energy across the selected meters. Each estimate is marked once per affected interval. A delayed flag means the latest day predates yesterday in Central time. Asterisked totals include estimates.
 - Check current tenant, ownership epoch, permissions, revocation and deletion on each delivery. Return only the allowed sites. The browser rechecks every five minutes and drops failed responses. Do not include customer numbers, authentication material, contacts, device records, model files, billing records or raw addresses. The user can still see private coordinates in this view. Close private views before screen sharing.
 
-## Priorities
+## Engineering notes
 
 1. Improve keyboard and screen reader support for energy charts. Make delayed and estimated readings unambiguous in every theme.
 2. Add a small, tested interval import adapter and a coverage report. Keep CI independent of live services. Add a network-denied map fixture for browser tests.

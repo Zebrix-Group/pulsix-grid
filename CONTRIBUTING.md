@@ -1,6 +1,6 @@
 # Contribute to Pulsix Grid
 
-Start with a [small issue](https://github.com/Zebrix-Group/pulsix-grid/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or the [roadmap](OPEN_SOURCE.md). For a new data provider or a large design change, describe the user, the outcome, example inputs and how you would test it in an issue first.
+Start with a [small issue](https://github.com/Zebrix-Group/pulsix-grid/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or the [roadmap](ROADMAP.md). For a new data provider or a large design change, describe the user, the outcome, example inputs and how you would test it in an issue first.
 
 ## Community
 

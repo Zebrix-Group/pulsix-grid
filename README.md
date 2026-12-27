@@ -4,9 +4,15 @@
 
 **An open-source grid explorer from Pulsix AI.**
 
-[Explore Texas](https://pulsixenergy.ai/grid/map) · [Try synthetic building twins](https://pulsixenergy.ai/grid/map/?demo=1) · [Join Discord](https://discord.gg/Z3UUyvvk7K) · [Contribute](CONTRIBUTING.md) · [Roadmap](OPEN_SOURCE.md) · [MIT](LICENSE)
+[Explore Texas](https://pulsixenergy.ai/grid/map) · [Try synthetic building twins](https://pulsixenergy.ai/grid/map/?demo=1) · [Join Discord](https://discord.gg/Z3UUyvvk7K) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
 Trace a transmission line, look up a plant, inspect regional ERCOT prices or compare a building's demand across meter channels. Texas is our first region. Our goal is a reusable map that brings public infrastructure, regional observations and building models together.
+
+## Our mission
+
+> To build an open, collaborative digital twin of the electrical grid and the built environment, empowering anyone to understand, simulate and improve how the world generates, distributes and consumes energy.
+
+**Phase 2 is underway.** Help build the developer platform for local interval imports, a shared building format and plug-in data layers. [Read the seven-phase roadmap](ROADMAP.md) or [pick a Phase 2 task](https://github.com/Zebrix-Group/pulsix-grid/milestone/1).
 
 ## Help build the next release
 
@@ -102,4 +108,4 @@ For interactive verification, check returned dates under Sources, replay a negat
 
 ## Metered site demo
 
-After preparing the grid, run `python server.py --demo` to explore three fictional twins with five synthetic meter channels. Start without the flag for the public grid alone. See [the provider contract and open-source roadmap](OPEN_SOURCE.md) for data quality rules, a release checklist and proposed next contributions. Metered sites are searchable and have a 3D view, interval inspector and daily comparison. The numbered markers can move apart at low zoom to keep nearby sites selectable.
+After preparing the grid, run `python server.py --demo` to explore three fictional twins with five synthetic meter channels. Start without the flag for the public grid alone. See [the provider contract](OPEN_SOURCE.md) for data quality rules, a release checklist and proposed next contributions. Metered sites are searchable and have a 3D view, interval inspector and daily comparison. The numbered markers can move apart at low zoom to keep nearby sites selectable.
