@@ -13,6 +13,12 @@ Build the [regional maps](README.md) and start the local viewer. Open [CAISO](ht
 
 LMP means locational marginal price. NYISO calls it location-based marginal price (LBMP). Product durations such as 10 minutes describe the reserve service. The report interval can be different. Reserve areas can overlap. Do not sum areas or use these preliminary reports for settlements or dispatch.
 
+## Public hosting
+
+Hosted direct reports default to off. Set `GRID_PUBLIC_REPORTS` on the server to a comma-separated list without spaces only for reports you have permission to publish. For example, `caiso` enables only the California ISO OASIS results with source attribution. Review [California ISO terms](https://www.caiso.com/privacy-terms-of-use), including the API provisions. Preserve source notices. The [NYISO notice](https://www.nyiso.com/legal-notice) and [ISO-NE terms](https://www.iso-ne.com/legal-privacy) warrant separate review for public display and JSON delivery. The ISO-NE option only enables completed archive prices. PJM stays local even if listed. Its [API guide](https://www.pjm.com/-/media/DotCom/etools/data-miner-2/data-miner-2-api-guide.ashx) requires a redistribution license for Data Miner reports and derived data.
+
+The operator list does not change the [hourly EIA series](NATIONAL.md). Use a server-side key, credit EIA, distinguish calculations from reported data and follow [EIA reuse guidance](https://www.eia.gov/about/copyrights_reuse.php) and [API terms](https://www.eia.gov/opendata/terms-of-service.php).
+
 ## Local account setup
 
 Supply environment variables through the local server's secret manager or process environment before running `uv run --locked python server.py`. Restart after changing accounts. Keep this server on loopback. Anyone who can access it can read its normalized reports.

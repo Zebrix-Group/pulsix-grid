@@ -118,6 +118,10 @@ def fetch(market, kind, now, authenticated):
 
 
 def mode(market, hosted):
+    # A public download is not by itself permission to republish an operator feed.
+    allowed = os.environ.get("GRID_PUBLIC_REPORTS", "").split(",")
+    if hosted and market not in allowed:
+        return "restricted"
     if market == "pjm":
         if hosted:
             return "restricted"
@@ -157,6 +161,12 @@ def snapshot(market, access, data, failed, now):
     return {
         "market": market,
         "access": access,
+        "source": {
+            "caiso": "California ISO OASIS",
+            "isone": "ISO New England",
+            "nyiso": "NYISO",
+            "pjm": "PJM Data Miner",
+        }[market],
         "checked": now,
         "rt": part("rt", rt),
         "da": part("da", da),
