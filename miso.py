@@ -1,68 +1,27 @@
 """Public MISO displays. Market EST is fixed at UTC-5, including in summer."""
 
 import csv
-import gzip
 import json
-import math
 import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from http.client import HTTPException
 from pathlib import Path
-from urllib.request import Request, urlopen
+
+from market_data import ERRORS, HOUR, History, download, number
 
 EST = timezone(timedelta(hours=-5))
-HOUR = 3_600_000
 API = "https://public-api.misoenergy.org/api/"
 PROFILE = json.loads(Path(__file__).with_name("miso.json").read_bytes())
 HUBS = {
     {"Minnesota": "MINN", "Mississippi": "MS"}.get(k, k.upper()) + ".HUB": k
     for k in PROFILE["anchors"]
 }
-ERRORS = (
-    ValueError,
-    TypeError,
-    AttributeError,
-    KeyError,
-    IndexError,
-    OverflowError,
-    HTTPException,
-    EOFError,
-    OSError,
-    csv.Error,
-)
 CURRENT = "MarketPricing/GetLmpConsolidatedTable"
 ROLLING = "MarketPricing/GetRealTimeFiveMinExPost/Rolling"
 RESERVE = "CsatRealTimeReserveMargin"
 RENEW = "WindSolar/GetCombined"
-
-
-def download(url, limit):
-    req = Request(
-        url,
-        headers={"Accept-Encoding": "gzip", "User-Agent": "PulsixGrid/1.0 (+https://pulsixai.io)"},
-    )
-    with urlopen(req, timeout=10) as response:
-        stream = (
-            gzip.GzipFile(fileobj=response)
-            if response.headers.get("Content-Encoding") == "gzip"
-            else response
-        )
-        data = stream.read(limit + 1)
-        if not data or len(data) > limit:
-            raise ValueError("Invalid MISO response size")
-        return data
-
-
-def number(v):
-    if isinstance(v, bool):
-        raise TypeError("Boolean MW")
-    v = float(v)
-    if not math.isfinite(v):
-        raise ValueError("Nonfinite reading")
-    return v
 
 
 def est(value, fmt=None):
@@ -234,10 +193,8 @@ def read(key):
         return {}
 
 
-class Market:
-    def __init__(self):
-        self.history = {k: {} for k in ("rt", "da", "fuel", "storage", "demand", "reserves")}
-        self.lock = threading.Lock()
+class Market(History):
+    hub_count = len(HUBS)
 
     def snapshot(self):
         with self.lock:
@@ -249,39 +206,6 @@ class Market:
                     )
                 )
             return self.merge(results, int(time.time() * 1000))
-
-    def merge(self, results, now):
-        received = set()
-        for result in results:
-            for key, rows in result.items():
-                for t, value in rows.items():
-                    if now - 24 * HOUR < t <= now + (HOUR if key == "da" else 0) and value != {}:
-                        received.add(key)
-                        self.history[key][t] = value
-        output = {}
-        for key, rows in self.history.items():
-            self.history[key] = {t: v for t, v in rows.items() if t > now - 24 * HOUR}
-            pairs = sorted(self.history[key].items())
-            output[key] = {
-                "updated": pairs[-1][0] if pairs else 0,
-                "series": pairs,
-                "error": key not in received,
-            }
-        rt, da = output.pop("rt"), output.pop("da")
-        latest = rt["updated"]
-        da_end = ((latest + HOUR - 1) // HOUR) * HOUR
-        if latest:
-            output["prices"] = {
-                "updated": latest,
-                "series": {"rt": rt["series"], "da": da["series"]},
-                "error": rt["error"]
-                or da_end not in self.history["da"]
-                or len(self.history["rt"][latest]) != len(HUBS)
-                or len(self.history["da"][da_end]) != len(HUBS),
-            }
-        else:
-            output["prices"] = {"error": True}
-        return output
 
 
 market = Market()

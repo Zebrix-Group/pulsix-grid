@@ -14,7 +14,7 @@ export const visibility = {
   prices: true,
 };
 export type Layers = typeof visibility;
-import { profile, isMiso } from "./region.ts";
+import { profile, regional, isSpp } from "./region.ts";
 function points(
   data: Record<string, number[]>,
 ): Record<string, [number, number]> {
@@ -89,9 +89,9 @@ export function setup(
       ],
     },
     attributionControl: false,
-    center: isMiso ? [-94, 40] : [-99.6, 31.4],
+    center: isSpp ? [-101, 39] : regional ? [-94, 40] : [-99.6, 31.4],
     zoom: 5,
-    minZoom: isMiso ? 1 : 3,
+    minZoom: regional ? 1 : 3,
     maxZoom: 20,
     renderWorldCopies: false,
     canvasContextAttributes: { antialias: true },

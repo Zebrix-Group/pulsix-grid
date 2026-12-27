@@ -1,5 +1,5 @@
 import validateTwin from "./twinValidator.mjs";
-import { profile, isMiso } from "./region.ts";
+import { profile, regional } from "./region.ts";
 import type { Feature, MultiPolygon } from "geojson";
 export type Pair<T> = [number, T];
 export type Prices = {
@@ -21,7 +21,7 @@ export type Grid = {
   counts: Record<string, number>;
   layers: Record<string, Feature[]>;
 };
-export const zones = isMiso
+export const zones = regional
   ? Object.keys(profile.anchors)
   : ["North", "Houston", "South", "West", "Aen", "Cps", "Lcra", "Raybn"];
 export function sample<T>(

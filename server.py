@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import spp
 from miso import market
 from weather import paths as weather_paths
 from weather import weather
@@ -139,7 +140,7 @@ class Cache:
 def public_path(path):
     if path == "/":
         return ROOT / "dist/index.html"
-    if path in ("/data/texas.json", "/data/miso.json"):
+    if path in ("/data/texas.json", "/data/miso.json", "/data/spp.json"):
         return CACHE / (path.split("/")[-1] + ".gz")
     if path == "/brand.png":
         return CACHE / "brand.png"
@@ -157,15 +158,24 @@ class Handler(BaseHTTPRequestHandler):
         if path[1:] in weather_paths:
             body = weather.get(weather_paths[path[1:]])
             mime = "application/json"
-        elif path == "/api/miso/examples":
+        elif path in ("/api/miso/examples", "/api/spp/examples"):
             from demo import example
 
             body = json.dumps(
-                {"version": 1, "sites": example(None, None, midcontinent=True)}
+                {
+                    "version": 1,
+                    "sites": example(
+                        None,
+                        None,
+                        midcontinent=path == "/api/miso/examples",
+                        southwest=path == "/api/spp/examples",
+                    ),
+                }
             ).encode()
             mime = "application/json"
-        elif path == "/api/miso":
-            body = json.dumps(market.snapshot(), allow_nan=False).encode()
+        elif path in ("/api/miso", "/api/spp"):
+            provider = spp.market if path == "/api/spp" else market
+            body = json.dumps(provider.snapshot(), allow_nan=False).encode()
             mime = "application/json"
         elif path == "/api/ercot":
             body = json.dumps(
@@ -202,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
-        if path in ("/data/texas.json", "/data/miso.json"):
+        if path in ("/data/texas.json", "/data/miso.json", "/data/spp.json"):
             self.send_header("Content-Encoding", "gzip")
         self.send_header(
             "Content-Security-Policy",

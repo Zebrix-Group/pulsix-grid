@@ -4,9 +4,9 @@
 
 **An open-source grid explorer from Pulsix AI.**
 
-[Explore Texas](https://pulsixenergy.ai/grid/map) · [Try synthetic building twins](https://pulsixenergy.ai/grid/map/?demo=1) · [Join Discord](https://discord.gg/Z3UUyvvk7K) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
+[Explore Texas](https://pulsixenergy.ai/grid/map) · [Explore MISO](https://pulsixenergy.ai/grid/map/?region=miso) · [Try synthetic building twins](https://pulsixenergy.ai/grid/map/?demo=1) · [Join Discord](https://discord.gg/Z3UUyvvk7K) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
-Trace a transmission line, look up a plant, inspect regional ERCOT prices or compare a building's demand across meter channels. Texas is our first region. The [MISO preview](MISO.md) adds a second market across 15 U.S. states. Our goal is a reusable map that brings public infrastructure, regional observations and building models together.
+Trace a transmission line, look up a plant, inspect regional ERCOT prices or compare a building's demand across meter channels. Texas is our first region. [MISO](MISO.md) adds 15-state context. The [Southwest Power Pool preview](SPP.md) adds a third market with a 17-state map. Our goal is a reusable map that brings public infrastructure, regional observations and building models together.
 
 ## Our mission
 
@@ -22,7 +22,7 @@ Join the [Pulsix AI Discord](https://discord.gg/Z3UUyvvk7K) for community help. 
 
 ## Privacy
 
-A local, read-only ERCOT and MISO viewer. Run the public map without accounts, cloud infrastructure, customer files or API keys. Optional campus scenes stay in browser memory. This prototype is for exploration, not operations, dispatch, billing, emergency decisions or interconnection studies.
+A local, read-only ERCOT, MISO and SPP viewer. Run the public map without accounts, cloud infrastructure, customer files or API keys. Optional campus scenes stay in browser memory. This prototype is for exploration, not operations, dispatch, billing, emergency decisions or interconnection studies.
 
 ## Run from source
 
@@ -32,17 +32,18 @@ Use Python 3.13 with uv, Node 24 and a browser with WebGL 2. From this directory
 npm ci
 uv run --locked --group build python prepare.py
 uv run --locked --group build python prepare.py --region miso
+uv run --locked --group build python prepare.py --region spp
 npm run build
 uv run --locked --no-dev python server.py
 ```
 
 Open [Pulsix Grid](http://127.0.0.1:4178/). Stop the foreground server with Ctrl+C. To change ports, add `--port 4180` to the server command. The source package includes neither the generated map nor private site data. Network access is needed for the initial downloads and current observations. The public server listens only on loopback and allows only known routes. Keep it local.
 
-Once built, launch with just `python server.py` using Python 3.13. On Windows `py -3.13 server.py` also works. The interface follows [Pulsix AI](https://pulsixai.io/) dark and light tokens with locally bundled Inter and JetBrains Mono. The shade and line geometry remain dark in both modes.
+Once built, launch with just `python server.py` using Python 3.13. On Windows use `uv run --locked --no-dev python server.py` to include the time zone database. The interface follows [Pulsix AI](https://pulsixai.io/) dark and light tokens with locally bundled Inter and JetBrains Mono. The shade and line geometry remain dark in both modes.
 
 ## Explore
 
-Choose **ERCOT** (default) or **MISO** in the header. Switching regions reloads the viewer. See the [MISO guide](MISO.md) for hub prices, market clocks, forecasts, building examples and geographic limits. The following market-specific instructions describe Texas.
+Choose **ERCOT** (default), **MISO** or **SPP** in the header. Switching regions reloads the viewer. See the [MISO](MISO.md) and [SPP](SPP.md) guides for hub prices, market clocks, forecasts, building examples and geographic limits. The following market-specific instructions describe Texas.
 
 - Pan or zoom, click an asset, or search a place, plant, named substation or line. Plant IDs and OSM references such as `way/123` also work. The view includes Texas outside the ERCOT market. A line crossing the border may continue into a neighboring state.
 - Use Layers to toggle geometry, filter plants by technology, and set a minimum voltage. Green marks the highest voltage band. Pale dots are mapped substations. Gold dots are plant sites. A hybrid plant is included in each applicable technology filter and its displayed MW is the total site nameplate.
@@ -103,9 +104,9 @@ The builder downloads missing files into `.cache/`, then writes a compressed Geo
 
 ## Architecture and release boundary
 
-- `texas.json` and `miso.json` define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds both regions. `miso.py` adapts MISO public displays. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/app.tsx` hosts the controls and the local import boundary.
+- `texas.json`, `miso.json` and `spp.json` define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds all three regions. `miso.py` and `spp.py` adapt public market reports with shared history in `market_data.py`. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/app.tsx` hosts the controls and the local import boundary.
 - For national coverage, partition the geometry by region into versioned vector tiles. Keep market adapters separate from state boundaries, since a state can span multiple balancing authorities. Preserve IDs, source dates, units, publication times, DST-aware interval ends and revisions. The two market views use different time steps, labels and data sources. This build is not a national data service.
-- The hosted build uses a separate read-only handler with public infrastructure layers, ERCOT and MISO observations and opt-in synthetic twins. It has no private meter route. To build that package, run `npm run build:hosted` after preparing both geographies, then `python package_hosted.py`. This produces an ignored `.cache/public.zip` for a Lambda HTTP API mounted at /grid/map. Run the regular build again before starting the local viewer.
+- The hosted build uses a separate read-only handler with public infrastructure layers, ERCOT, MISO and SPP observations and opt-in synthetic twins. It has no private meter route. To build that package, run `npm run build:hosted` after preparing all three geographies, then `python package_hosted.py`. This produces an ignored `.cache/public.zip` for a Lambda HTTP API mounted at /grid/map. Run the regular build again before starting the local viewer.
 
 ## License and credits
 

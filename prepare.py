@@ -45,7 +45,7 @@ def ensure(file, url, refresh):
             body = response.read()
             if response.headers.get("Content-Encoding") == "gzip":
                 body = gzip.decompress(body)
-        if file == "osm.json" or file.startswith("miso-"):
+        if file == "osm.json" or file.startswith(("miso-", "osm-")):
             result = json.loads(body)
             if result.get("remark") or not result["elements"]:
                 raise ValueError("Partial Overpass response")
@@ -86,8 +86,9 @@ def osm_features(rows):
 
 def plants(rows, state=None, *, authority=None):
     grouped = {}
+    codes = (authority,) if isinstance(authority, str) else authority
     for row in rows:
-        if authority and row.get("Balancing Authority Code") != authority:
+        if codes and row.get("Balancing Authority Code") not in codes:
             continue
         if state and row["Plant State"] != state:
             continue
@@ -190,9 +191,9 @@ def build(refresh):
     save(data, REGION, osm["osm3s"]["timestamp_osm_base"], "texas")
 
 
-def miso_build(refresh):
+def regional_build(region, refresh):
     """Map state context separately from EIA balancing authority membership."""
-    profile = json.loads(Path(__file__).with_name("miso.json").read_bytes())
+    profile = json.loads(Path(__file__).with_name(f"{region}.json").read_bytes())
     states = profile["states"]
     frame = box(-122, 20, -75, 55)
     CACHE.mkdir(exist_ok=True)
@@ -203,7 +204,10 @@ def miso_build(refresh):
     dates = []
     seen = set()
     for state, fips in states.items():
-        file = f"miso-{state}.json"
+        file = f"osm-{state}.json"
+        legacy = CACHE / f"miso-{state}.json"
+        if not refresh and legacy.exists() and not (CACHE / file).exists():
+            file = legacy.name
         ensure(
             file,
             URLS["osm.json"].split("?")[0]
@@ -223,12 +227,12 @@ def miso_build(refresh):
                     seen.add(ref)
         add_context(data, frame, state, fips, refresh)
         print("Prepared", state, flush=True)
-    data["plants"] = inventory(authority=profile["market"])
+    data["plants"] = inventory(authority=profile.get("authorities", [profile["market"]]))
     if not all(data.values()) or {f["properties"]["ref"][:2] for f in data["counties"]} != set(
         states.values()
     ):
-        raise ValueError("Incomplete MISO layers")
-    save(data, "MISO", min(dates), "miso")
+        raise ValueError(f"Incomplete {region} layers")
+    save(data, profile["region"], min(dates), region)
 
 
 def save(data, region, osm_date, stem):
@@ -253,6 +257,9 @@ def save(data, region, osm_date, stem):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--refresh", action="store_true", help="Replace cached source extracts")
-    parser.add_argument("--region", choices=["texas", "miso"], default="texas")
+    parser.add_argument("--region", choices=["texas", "miso", "spp"], default="texas")
     args = parser.parse_args()
-    (miso_build if args.region == "miso" else build)(args.refresh)
+    if args.region == "texas":
+        build(args.refresh)
+    else:
+        regional_build(args.region, args.refresh)

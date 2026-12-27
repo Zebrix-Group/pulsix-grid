@@ -11,8 +11,9 @@ from hashlib import sha256
 from http.client import HTTPException
 from urllib.request import Request, urlopen
 
+import miso
+import spp
 from forecast import outlook
-from miso import PROFILE
 
 AIRPORTS = [
     "KAMA",
@@ -154,14 +155,14 @@ def solar_rows(data, site, now, bounds=((-107, 25), (-93, 37))):
     }
 
 
-def observations(kind, now, midcontinent=False):
-    airports = PROFILE["airports"] if midcontinent else AIRPORTS
-    sensors = PROFILE["solar"] if midcontinent else SOLAR
-    bounds = PROFILE["bounds"] if midcontinent else ((-107, 25), (-93, 37))
+def observations(kind, now, profile=None):
+    airports = profile["airports"] if profile else AIRPORTS
+    sensors = profile["solar"] if profile else SOLAR
+    bounds = profile["bounds"] if profile else ((-107, 25), (-93, 37))
 
     def batch(ids, index):
         # Space the METAR requests while bounding the overall wait.
-        time.sleep(index * 1.05)
+        time.sleep(index * 1.55)
         url = (
             "https://aviationweather.gov/api/data/metar?ids="
             + ",".join(ids)
@@ -173,7 +174,7 @@ def observations(kind, now, midcontinent=False):
         year = datetime.fromtimestamp(now, UTC).year
 
         def url(y):
-            station = site if midcontinent else "TX_" + site
+            station = site if profile else "TX_" + site
             return f"https://www.ncei.noaa.gov/pub/data/uscrn/products/subhourly01/{y}/CRNS0101-05-{y}-{station}.txt"
 
         data = []
@@ -244,18 +245,20 @@ def alerts(doc, now):
 
 
 def load(kind, now):
-    midcontinent = kind.startswith("miso/")
-    kind = kind.removeprefix("miso/")
+    region, _, kind = kind.rpartition("/")
+    adapter = REGIONS.get(region)
+    profile = adapter.PROFILE if adapter else None
     if kind == "forecast":
-        return outlook(now, read, ERRORS, midcontinent)
+        return outlook(now, read, ERRORS, adapter)
     if kind == "storms":
-        area = ",".join(PROFILE["states"]) if midcontinent else "TX"
+        area = ",".join(profile["states"]) if profile else "TX"
         return alerts(json.loads(read("https://api.weather.gov/alerts/active?area=" + area)), now)
-    return observations(kind, now, midcontinent)
+    return observations(kind, now, profile)
 
 
 TTL = {"forecast": 900, "stations": 300, "solar": 1800, "storms": 120}
-TTL.update({"miso/" + key: ttl for key, ttl in TTL.items()})
+REGIONS = {"miso": miso, "spp": spp}
+TTL.update({region + "/" + key: ttl for region in REGIONS for key, ttl in TTL.items()})
 paths = {"api/weather/" + k: k for k in TTL}
 
 

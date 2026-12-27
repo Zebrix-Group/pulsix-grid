@@ -38,7 +38,16 @@ import {
   Download,
   Trash2,
 } from "lucide-react";
-import { profile, isMiso, market, region, switchRegion } from "./region.ts";
+import {
+  profile,
+  regional,
+  isSpp,
+  isMiso,
+  stateCount,
+  market,
+  region,
+  switchRegion,
+} from "./region.ts";
 import {
   anchors,
   change,
@@ -85,7 +94,7 @@ const discordUrl = "https://discord.gg/Z3UUyvvk7K";
 const repo = "https://github.com/Zebrix-Group/pulsix-grid";
 const hosted = base !== "/";
 const exampleMode =
-  (hosted || isMiso) &&
+  (hosted || regional) &&
   new URLSearchParams(location.search).get("demo") === "1";
 async function fetchGrid() {
   const response = await fetch(base + `data/${region}.json`);
@@ -123,30 +132,40 @@ const layers = {
   plants: "Power plants",
   counties: "County lines",
   twins: "Building twins",
-  prices: isMiso ? "Hub prices" : "Zone prices",
+  prices: regional ? "Hub prices" : "Zone prices",
 };
 const money = (n?: number | null) => (n == null ? "—" : n.toFixed(2));
 const assetName = (key: string, p: Picked["p"]) =>
   p.name || (key === "lines" ? "Line " : "Substation ") + p.ref;
 const palette = ["#22ff88", "#48e2cc", "#5ec0f7", "#4687ac", "#6c8a81"];
-const url = isMiso
-  ? "https://public-api.misoenergy.org/api/"
-  : "https://www.ercot.com/gridmktinfo/dashboards/";
-const links = isMiso
+const url = isSpp
+  ? "https://portal.spp.org/pages/"
+  : isMiso
+    ? "https://public-api.misoenergy.org/api/"
+    : "https://www.ercot.com/gridmktinfo/dashboards/";
+const links = isSpp
   ? {
-      demand: "RealTimeTotalLoad",
-      reserves: "CsatRealTimeReserveMargin",
-      fuel: "FuelMix/Today",
-      storage: "FuelMix/Today",
-      prices: "MarketPricing/GetLmpConsolidatedTable",
+      demand: "stlf-vs-actual",
+      reserves: "operating-reserves",
+      fuel: "generation-mix-historical",
+      storage: "generation-mix-historical",
+      prices: "rtbm-lmp-by-location",
     }
-  : {
-      demand: "supplyanddemand",
-      reserves: "gridconditions",
-      fuel: "fuelmix",
-      storage: "energystorageresources",
-      prices: "systemwideprices",
-    };
+  : isMiso
+    ? {
+        demand: "RealTimeTotalLoad",
+        reserves: "CsatRealTimeReserveMargin",
+        fuel: "FuelMix/Today",
+        storage: "FuelMix/Today",
+        prices: "MarketPricing/GetLmpConsolidatedTable",
+      }
+    : {
+        demand: "supplyanddemand",
+        reserves: "gridconditions",
+        fuel: "fuelmix",
+        storage: "energystorageresources",
+        prices: "systemwideprices",
+      };
 function Chart({ prices, z, t }: { prices: Prices; z: string; t: number }) {
   const data = prices.rt.map(([end]) => priceAt(prices, end, z));
   const vals = data.flatMap((a) => a).filter((n): n is number => n != null);
@@ -195,7 +214,8 @@ function Chart({ prices, z, t }: { prices: Prices; z: string; t: number }) {
                   ? ""
                   : (!i ||
                     data[i - 1][k] == null ||
-                    prices.rt[i][0] - prices.rt[i - 1][0] > 900000
+                    prices.rt[i][0] - prices.rt[i - 1][0] >
+                      (regional ? 300000 : 900000)
                       ? "M"
                       : "L") +
                     x(i) +
@@ -463,8 +483,8 @@ function GridApp() {
         )?.[0] ?? 0,
       ) >
       {
-        reserves: isMiso ? 1800 : 180,
-        prices: isMiso ? 900 : 1500,
+        reserves: isMiso ? 1800 : isSpp ? 900 : 180,
+        prices: regional ? 900 : 1500,
         demand: 720,
         storage: 720,
         fuel: 720,
@@ -516,8 +536,8 @@ function GridApp() {
         const r = await fetch(
           base +
             (exampleMode
-              ? isMiso
-                ? "api/miso/examples"
+              ? regional
+                ? `api/${region}/examples`
                 : "api/examples"
               : "api/meters"),
           {
@@ -545,7 +565,7 @@ function GridApp() {
       .then((r) => r.json())
       .then((d) => {
         if (exampleMode) d.meters = 3;
-        if ((!isMiso || exampleMode) && d.meters && !stopped) {
+        if ((!regional || exampleMode) && d.meters && !stopped) {
           setMeterLoading(true);
           refreshMeters(d.meters).finally(() => setMeterLoading(false));
         }
@@ -557,7 +577,7 @@ function GridApp() {
     async function poll() {
       try {
         const response = await fetch(base + "api/" + market.toLowerCase(), {
-          signal: AbortSignal.timeout(hosted || isMiso ? 22000 : 6500),
+          signal: AbortSignal.timeout(hosted || regional ? 22000 : 6500),
         });
         if (!response.ok) throw Error();
         const d: Feeds = await response.json();
@@ -714,7 +734,10 @@ function GridApp() {
         };
       el.dataset.min = String(zoom);
       const inward =
-        isMiso && css === "city" && innerWidth < 760 && pos[0] > -93;
+        regional &&
+        css === "city" &&
+        innerWidth < 760 &&
+        pos[0] > (isSpp ? -98 : -93);
       if (inward) el.classList.add("inward");
       const pin = new maplibregl.Marker({
         element: el,
@@ -735,19 +758,25 @@ function GridApp() {
         loc,
         "city",
         name,
-        isMiso
-          ? innerWidth < 760 && name === "St. Louis"
-            ? 5
+        isSpp
+          ? z
+            ? 0
+            : i < 6
+              ? 5.3
+              : 5.9
+          : isMiso
+            ? innerWidth < 760 && name === "St. Louis"
+              ? 5
+              : i < 6
+                ? 0
+                : z
+                  ? 5
+                  : 5.7
             : i < 6
               ? 0
-              : z
-                ? 5
-                : 5.7
-          : i < 6
-            ? 0
-            : i < 10
-              ? 5.8
-              : 7,
+              : i < 10
+                ? 5.8
+                : 7,
         () => focus(map, loc, 10),
       );
       if (z && v.prices && t) {
@@ -758,7 +787,7 @@ function GridApp() {
         m.title = label(z) + " regional RT $/MWh · schematic label";
       }
     });
-    if (!isMiso && v.prices && t)
+    if (!regional && v.prices && t)
       for (const z of ["Lcra", "Raybn"]) {
         const badge = marker(
           anchors[z],
@@ -769,7 +798,7 @@ function GridApp() {
         );
         badge.title = "Regional RT $/MWh · schematic label";
       }
-    if (!isMiso)
+    if (!regional)
       for (const [name, x, y] of [
         ["OKLAHOMA", -98, 35.6],
         ["MEXICO", -103, 27.8],
@@ -903,12 +932,16 @@ function GridApp() {
       sample(readings.demand?.series, now, replay ? 0 : Infinity),
     ],
     [
-      isMiso ? "Est. reserve margin" : "Operating reserves",
+      isSpp
+        ? "Cleared reserves"
+        : isMiso
+          ? "Est. reserve margin"
+          : "Operating reserves",
       "reserves",
       sample(
         readings.reserves?.series,
         now,
-        replay ? (isMiso ? 900000 : 60000) : Infinity,
+        replay ? (isMiso ? 900000 : isSpp ? 0 : 60000) : Infinity,
       ),
     ],
     ["Wind", "fuel", fuel?.[0]],
@@ -954,6 +987,7 @@ function GridApp() {
         >
           <option value="texas">ERCOT</option>
           <option value="miso">MISO</option>
+          <option value="spp">SPP</option>
         </select>
         <div className="search">
           <Search size={18} />
@@ -1001,7 +1035,9 @@ function GridApp() {
                 : anyDelay
                   ? "Check feeds"
                   : ct(
-                      isMiso ? feeds.prices?.updated : feeds.reserves?.updated,
+                      regional
+                        ? feeds.prices?.updated
+                        : feeds.reserves?.updated,
                     )}
           </span>
         </div>
@@ -1082,19 +1118,19 @@ function GridApp() {
             if (innerWidth <= 1050) R(false);
           }}
         >
-          {isMiso && (
+          {regional && (
             <small className="market-note">
-              15-state map · Lines and substations include neighboring grids.
-              Plants are filtered to MISO.
+              {stateCount}-state map · Lines and substations include neighboring
+              grids. Plants use {market} balancing authority codes.
             </small>
           )}
-          {(hosted || isMiso) && (
+          {(hosted || regional) && (
             <a
               className="tryDemo"
               href={
                 base +
-                (isMiso
-                  ? "?region=miso" + (exampleMode ? "" : "&demo=1")
+                (regional
+                  ? "?region=" + region + (exampleMode ? "" : "&demo=1")
                   : exampleMode
                     ? ""
                     : "?demo=1")
@@ -1329,7 +1365,7 @@ function GridApp() {
                 {ct(t, true)} · $/MWh {delayed("prices") ? "· delayed" : ""}
               </small>
               <div className="row labels">
-                <span>{isMiso ? "Hub" : "Zone"}</span>
+                <span>{regional ? "Hub" : "Zone"}</span>
                 <span>RT</span>
                 <span>DA</span>
               </div>
@@ -1350,7 +1386,7 @@ function GridApp() {
               })}
               {prices && <Chart prices={prices} z={zone} t={t} />}
               <small className="hint">
-                {isMiso
+                {regional
                   ? "Hub LMP · Approximate locations"
                   : "Approximate zone labels"}{" "}
                 · No line telemetry
@@ -1448,7 +1484,7 @@ function GridApp() {
           >
             © OpenStreetMap contributors · ODbL
           </a>{" "}
-          · EIA · Census · Natural Earth {isMiso && "· 15 states"}
+          · EIA · Census · Natural Earth {regional && `· ${stateCount} states`}
         </div>
       </main>
       <dialog ref={dialog}>
@@ -1511,7 +1547,15 @@ function GridApp() {
           #help with a link to your public issue or pull request. You can also
           contribute directly on GitHub.
         </p>
-        {isMiso ? (
+        {isSpp ? (
+          <p>
+            Source <a href="https://portal.spp.org/">SPP Marketplace</a>. Pulsix
+            Grid is independent of SPP. Lines, substations and weather span 17
+            whole states. EIA plants use SWPP and SWPW codes and may lag changes
+            in the West. Hub labels are approximate and do not establish service
+            or a building connection.
+          </p>
+        ) : isMiso ? (
           <>
             <p>
               Source{" "}
@@ -1558,7 +1602,16 @@ function GridApp() {
             </small>
           </div>
         ))}
-        {isMiso ? (
+        {isSpp ? (
+          <p>
+            Five-minute RT and hourly DA hub prices use interval ends in Central
+            time. System totals require simultaneous SPP and SWPW readings.
+            Cleared reserves combine spinning and supplemental awards. Negative
+            net storage means charging. Forecasts use midterm load, wind and
+            solar reports with retrieval times shown. Replay grows as the
+            service runs. Dashes indicate missing intervals.
+          </p>
+        ) : isMiso ? (
           <p>
             Fixed EST. RT shows five-minute ex-post LMP. DA shows hourly ex-post
             LMP. Replay uses matching intervals and the most recent system

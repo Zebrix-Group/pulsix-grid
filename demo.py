@@ -3,13 +3,15 @@
 import math
 
 
-def example(_client, _port, *, midcontinent=False):
+def example(_client, _port, *, midcontinent=False, southwest=False):
     sites = []
     locations = (
         [(-93.265, 44.978), (-90.199, 38.627), (-92.289, 34.746)]
         if midcontinent
         else [(-96.8, 32.8), (-95.38, 29.76), (-95.54, 29.83)]
     )
+    if southwest:
+        locations = [(-95.94, 41.26), (-97.52, 35.47), (-97.34, 37.69)]
     for i, (lon, lat) in enumerate(locations):
 
         def channel(index, site=i):
