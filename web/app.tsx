@@ -1,3 +1,6 @@
+import { useWeather, WeatherPanel, WeatherDetails } from "./WeatherPanel.tsx";
+import type { WeatherFeature } from "./weather.ts";
+import type { LayerFeature } from "./layers/sdk.ts";
 import {
   useReducer,
   useEffect,
@@ -404,7 +407,12 @@ function GridApp() {
   const last = (prices?.rt.length ?? 1) - 1,
     idx = replay ? index : last,
     t = prices?.rt[idx]?.[0] ?? 0;
-  const selectedEntry = community.entries.find(
+  const weather = useWeather(base, replay ? t : null, clock);
+  const overlays = useMemo(
+    () => [...community.entries, ...weather.entries],
+    [community.entries, weather.entries],
+  );
+  const selectedEntry = overlays.find(
     (e) => e.enabled && layerId(e.layer.id) === picked?.layer,
   );
   const communityFeature =
@@ -435,6 +443,25 @@ function GridApp() {
       ] *
         1000;
   const anyDelay = (Object.keys(links) as (keyof Feeds)[]).some(delayed);
+  function inspectLayer(layer: Layer, feature: LayerFeature) {
+    show(layerId(layer.id), { ref: feature.id });
+    if (!map) return;
+    const g = feature.geometry;
+    if (g.type === "Point") focus(map, g.coordinates, 8);
+    else {
+      const bounds = new maplibregl.LngLatBounds();
+      const path = g.type === "Polygon" ? g.coordinates[0] : g.coordinates;
+      for (const position of path) bounds.extend(position);
+      map.fitBounds(bounds, {
+        padding:
+          innerWidth > 1050
+            ? { left: 270, right: 315, top: 60, bottom: 120 }
+            : 45,
+        duration: 600,
+        maxZoom: 15,
+      });
+    }
+  }
   function show(layer: string, p: Picked["p"]) {
     pick(layer ? { layer, p } : undefined);
     if (layer) {
@@ -547,12 +574,23 @@ function GridApp() {
   }, [map, v, kv, tech, picked]);
   useEffect(() => {
     if (!map) return;
-    const failed = syncLayers(map, activeLayers.current, community.entries);
+    const failed = syncLayers(map, activeLayers.current, overlays);
     if (failed.length) {
-      dispatch({ type: "failed", ids: failed });
-      fail("A community layer could not be drawn and was switched off.");
+      const communityFailures = failed.filter(
+        (id) => !id.startsWith("weather:"),
+      );
+      if (communityFailures.length)
+        dispatch({ type: "failed", ids: communityFailures });
+      if (failed.includes("weather:storms")) weather.setAlerts(false);
+      if (
+        failed.some(
+          (id) => id.startsWith("weather:") && id !== "weather:storms",
+        )
+      )
+        weather.setMetric(null);
+      fail("An overlay could not be drawn and was switched off.");
     }
-  }, [map, community.entries]);
+  }, [map, overlays]);
   useEffect(() => {
     if (map) drawTwins(map, twins);
   }, [map, twins]);
@@ -1024,6 +1062,7 @@ function GridApp() {
               </span>
             ))}
           </div>
+          <WeatherPanel weather={weather} inspect={inspectLayer} />
           <LayerControls
             state={community}
             dispatch={(action) => {
@@ -1035,26 +1074,7 @@ function GridApp() {
               dispatch(action);
             }}
             now={clock}
-            inspect={(layer, feature) => {
-              show(layerId(layer.id), { ref: feature.id });
-              if (!map) return;
-              const g = feature.geometry;
-              if (g.type === "Point") focus(map, g.coordinates, 8);
-              else {
-                const bounds = new maplibregl.LngLatBounds();
-                const path =
-                  g.type === "Polygon" ? g.coordinates[0] : g.coordinates;
-                for (const position of path) bounds.extend(position);
-                map.fitBounds(bounds, {
-                  padding:
-                    innerWidth > 1050
-                      ? { left: 270, right: 315, top: 60, bottom: 120 }
-                      : 45,
-                  duration: 600,
-                  maxZoom: 15,
-                });
-              }
-            }}
+            inspect={inspectLayer}
           />
           {imports.map((a) => (
             <button key={a.key} className="twinlink" onClick={() => goTwin(a)}>
@@ -1083,7 +1103,9 @@ function GridApp() {
         <Panel
           title={
             communityFeature
-              ? "Community feature"
+              ? selectedEntry?.layer.id.startsWith("weather:")
+                ? "Weather"
+                : "Community feature"
               : picked
                 ? metered
                   ? "Meter usage"
@@ -1105,7 +1127,14 @@ function GridApp() {
               <button className="back" onClick={() => pick(undefined)}>
                 ← ERCOT prices
               </button>
-              {selectedEntry && communityFeature ? (
+              {selectedEntry &&
+              communityFeature &&
+              selectedEntry.layer.id.startsWith("weather:") ? (
+                <WeatherDetails
+                  layer={selectedEntry.layer}
+                  feature={communityFeature as WeatherFeature}
+                />
+              ) : selectedEntry && communityFeature ? (
                 <LayerDetails
                   entry={selectedEntry}
                   feature={communityFeature}
@@ -1285,6 +1314,35 @@ function GridApp() {
           <X />
         </button>
         <h2>Sources & freshness</h2>
+        <p>
+          Weather uses{" "}
+          <a
+            href="https://aviationweather.gov/data/api/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            NOAA airport observations
+          </a>
+          ,{" "}
+          <a
+            href="https://www.ncei.noaa.gov/access/crn/products.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            USCRN solar observations
+          </a>{" "}
+          and{" "}
+          <a
+            href="https://www.weather.gov/documentation/services-web-alerts"
+            target="_blank"
+            rel="noreferrer"
+          >
+            NWS alerts
+          </a>
+          . Times are Central. Station readings can lag. Alert polygons show
+          warning areas, not radar. Check official warnings for safety
+          decisions.
+        </p>
         <p>
           <a href="https://pulsixenergy.ai/grid">Pulsix Energy</a> ·{" "}
           <a href={repo} target="_blank" rel="noreferrer">

@@ -45,6 +45,8 @@ def notices():
         "OpenStreetMap contributors · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
         "Source: ERCOT public data. Terms of Use https://www.ercot.com/help/terms",
         "US EIA, US Census Bureau, Natural Earth",
+        "NOAA/NWS Aviation Weather Center METAR and NWS alerts. https://www.weather.gov/disclaimer",
+        "NOAA NCEI USCRN solar radiation. Diamond et al. (2013). https://www.ncei.noaa.gov/access/crn/products.html",
     ]
     for folder, entry in json.loads(Path("package-lock.json").read_text())["packages"].items():
         if not folder or entry.get("dev"):
@@ -67,7 +69,7 @@ def build():
     ):
         raise ValueError("Prepare the public data and run npm run build:hosted first")
     with ZipFile(".cache/public.zip", "w", compression=ZIP_DEFLATED) as z:
-        for f in ("hosted.py", "server.py", "texas.json", "LICENSE"):
+        for f in ("hosted.py", "server.py", "weather.py", "texas.json", "LICENSE"):
             z.write(f)
         for f in [dist / "index.html", *(dist / "assets").iterdir()]:
             if not allowed(f.relative_to(dist).as_posix()) or f.is_symlink():

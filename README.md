@@ -48,6 +48,10 @@ Once built, launch with just `python server.py` using Python 3.13. On Windows `p
 - Play or drag the timeline to freeze the currently available day and inspect interval ends. Metrics use matching observations, with up to 60 seconds of lookback for PRC. System readings are snapshots, not quarter-hour averages. Missing observations show a dash. Return to Live for current data. Battery charging is negative. A price is not a retail bill.
 - The public dashboard endpoints can change. The shared cache checks reserves at most every 30 seconds and the other sources at most every 90 seconds as viewers poll. It keeps only the latest successful response for each feed in `.cache`. The server rejects a regressing publication time. Warnings begin on request errors or after 3 minutes for reserves, 12 for five-minute products and 25 for prices. This is a prototype policy, not an ERCOT service guarantee.
 
+## Explore Texas weather
+
+Open **Layers → Weather** to color reporting stations by temperature, wind speed or solar irradiance. Select a station for its reading and time, or replay a past ERCOT interval. Storm alerts show live NWS areas when available. See [weather sources and limits](WEATHER.md) for coverage, publication delays and replay rules.
+
 ## Add a community data layer
 
 Open **Layers → Community layers** and switch on **Wind speed demo**. Try **Route demo** and **Study area demo** for lines and polygons. Enable **ERCOT price spread** for a live regional comparison of real-time and day-ahead prices. Choose **Download layer template** to adapt the example and **Add layer JSON** to load your own features locally. See the [layer SDK and contributor tutorial](LAYERS.md).

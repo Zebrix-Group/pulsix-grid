@@ -8,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from server import ROOT, Cache
+from weather import paths as weather_paths
+from weather import weather
 
 cache = Cache(Path("/tmp"))
 POLICY = (
@@ -68,7 +70,11 @@ def handler(event, _context):
     if method not in {"GET", "HEAD"}:
         return error(405)
     encoded = False
-    if path == "api/config":
+    if path in weather_paths:
+        body = weather.get(weather_paths[path])
+        ext = "json"
+        headers["cache-control"] = "public,max-age=30"
+    elif path == "api/config":
         body = b'{"meters":0,"badge":false}'
         ext = "json"
     elif path == "api/ercot":
