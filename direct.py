@@ -41,7 +41,7 @@ def pjm_report(kind, day):
     params = {"rowCount": 5000, "startRow": 1, "sort": "datetime_beginning_utc", "order": "Desc"}
     if kind == "reserves":
         endpoint = "dispatched_reserves"
-        fields = "area,reserve_type,reserve_quantity,reserve_requirement,market_clearing_price"
+        fields = "area,reserve_type,reserve_quantity,reserve_requirement,market_clearing_price,shortage_indicator"
     else:
         endpoint = "da_hrl_lmps" if kind == "da" else "rt_unverified_fivemin_lmps"
         fields = "pnode_id,pnode_name,total_lmp_" + kind

@@ -211,6 +211,10 @@ def pjm(doc, kind):
                 r.get("market_clearing_price"),
                 r.get("reserve_requirement"),
             )
+            # Shortage pricing is an operator flag. Do not infer it from MW.
+            indicator = str(r.get("shortage_indicator")).strip().lower()
+            if indicator in ("0", "1", "false", "true"):
+                row["shortagePricing"] = indicator in ("1", "true")
             if any(row[k] is not None for k in ("mw", "price", "required")):
                 values.setdefault(t, []).append(row)
         elif int(r["pnode_id"]) in PJM_HUBS and r.get("total_lmp_" + kind) is not None:

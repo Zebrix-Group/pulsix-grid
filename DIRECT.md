@@ -29,12 +29,15 @@ Supply environment variables through the local server's secret manager or proces
 
 ### Checking PJM locally
 
+A PJM Tools login alone does not establish API access. Follow the [Data Miner API guide, page 5](https://www.pjm.com/-/media/DotCom/etools/data-miner-2/data-miner-2-api-guide.pdf#page=5). Member users can request Data Miner API in Account Manager. Non-members who can make the required internal-use commitment should send it with their user ID and registered email to the address given in the guide. Wait for PJM's provisioning confirmation. Do not publish reports or derivatives under non-member access.
+
 Sign in to the [PJM API Portal](https://apiportal.pjm.com/) and confirm an active Data Miner subscription in your profile. A PJM account password and an API subscription key serve different purposes. Use only the subscription key in the local viewer.
 
-Run `python pjm_viewer.py --check-only` to test all three Data Miner reports. The command reads `PJM_API_KEY` or prompts without echo in a private terminal. Never pass a key as a command argument. The summary contains row counts and UTC interval ends. Exit status 0 means all three reports supplied usable intervals, 1 means at least one was missing or failed, and 2 means no usable key was supplied. A successful check does not establish data freshness, full hub coverage or redistribution rights.
+Run `python pjm_viewer.py --check-only` to test all three Data Miner reports. The command reads `PJM_API_KEY` or prompts without echo in a private terminal. Never pass a key as a command argument. The summary contains row counts, UTC interval ends and the number of price hubs shared by both reports. Exit status 0 requires all three reports, a shared hub for the delivery hour and real-time prices and dispatch no more than 15 minutes old. Status 1 indicates incomplete, delayed or failed results. Status 2 indicates no usable key was supplied. A successful check does not establish full hub coverage or redistribution rights.
 
 After building the local viewer, run `python pjm_viewer.py --port 4193` to check and launch together. Open [PJM reports](http://127.0.0.1:4193/?region=pjm). The viewer reuses the check's in-memory snapshot for four minutes. Each new process makes up to three calls. Avoid repeated launches and concurrent processes under one subscription.
 
+- The local panel shows [preliminary five-minute dispatch](https://dataminer2.pjm.com/feed/dispatched_reserves/definition) rather than the separate daily verified report. The optional `shortagePricing` flag comes directly from PJM. A missing flag leaves the pricing status unknown. The panel keeps the RTO and subzones separate.
 - For 401, check your subscription key. For 403, verify the API subscription and report entitlement with PJM. For 429, wait for the rate limit to clear.
 - Missing delivery intervals or unexpected formats require a separate report check. Compare the displayed times with the operator's latest interval. Rejected access clears earlier values for that report. A temporary outage can retain a clearly marked last reading.
 

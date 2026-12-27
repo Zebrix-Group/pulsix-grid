@@ -98,6 +98,43 @@ def test_missing_key_no_network(monkeypatch):
     assert pjm_viewer.verify() == 2
 
 
+@pytest.mark.parametrize(
+    "flag,expected",
+    [(False, False), ("1", True), (0, False), ("true", True), (None, None), ("unknown", None)],
+)
+def test_shortage_is_reported_only_from_operator_flag(flag, expected):
+    row = {
+        "datetime_beginning_utc": "2026-12-17T12:00:00Z",
+        "area": "PJM_RTO",
+        "reserve_type": "SR",
+        "reserve_requirement": 500,
+        "reserve_quantity": 100,
+        "market_clearing_price": 0,
+        "shortage_indicator": flag,
+    }
+    result = direct.reports.pjm({"items": [row]}, "reserves")
+    item = next(iter(result.values()))[0]
+    assert item.get("shortagePricing") is expected
+    assert item["price"] == 0
+    assert ("shortagePricing" in item) == (expected is not None)
+
+
+@pytest.mark.parametrize("problem", ["disjoint", "late_rt", "late_reserves"])
+def test_check_rejects_stale_or_unmatched_feeds(monkeypatch, capsys, problem):
+    def fetch(market, kind, now, authenticated):
+        result = sample(market, kind, now, authenticated)
+        if problem == "disjoint" and kind == "da":
+            return {now: {"Other hub": 20}}
+        if problem == "late_" + kind:
+            return {now - 1200000: result[now]}
+        return result
+
+    monkeypatch.setattr(direct, "fetch", fetch)
+    assert pjm_viewer.verify() == 1
+    message = capsys.readouterr().out
+    assert ("Matched price hubs - 0" if problem == "disjoint" else "delayed") in message
+
+
 def test_use_header_and_only_filter_current_day_ahead(monkeypatch):
     requests = []
 
@@ -114,3 +151,4 @@ def test_use_header_and_only_filter_current_day_ahead(monkeypatch):
         query = parse_qs(urlparse(req.full_url).query)
         assert query.get("row_is_current") == (["TRUE"] if kind == "da" else None)
         assert ("pnode_id" in query) == (kind != "reserves")
+        assert ("shortage_indicator" in query["fields"][0]) == (kind == "reserves")

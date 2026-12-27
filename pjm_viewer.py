@@ -41,6 +41,15 @@ def verify():
             continue
         end = datetime.fromtimestamp(report["end"] / 1000, UTC)
         print(f"{label} - {len(report['values'])} rows ending {end:%Y-%m-%d %H:%M UTC}")
+        if kind != "da" and data["checked"] - report["end"] > 15 * 60_000:
+            print(f"{label} - delayed by more than 15 minutes")
+            complete = False
+    rt, da = data["rt"]["values"], data["da"]["values"]
+    if rt and da:
+        common = rt.keys() & da.keys()
+        print(f"Matched price hubs - {len(common)} of {len(direct.reports.PJM_HUBS)}")
+        if not common:
+            complete = False
     return 0 if complete else 1
 
 
@@ -52,8 +61,10 @@ def main():
     parser.add_argument("--port", type=int, default=4178)
     args = parser.parse_args()
     status = verify()
-    if args.check_only or status:
+    if args.check_only or status == 2:
         return status
+    if status:
+        print("Some reports are unavailable or delayed. See the PJM panel for details.")
     from server import serve
 
     print(f"Open http://127.0.0.1:{args.port}/?region=pjm")

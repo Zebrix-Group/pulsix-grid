@@ -11,6 +11,7 @@ type Reserve = {
   mw: number | null;
   price: number | null;
   required: number | null;
+  shortagePricing?: boolean;
 };
 export type Snapshot = {
   market: string;
@@ -47,7 +48,9 @@ export function selection(data: Snapshot, location: string, area: string) {
     ? place
     : areas.includes(area)
       ? area
-      : (areas.find((a) => a === "Rest of system" || a === "RTO") ??
+      : (areas.find(
+          (a) => a === "Rest of system" || a === "RTO" || a === "PJM_RTO",
+        ) ??
         areas[0] ??
         "");
   return {
@@ -60,6 +63,19 @@ export function selection(data: Snapshot, location: string, area: string) {
     real: rt.values?.[place],
     ahead: paired ? da.values?.[place] : undefined,
   };
+}
+export function reserveLabel(market: string, product: string) {
+  if (market !== "pjm") return product;
+  switch (product) {
+    case "SR":
+      return "Synchronized";
+    case "PR":
+      return "Primary";
+    case "30MIN":
+      return "30 min";
+    default:
+      return product;
+  }
 }
 export function delayed(report: Report<unknown>, now: number, minutes: number) {
   return report.error || !report.end || now - report.end > minutes * 60000;
