@@ -1,4 +1,6 @@
-# Southwest Power Pool preview
+# Southwest Power Pool
+
+[Open the hosted map](https://pulsixenergy.ai/grid/map/?region=spp).
 
 Follow the [source setup](README.md#run-from-source). For a local SPP-only build, prepare the geography with `uv run --locked --group build python prepare.py --region spp`, build the viewer and start the local server. Open [SPP](http://127.0.0.1:4178/?region=spp) or [try the synthetic twins](http://127.0.0.1:4178/?region=spp&demo=1). Switching regions clears imported scenes, replay and overlays.
 

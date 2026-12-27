@@ -10,7 +10,7 @@ A facilities engineer should be able to find a building, check its meter coverag
 
 ## Regional preview
 
-The first Phase 4 regional adapter, [MISO](MISO.md), is [live](https://pulsixenergy.ai/grid/map/?region=miso). It combines a 15-state context map with MISO plants, hub prices, system observations, forecasts, weather and synthetic buildings. The [SPP preview](SPP.md) adds a 17-state context map, paired eastern and western reports and three hub prices. Remaining work includes provider review, cross-instance caching, mobile performance and verified territory boundaries.
+The first Phase 4 regional adapter, [MISO](MISO.md), is [live](https://pulsixenergy.ai/grid/map/?region=miso). It combines a 15-state context map with MISO plants, hub prices, system observations, forecasts, weather and synthetic buildings. [SPP](SPP.md) is [live](https://pulsixenergy.ai/grid/map/?region=spp) with a 17-state context map, paired eastern and western reports and three hub prices. The [national preview](NATIONAL.md) adds a Lower 48 comparison, seven independent market toggles and hourly EIA reports for PJM, CAISO, NYISO and ISO-NE. Direct pricing and reserves for the four additional markets still require source and redistribution review. Remaining work includes provider review, cross-instance caching, mobile performance and verified territory boundaries.
 
 ## Seven phases
 

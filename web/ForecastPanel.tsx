@@ -16,7 +16,7 @@ import {
 } from "./forecast.ts";
 import { timeLabel } from "./weather.ts";
 
-import { regional, market, weatherPath } from "./region.ts";
+import { hourly, regional, market, weatherPath } from "./region.ts";
 export function useOutlook(
   base: string,
   replay: boolean,
@@ -113,36 +113,38 @@ function Chart({ hours, index }: { hours: Hour[]; index: number }) {
         stroke="var(--muted)"
         strokeDasharray="2 2"
       />
-      {series.map(([key, , color]) => (
-        <g key={key} fill={color}>
-          <path
-            stroke={color}
-            fill="none"
-            strokeWidth="1.8"
-            d={hours
-              .map((h, i) =>
-                h[key] == null
-                  ? ""
-                  : (hours[i - 1]?.[key] == null ? "M" : "L") +
-                    x(i) +
-                    " " +
-                    y(h[key]),
-              )
-              .join(" ")}
-          />
-          {hours.map(
-            (h, i) =>
-              h[key] != null && (
-                <circle
-                  key={i}
-                  cx={x(i)}
-                  cy={y(h[key])}
-                  r={i === index ? 3 : 1.1}
-                />
-              ),
-          )}
-        </g>
-      ))}
+      {series
+        .filter(([k]) => !hourly || k === "demand")
+        .map(([key, , color]) => (
+          <g key={key} fill={color}>
+            <path
+              stroke={color}
+              fill="none"
+              strokeWidth="1.8"
+              d={hours
+                .map((h, i) =>
+                  h[key] == null
+                    ? ""
+                    : (hours[i - 1]?.[key] == null ? "M" : "L") +
+                      x(i) +
+                      " " +
+                      y(h[key]),
+                )
+                .join(" ")}
+            />
+            {hours.map(
+              (h, i) =>
+                h[key] != null && (
+                  <circle
+                    key={i}
+                    cx={x(i)}
+                    cy={y(h[key])}
+                    r={i === index ? 3 : 1.1}
+                  />
+                ),
+            )}
+          </g>
+        ))}
     </svg>
   );
 }
@@ -202,22 +204,28 @@ export function ForecastPanel({
             onChange={(e) => v.select(hours[e.target.valueAsNumber].end)}
           />
           <div className="forecast-table">
-            {series.map(([key, title, color]) => (
-              <div key={key}>
-                <i style={{ background: color }} />
-                {title}
-                <b>{format(h[key], " MW")}</b>
+            {series
+              .filter(([k]) => !hourly || k === "demand")
+              .map(([key, title, color]) => (
+                <div key={key}>
+                  <i style={{ background: color }} />
+                  {title}
+                  <b>{format(h[key], " MW")}</b>
+                </div>
+              ))}
+            {!hourly && (
+              <div>
+                Net load<b>{format(net(h), " MW")}</b>
               </div>
-            ))}
-            <div>
-              Net load<b>{format(net(h), " MW")}</b>
-            </div>
+            )}
           </div>
           {hours.some(
-            (h) => h.demand == null || h.wind == null || h.solar == null,
+            (h) =>
+              h.demand == null ||
+              (!hourly && (h.wind == null || h.solar == null)),
           ) && (
             <small role="status">
-              Partial {market} coverage. Peaks and ramps use available hours.
+              Partial {market} coverage. Only published hours are shown.
             </small>
           )}
           {peak && (
@@ -239,8 +247,9 @@ export function ForecastPanel({
             </button>
           )}
           <small>
-            Wind and solar show generation potential. Net load subtracts both
-            from demand. Gaps indicate missing data.
+            {hourly
+              ? "EIA day-ahead demand only. Renewable forecasts are unavailable."
+              : "Wind and solar show generation potential. Net load subtracts both from demand. Gaps indicate missing data."}
           </small>
           <h4>Storm outage risk</h4>
           <small>
@@ -299,14 +308,16 @@ export function ForecastPanel({
                 ? timeLabel(data.demandUpdated)
                 : "Unavailable"}
             </small>
+            {!hourly && (
+              <small>
+                Wind and solar {regional ? "retrieved" : ""} ·{" "}
+                {data.renewablesUpdated
+                  ? timeLabel(data.renewablesUpdated)
+                  : "Unavailable"}
+              </small>
+            )}
             <small>
-              Wind and solar {regional ? "retrieved" : ""} ·{" "}
-              {data.renewablesUpdated
-                ? timeLabel(data.renewablesUpdated)
-                : "Unavailable"}
-            </small>
-            <small>
-              Checked {timeLabel(data.checked)}. Map readings and price clock
+              Checked {timeLabel(data.checked)}. Map readings and replay clock
               stay live.
             </small>
           </details>

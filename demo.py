@@ -3,7 +3,7 @@
 import math
 
 
-def example(_client, _port, *, midcontinent=False, southwest=False):
+def example(_client, _port, *, midcontinent=False, southwest=False, region=None):
     sites = []
     locations = (
         [(-93.265, 44.978), (-90.199, 38.627), (-92.289, 34.746)]
@@ -12,6 +12,10 @@ def example(_client, _port, *, midcontinent=False, southwest=False):
     )
     if southwest:
         locations = [(-95.94, 41.26), (-97.52, 35.47), (-97.34, 37.69)]
+    if region:
+        from eia import ADAPTERS
+
+        locations = list(ADAPTERS[region].PROFILE["cities"].values())[:3]
     for i, (lon, lat) in enumerate(locations):
 
         def channel(index, site=i):

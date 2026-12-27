@@ -10,6 +10,8 @@ type Feed<T> = { updated?: number; series?: T; error?: boolean };
 export type Feeds = {
   prices?: Feed<Prices>;
   demand?: Feed<Pair<number>[]>;
+  netGeneration?: Feed<Pair<number>[]>;
+  interchange?: Feed<Pair<number>[]>;
   reserves?: Feed<Pair<number>[]>;
   storage?: Feed<Pair<number>[]>;
   fuel?: Feed<Pair<number[]>[]>;

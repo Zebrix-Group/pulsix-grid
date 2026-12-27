@@ -1,0 +1,48 @@
+{
+  "name": "New York",
+  "market": "NYISO",
+  "timezone": "America/New_York",
+  "authorities": ["NYIS"],
+  "bounds": [
+    [-79.9, 40.4],
+    [-71.7, 45.2]
+  ],
+  "cities": {
+    "New York": [-74.01, 40.71],
+    "Buffalo": [-78.88, 42.89],
+    "Albany": [-73.76, 42.65],
+    "Syracuse": [-76.15, 43.05],
+    "Watertown": [-75.91, 43.97],
+    "Plattsburgh": [-73.46, 44.7],
+    "Rochester": [-77.61, 43.16]
+  },
+  "airports": [
+    "KJFK",
+    "KLGA",
+    "KBUF",
+    "KALB",
+    "KSYR",
+    "KART",
+    "KPBG",
+    "KROC",
+    "KELM",
+    "KISP",
+    "KBGM",
+    "KSWF"
+  ],
+  "states": {
+    "NY": "36"
+  },
+  "region": "NYISO",
+  "anchors": {},
+  "solar": ["NY_Ithaca_13_E", "NY_Millbrook_3_W"],
+  "forecastPoints": {
+    "New York": "OKX/33,42",
+    "Buffalo": "BUF/36,47",
+    "Albany": "ALY/72,63",
+    "Syracuse": "BGM/52,99",
+    "Watertown": "BUF/128,110",
+    "Plattsburgh": "BTV/79,65",
+    "Rochester": "BUF/77,65"
+  }
+}

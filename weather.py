@@ -11,6 +11,7 @@ from hashlib import sha256
 from http.client import HTTPException
 from urllib.request import Request, urlopen
 
+import eia
 import miso
 import spp
 from forecast import outlook
@@ -257,7 +258,7 @@ def load(kind, now):
 
 
 TTL = {"forecast": 900, "stations": 300, "solar": 1800, "storms": 120}
-REGIONS = {"miso": miso, "spp": spp}
+REGIONS = {"miso": miso, "spp": spp, **eia.ADAPTERS}
 TTL.update({region + "/" + key: ttl for region in REGIONS for key, ttl in TTL.items()})
 paths = {"api/weather/" + k: k for k in TTL}
 

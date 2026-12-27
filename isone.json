@@ -1,0 +1,63 @@
+{
+  "name": "New England",
+  "market": "ISO-NE",
+  "timezone": "America/New_York",
+  "authorities": ["ISNE"],
+  "bounds": [
+    [-73.8, 40.9],
+    [-66.6, 47.6]
+  ],
+  "cities": {
+    "Boston": [-71.06, 42.36],
+    "Portland": [-70.25, 43.66],
+    "Hartford": [-72.68, 41.76],
+    "Burlington": [-73.21, 44.48],
+    "Bangor": [-68.78, 44.8],
+    "Providence": [-71.41, 41.82],
+    "Concord": [-71.54, 43.21]
+  },
+  "airports": [
+    "KBOS",
+    "KPWM",
+    "KBDL",
+    "KBTV",
+    "KBGR",
+    "KPVD",
+    "KCON",
+    "KMHT",
+    "KORH",
+    "KACK",
+    "KPQI",
+    "KRUT",
+    "KHVN",
+    "KLEB"
+  ],
+  "states": {
+    "CT": "09",
+    "RI": "44",
+    "MA": "25",
+    "ME": "23",
+    "NH": "33",
+    "VT": "50"
+  },
+  "region": "ISO-NE",
+  "anchors": {},
+  "solar": [
+    "RI_Kingston_1_NW",
+    "RI_Kingston_1_W",
+    "MA_Blue_Hill_0_W",
+    "ME_Limestone_4_NNW",
+    "ME_Old_Town_2_W",
+    "NH_Durham_2_N",
+    "NH_Durham_2_SSW"
+  ],
+  "forecastPoints": {
+    "Boston": "BOX/71,101",
+    "Portland": "GYX/73,58",
+    "Hartford": "BOX/22,64",
+    "Burlington": "BTV/89,57",
+    "Bangor": "CAR/66,74",
+    "Providence": "BOX/64,74",
+    "Concord": "GYX/34,30"
+  }
+}
