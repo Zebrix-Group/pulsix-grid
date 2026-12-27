@@ -26,6 +26,6 @@ A provider returns a list of sites. See [demo.py](demo.py) for executable exampl
 ## Engineering notes
 
 1. Improve keyboard and screen reader support for energy charts. Make delayed and estimated readings unambiguous in every theme.
-2. Add a small, tested interval import adapter and a coverage report. Keep CI independent of live services. Add a network-denied map fixture for browser tests.
+2. Extend the [interval import adapter and coverage report](INTERVALS.md) with additional formats. Keep CI independent of live services. Add a network-denied map fixture for browser tests.
 3. For national use, first implement a second region with a different time zone. Extract the market clock, interval conventions, product names and zones from the Texas code. Serve tiled geometry at scale and stream only the visible extent. Keep physical infrastructure, market boundaries and utility-confirmed connectivity as distinct layers.
 4. Keep OpenUSD stages and EnergyPlus files beside the owner's adapter. Compose geometry with the viewer through a local projection. Keep simulated scenarios and meter evidence separately labeled. Validate meter coverage before calibrating a model or making savings claims. Any building control or market transactions belong in a separate authorized service.

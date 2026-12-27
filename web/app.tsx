@@ -54,6 +54,7 @@ import "@fontsource-variable/jetbrains-mono/index.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MeterPanel, Portfolio } from "./MeterPanel.tsx";
 import { parsePortfolio, type MeterTwin } from "./meter.ts";
+import { IntervalPreview } from "./IntervalPreview.tsx";
 import "./theme.css";
 import mark from "./pulsix-grid.svg?inline";
 const base = import.meta.env.BASE_URL;
@@ -970,6 +971,7 @@ function GridApp() {
             Import twins
           </button>
           <small className="hint">Drop scene.json · Stays on device</small>
+          <IntervalPreview />
         </Panel>
         <input
           ref={input}
