@@ -7,6 +7,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zipfile import BadZipFile
@@ -40,10 +41,12 @@ def pjm_report(kind, day):
     params = {"rowCount": 5000, "startRow": 1, "sort": "datetime_beginning_utc", "order": "Desc"}
     if kind == "reserves":
         endpoint = "dispatched_reserves"
-        fields = "area,reserve_type,reserve_quantity,reserve_requirement,market_clearing_price"
+        fields = "area,reserve_type,reserve_quantity,reserve_requirement,market_clearing_price,shortage_indicator"
     else:
         endpoint = "da_hrl_lmps" if kind == "da" else "rt_unverified_fivemin_lmps"
         fields = "pnode_id,pnode_name,total_lmp_" + kind
+        if kind == "da":
+            params["row_is_current"] = "TRUE"
         params["pnode_id"] = ";".join(map(str, reports.PJM_HUBS))
     params["fields"] = "datetime_beginning_utc," + fields
     params["datetime_beginning_ept"] = f"{day:%m/%d/%Y} 00:00to{day:%m/%d/%Y} 23:59"
@@ -191,9 +194,14 @@ class Direct:
                 if delay > 0:
                     time.sleep(delay)
                 self.next_ca = time.monotonic() + 5.2
-            return fetch(self.market, kind, now, self.access == "account")
+            rows = fetch(self.market, kind, now, self.access == "account")
+            return rows, None
+        except HTTPError as exc:
+            # Keep operator response bodies, URLs and request headers out of diagnostics.
+            exc.close()
+            return {}, exc.code
         except FAILURES:
-            return {}
+            return {}, -1
 
     def get(self):
         with self.lock:
@@ -211,7 +219,17 @@ class Direct:
                 with ThreadPoolExecutor(3) as pool:
                     results = list(pool.map(self.read, kinds, [now] * len(kinds)))
             failed = set()
-            for kind, result in zip(kinds, results, strict=True):
+            issues = {}
+            for kind, (result, status) in zip(kinds, results, strict=True):
+                if self.market == "pjm" and status is not None:
+                    if status in (401, 403):
+                        self.history[kind].clear()
+                    issues[kind] = {
+                        401: "PJM rejected the subscription key (401).",
+                        403: "PJM denied access to this report (403).",
+                        429: "PJM rate limit reached (429). Wait before retrying.",
+                        -1: "Could not retrieve or parse the PJM report.",
+                    }.get(status, f"PJM request failed (HTTP {status}).")
                 if not result or max(result, default=0) < max(self.history[kind], default=0):
                     failed.add(kind)
                 # Do not cache future RTC or RTM forecasts as observations.
@@ -222,6 +240,11 @@ class Direct:
                     if now - 24 * HOUR < t <= allowed
                 }
             self.cached = snapshot(self.market, self.access, self.history, failed, now)
+            if self.market == "pjm" and self.access == "account":
+                for kind in kinds:
+                    part = self.cached[kind]
+                    if part["error"]:
+                        part["issue"] = issues.get(kind, "No matching PJM interval in this update.")
             self.next = time.monotonic() + (900 if self.access == "archive" else 240)
             return self.cached
 

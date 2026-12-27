@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selection, quote, delayed } from "../web/direct.ts";
+import { selection, quote, delayed, reserveLabel } from "../web/direct.ts";
 const sample = {
   market: "nyiso",
   rt: { end: 300000, values: { NYC: 0, West: -1 } },
@@ -45,6 +45,25 @@ test("independent reserve areas do not sum overlapping reports", () => {
     "Connecticut",
   );
   assert.deepEqual(r.rows, [{ area: "Connecticut", mw: 2 }]);
+});
+test("PJM selects the RTO without combining reserve areas", () => {
+  const data = {
+    ...sample,
+    market: "pjm",
+    reserves: {
+      values: [
+        { area: "MAD", product: "PR" },
+        { area: "PJM_RTO", product: "SR", shortagePricing: true },
+      ],
+    },
+  };
+  const chosen = selection(data, "", "");
+  assert.equal(chosen.zone, "PJM_RTO");
+  assert.deepEqual(chosen.rows, [data.reserves.values[1]]);
+  assert.equal(reserveLabel("pjm", "SR"), "Synchronized");
+  assert.equal(reserveLabel("pjm", "PR"), "Primary");
+  assert.equal(reserveLabel("pjm", "unknown"), "unknown");
+  assert.equal(reserveLabel("caiso", "SR"), "SR");
 });
 test("preserve signed values, zero, stale reports and gaps", () => {
   assert.equal(quote(-3.5), "-3.50");

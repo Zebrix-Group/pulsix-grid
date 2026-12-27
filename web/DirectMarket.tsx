@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { ct } from "./model.ts";
 import { market, region } from "./region.ts";
-import { selection, delayed, quote, type Snapshot } from "./direct.ts";
+import {
+  selection,
+  delayed,
+  quote,
+  reserveLabel,
+  type Snapshot,
+} from "./direct.ts";
 import "./direct.css";
 
 const sources: Record<string, string> = {
@@ -21,14 +27,35 @@ function Operator({ data }: { data: Snapshot }) {
       <p>
         {access === "restricted"
           ? `Direct ${market} prices and reserves are pending permission for public display. Hourly EIA reports remain available below.`
-          : "Set PJM_API_KEY locally to load Data Miner hub prices and dispatched reserves."}
+          : "Data Miner requires an active API subscription. Run python pjm_viewer.py locally with your subscription key."}
       </p>
     );
+  const problems = new Map<string, string[]>();
+  const pjm = region === "pjm" && access === "account";
+  if (pjm) {
+    for (const [label, report] of [
+      ["Real-time", rt],
+      ["Day-ahead", da],
+      ["Reserves", reserves],
+    ] as const) {
+      if (report.issue)
+        problems.set(report.issue, [
+          ...(problems.get(report.issue) ?? []),
+          label,
+        ]);
+    }
+  }
   const archive = access === "archive";
   const ca = region === "caiso";
   const now = Date.now();
   return (
     <>
+      {pjm && <small>PJM Data Miner · Internal use only</small>}
+      {Array.from(problems, ([issue, labels]) => (
+        <small className="late" role="status" key={issue}>
+          {labels.join(", ")} · {issue}
+        </small>
+      ))}
       <div className="feed">
         <strong>{linked ? "Zonal LBMP" : "Energy LMP"} · $/MWh</strong>
         <small className={archive || delayed(rt, now, 15) ? "late" : ""}>
@@ -55,7 +82,11 @@ function Operator({ data }: { data: Snapshot }) {
       <div className="quotes">
         {(
           [
-            [archive ? "Archived RT" : "Real-time", real, rt],
+            [
+              archive ? "Archived RT" : pjm ? "Unverified RT" : "Real-time",
+              real,
+              rt,
+            ],
             ["Day-ahead", ahead, da],
           ] as const
         ).map(([label, value, report]) => (
@@ -81,7 +112,7 @@ function Operator({ data }: { data: Snapshot }) {
       ) : (
         <>
           <div className="feed">
-            <strong>Reserves</strong>
+            <strong>{pjm ? "Dispatched reserves" : "Reserves"}</strong>
             <small
               className={delayed(reserves, now, ca ? 30 : 15) ? "late" : ""}
             >
@@ -112,7 +143,12 @@ function Operator({ data }: { data: Snapshot }) {
               </small>
               {rows.map((r) => (
                 <div className="product" key={r.product}>
-                  <span>{r.product}</span>
+                  <span>
+                    {reserveLabel(region, r.product)}
+                    {pjm && r.shortagePricing === true && (
+                      <small className="late">Shortage pricing</small>
+                    )}
+                  </span>
                   <div>
                     {r.price != null && <b>{quote(r.price)} $/MWh</b>}
                     {r.mw != null && <b>{quote(r.mw)} MW</b>}
@@ -122,6 +158,12 @@ function Operator({ data }: { data: Snapshot }) {
                   </div>
                 </div>
               ))}
+              {pjm && (
+                <small>
+                  Preliminary dispatch. Areas can overlap. Shortage pricing does
+                  not indicate a power outage.
+                </small>
+              )}
               {ca && (
                 <small>
                   Signed market results can be negative. They do not measure
