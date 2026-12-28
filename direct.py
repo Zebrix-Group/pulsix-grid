@@ -38,7 +38,9 @@ def authorized(url, header, secret):
 
 
 def pjm_report(kind, day):
-    params = {"rowCount": 5000, "startRow": 1, "sort": "datetime_beginning_utc", "order": "Desc"}
+    # PJM rejects LMP queries sorted by UTC with an Eastern delivery-day filter.
+    # Keep UTC timestamps in the results to distinguish the repeated fall hour.
+    params = {"rowCount": 5000, "startRow": 1, "sort": "datetime_beginning_ept", "order": "Desc"}
     if kind == "reserves":
         endpoint = "dispatched_reserves"
         fields = "area,reserve_type,reserve_quantity,reserve_requirement,market_clearing_price,shortage_indicator"

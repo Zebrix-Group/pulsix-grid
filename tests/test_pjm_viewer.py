@@ -149,6 +149,9 @@ def test_use_header_and_only_filter_current_day_ahead(monkeypatch):
         assert FAKE not in req.full_url and req.full_url.startswith(direct.PJM)
         assert FAKE in req.unredirected_hdrs.values() and FAKE not in req.headers.values()
         query = parse_qs(urlparse(req.full_url).query)
+        assert query["sort"] == ["datetime_beginning_ept"]
+        assert "datetime_beginning_ept" in query
+        assert "datetime_beginning_utc" in query["fields"][0].split(",")
         assert query.get("row_is_current") == (["TRUE"] if kind == "da" else None)
         assert ("pnode_id" in query) == (kind != "reserves")
         assert ("shortage_indicator" in query["fields"][0]) == (kind == "reserves")
