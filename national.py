@@ -62,6 +62,7 @@ def build_overview(refresh=False):
                 plant["geometry"],
                 name=p["name"],
                 mw=p["mw"],
+                solarMW=p["solarMW"],
                 area=p["area"] or "",
                 region=markets.get(p["area"], "other"),
                 ref=p["ref"],

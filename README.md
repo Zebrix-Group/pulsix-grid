@@ -65,6 +65,8 @@ Open **Layers → Grid forecast** in Live mode for hourly ERCOT demand, wind and
 
 ## Explore weather
 
+Open **National → Radar** for a [local Lower 48 radar loop](http://127.0.0.1:4178/?region=national&radar=1). Press Play to replay up to an hour of NEXRAD scans. Choose Latest to see which solar sites may be in the next 30 minutes of a storm's path. Select a site to zoom in. These are experimental exposure estimates. Actual production and outages are unknown. Rebuild the national file with `uv run --locked --group build python prepare.py --region national` when upgrading an older checkout.
+
 Open **Layers → Weather** to color reporting stations by temperature, wind speed or solar irradiance. Select a station for its reading and time, or replay a past market interval. Storm alerts show live NWS areas when available. See [weather sources and limits](WEATHER.md) for coverage, publication delays and replay rules.
 
 ## Add a community data layer

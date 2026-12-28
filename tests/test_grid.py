@@ -36,6 +36,18 @@ def test_sum_generators_once_per_plant():
     }
     results = plants([g, g, {**g, "Plant State": "OK", "Plant ID": 22}], "TX")
     assert len(results) == 1 and results[0]["properties"]["mw"] == 4
+    hybrid = plants(
+        [
+            {**g, "Technology": "Solar Photovoltaic"},
+            {**g, "Technology": "Batteries"},
+            {
+                **g,
+                "Technology": "Solar Thermal without Energy Storage",
+                "Energy Source Code": "SUN",
+            },
+        ]
+    )[0]["properties"]
+    assert hybrid["mw"] == 6 and hybrid["solarMW"] == 4
 
 
 def test_market_signs_and_missing():

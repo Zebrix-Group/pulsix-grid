@@ -65,12 +65,12 @@ export type WeatherFeature = LayerFeature & {
 export type WeatherLayer = Omit<FeatureLayer, "features"> & {
   features: WeatherFeature[];
 };
-import { profile } from "./region.ts";
+import { profile, region } from "./region.ts";
 const minute = 60000;
 export const timeLabel = (ms: number) =>
   new Date(ms)
     .toLocaleString("en-US", {
-      timeZone: profile.timezone,
+      timeZone: region === "national" ? "UTC" : profile.timezone,
       month: "short",
       day: "numeric",
       hour: "numeric",

@@ -106,11 +106,15 @@ def plants(rows, state=None, *, authority=None):
                 operator=row.get("Entity Name", ""),
                 area=row["Balancing Authority Code"],
                 mw=0,
+                solarMW=0,
                 technology=[],
             ),
         )
         props = item["properties"]
-        props["mw"] = round(props["mw"] + float(row["Nameplate Capacity (MW)"]), 3)
+        capacity = float(row["Nameplate Capacity (MW)"])
+        props["mw"] = round(props["mw"] + capacity, 3)
+        if row.get("Energy Source Code") == "SUN" or str(row["Technology"]).startswith("Solar "):
+            props["solarMW"] = round(props["solarMW"] + capacity, 3)
         if row["Technology"] not in props["technology"]:
             props["technology"].append(row["Technology"])
     for site in grouped.values():

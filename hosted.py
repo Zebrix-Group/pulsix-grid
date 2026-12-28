@@ -9,6 +9,7 @@ from pathlib import Path
 
 import direct
 import eia
+import radar
 import spp
 from miso import market
 from server import ROOT, Cache
@@ -22,6 +23,7 @@ POLICY = (
     "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 )
 TYPES = {
+    "bin": "application/octet-stream",
     "js": "text/javascript",
     "json": "application/json",
     "woff2": "font/woff2",
@@ -87,7 +89,14 @@ def handler(event, _context):
     if method not in {"GET", "HEAD"}:
         return error(405)
     encoded = False
-    if path in weather_paths:
+    if path.startswith(radar.PREFIX):
+        body = radar.get(path)
+        if not body:
+            return error(404)
+        ext = "bin"
+        encoded = True
+        headers["cache-control"] = "public,max-age=3600,immutable"
+    elif path in weather_paths:
         body = weather.get(weather_paths[path])
         ext = "json"
         headers["cache-control"] = "public,max-age=30"

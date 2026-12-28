@@ -1,10 +1,14 @@
 """On-demand public observations. Fixed providers only, no browser-supplied locations."""
 
+import csv
+import gzip
+import io
 import json
 import math
 import re
 import threading
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -57,6 +61,9 @@ SOLAR = (
 )
 AGENT = "PulsixGrid/1.0 (https://github.com/Zebrix-Group/pulsix-grid)"
 ERRORS = (
+    EOFError,
+    csv.Error,
+    zlib.error,
     ValueError,
     KeyError,
     TypeError,
@@ -72,10 +79,10 @@ STORM = re.compile(
 )
 
 
-def read(url, tail=False):
+def read(url, tail=False, *, limit=3_000_000):
     headers = {"User-Agent": AGENT}
-    limit = 48000 if tail else 3_000_000
     if tail:
+        limit = 48000
         headers["Range"] = f"bytes=-{limit}"
     with urlopen(Request(url, headers=headers), timeout=5) as response:
         data = response.read(limit + 1)
@@ -245,8 +252,91 @@ def alerts(doc, now):
     return {"alerts": events, "updated": instant(doc["updated"])}
 
 
+CONUS = ((-125, 24), (-66, 50))
+NATIONAL_SOLAR = [
+    "WA_Spokane_17_SSW",
+    "OR_Corvallis_10_SSW",
+    "CA_Merced_23_WSW",
+    "CA_Fallbrook_5_NE",
+    "NV_Baker_5_W",
+    "AZ_Tucson_11_W",
+    "MT_Lewistown_42_WSW",
+    "CO_Boulder_14_W",
+    "NM_Las_Cruces_20_N",
+    "ND_Jamestown_38_WSW",
+    "NE_Lincoln_11_SW",
+    "OK_Stillwater_2_W",
+    "TX_Monahans_6_ENE",
+    "TX_Austin_33_NW",
+    "MN_Sandstone_6_W",
+    "MO_Salem_10_W",
+    "LA_Lafayette_13_SE",
+    "IL_Champaign_9_SW",
+    "MI_Gaylord_9_SSW",
+    "OH_Wooster_3_SSE",
+    "TN_Crossville_7_NW",
+    "GA_Watkinsville_5_SSE",
+    "FL_Sebring_23_SSE",
+    "NC_Durham_11_W",
+    "VA_Charlottesville_2_SSE",
+    "NY_Ithaca_13_E",
+    "MA_Blue_Hill_0_W",
+    "ME_Old_Town_2_W",
+]
+
+
+def national_stations(now):
+    # One AWC cache request. Show the freshest report in each 1° cell.
+    data = read("https://aviationweather.gov/data/cache/metars.cache.csv.gz")
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+        raw = stream.read(8_000_001)
+    if len(raw) > 8_000_000:
+        raise ValueError("Oversized METAR archive")
+    cells = {}
+    for row in csv.DictReader(raw.decode().splitlines()):
+        try:
+            code = row["station_id"]
+            if not re.fullmatch("K[A-Z0-9]{3}", code):
+                continue
+            lon, lat = float(row["longitude"]), float(row["latitude"])
+            stamp = instant(row["observation_time"]) // 1000
+            report = {
+                "icaoId": code,
+                "lon": lon,
+                "lat": lat,
+                "obsTime": stamp,
+                "temp": float(row["temp_c"]) if row["temp_c"] else None,
+                "wspd": float(row["wind_speed_kt"]) if row["wind_speed_kt"] else None,
+            }
+            if not reports([report], now, [code], CONUS):
+                continue
+            key = (math.floor(lon), math.floor(lat))
+            if key not in cells or cells[key]["obsTime"] < stamp:
+                cells[key] = report
+        except ERRORS:
+            continue
+    if not cells:
+        raise ValueError("No METAR observations")
+    stations = reports(cells.values(), now, {r["icaoId"] for r in cells.values()}, CONUS)
+    return {"stations": stations, "expected": len(stations)}
+
+
 def load(kind, now):
     region, _, kind = kind.rpartition("/")
+    if region == "national":
+        if kind == "storms":
+            states = "AL,AZ,AR,CA,CO,CT,DE,DC,FL,GA,ID,IL,IN,IA,KS,KY,LA,ME,MD,MA,MI,MN,MS,MO,MT,NE,NV,NH,NJ,NM,NY,NC,ND,OH,OK,OR,PA,RI,SC,SD,TN,TX,UT,VT,VA,WA,WV,WI,WY"
+            return alerts(
+                json.loads(
+                    read("https://api.weather.gov/alerts/active?area=" + states, limit=16_000_000)
+                ),
+                now,
+            )
+        if kind == "stations":
+            return national_stations(now)
+        return observations(
+            "solar", now, {"bounds": CONUS, "airports": [], "solar": NATIONAL_SOLAR}
+        )
     adapter = REGIONS.get(region)
     profile = adapter.PROFILE if adapter else None
     if kind == "forecast":
@@ -260,6 +350,7 @@ def load(kind, now):
 TTL = {"forecast": 900, "stations": 300, "solar": 1800, "storms": 120}
 REGIONS = {"miso": miso, "spp": spp, **eia.ADAPTERS}
 TTL.update({region + "/" + key: ttl for region in REGIONS for key, ttl in TTL.items()})
+TTL.update({"national/" + key: TTL[key] for key in ("stations", "storms", "solar")})
 paths = {"api/weather/" + k: k for k in TTL}
 
 
