@@ -1,10 +1,43 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, ArrowUpRight, MapPin, X } from "lucide-react";
 import { ct } from "./model.ts";
+import { ids, markets, market, region, regional } from "./region.ts";
 import "./research.css";
+
+const id = regional ? region : "ercot";
+const snapshot = import.meta.env.BASE_URL + "api/research/" + id;
+
+export function ForecastMarket() {
+  return (
+    <select
+      className="ai-market"
+      aria-label="AI Forecast market"
+      value={region}
+      onChange={(e) =>
+        location.assign(
+          import.meta.env.BASE_URL + "?region=" + e.target.value + "&ai=1",
+        )
+      }
+    >
+      {region === "national" && (
+        <option value="national" disabled>
+          AI Forecast by market
+        </option>
+      )}
+      {ids.map((k) => (
+        <option key={k} value={k}>
+          {markets[k].label}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 const sources = {
   total: "Total generation",
+  demand: "Electricity demand",
+  oil: "Oil",
+  geothermal: "Geothermal",
   solar: "Solar",
   wind: "Wind",
   gas: "Natural gas",
@@ -31,7 +64,7 @@ const models = {
   weather: "Chronos-2 + weather",
   chronos: "Chronos-2",
   hold: "Last reading",
-  iso: "ERCOT",
+  iso: market,
 };
 type Model = keyof typeof models;
 type Values = Partial<Record<Fuel, number | null>>;
@@ -53,6 +86,7 @@ type Snapshot = {
   latest: Issue;
   recent: Issue[];
   sites: number;
+  renewableSource?: string | null;
   board: Record<Fuel, { model: Model; n: number; mae: number | null }[]>;
 };
 const fmt = (n?: number | null) =>
@@ -68,22 +102,24 @@ function Research({
   data: Snapshot;
   focus: (t: string) => void;
 }) {
-  const [fuel, select] = useState<Fuel>("solar");
+  const [selected, select] = useState<Fuel>("solar");
   const [step, choose] = useState(0);
   const { latest, board, sites } = data;
+  const fuel = Object.hasOwn(board, selected) ? selected : "solar";
+
   const chosen = latest.targets[step];
   const choices = names.filter(
-    (n) => n !== "iso" || ["solar", "wind"].includes(fuel),
+    (n) => n !== "iso" || Object.hasOwn(chosen.iso, fuel),
   );
   const bars = choices.map((n) => ({
     n,
     v: (n === "iso" ? chosen.iso : chosen.models[n])?.[fuel],
   }));
   const peak = Math.max(1, ...bars.map((b) => b.v ?? 0));
-  const count = board[fuel][0]?.n ?? 0;
+  const count = board[fuel]?.[0]?.n ?? 0;
   const plant = filters[fuel];
   const recent = data.recent
-    .filter((r) => r.targets[0].actual)
+    .filter((r) => r.targets[0].actual?.[fuel] != null)
     .slice(-6)
     .reverse();
   const stale = Date.now() - latest.issued > 90 * 60000;
@@ -91,18 +127,26 @@ function Research({
     <>
       <div className="ai-meta">
         {stale && <b>Stale forecast · </b>}Issued {ct(latest.issued, true)} · MW
+        {regional && (
+          <>
+            <br />
+            U.S. EIA-930 readings through {ct(latest.cutoff, true)} · delayed
+          </>
+        )}
       </div>
       <div className="ai-filter">
         <select
-          aria-label="Generation source"
+          aria-label="Forecast series"
           value={fuel}
           onChange={(e) => select(e.target.value as Fuel)}
         >
-          {Object.entries(sources).map(([id, label]) => (
-            <option value={id} key={id}>
-              {label}
-            </option>
-          ))}
+          {Object.entries(sources)
+            .filter(([key]) => Object.hasOwn(board, key))
+            .map(([id, label]) => (
+              <option value={id} key={id}>
+                {label}
+              </option>
+            ))}
         </select>
         {plant !== undefined && (
           <button onClick={() => focus(plant)}>
@@ -111,7 +155,7 @@ function Research({
           </button>
         )}
       </div>
-      <div className="ai-kicker">Delivery hour ending · Central time</div>
+      <div className="ai-kicker">Delivery hour ending · {market} time</div>
       <div className="ai-tabs">
         {latest.targets.map((t, i) => (
           <button
@@ -140,7 +184,7 @@ function Research({
       <p>
         {sites ? (
           <>
-            Weather uses temperature, wind and cloud cover at {sites} Texas
+            Weather uses temperature, wind and cloud cover at {sites} regional
             locations.
           </>
         ) : (
@@ -148,9 +192,14 @@ function Research({
         )}{" "}
         {choices.includes("iso")
           ? chosen.iso[fuel] == null
-            ? "ERCOT forecast unavailable at issue time."
-            : "ERCOT renewable potential can differ from dispatch."
-          : "No matching ERCOT generation forecast in this feed."}
+            ? `${market} forecast unavailable at issue time.`
+            : fuel === "demand"
+              ? "Day-ahead demand forecast via U.S. EIA-930."
+              : `${data.renewableSource ?? market} renewable forecasts can differ from dispatch.`
+          : `No matching ${market} forecast in this feed.`}
+        {regional &&
+          (fuel === "charge" || fuel === "discharge") &&
+          " Storage shows the direction of reported net flows."}
       </p>
       <div className="ai-rule">
         <h3>Model leaderboard</h3>
@@ -188,7 +237,7 @@ function Research({
                   <th>Hour ending</th>
                   <th>Weather¹</th>
                   <th>Chronos-2</th>
-                  {choices.includes("iso") && <th>ERCOT</th>}
+                  {choices.includes("iso") && <th>{market}</th>}
                   <th>Actual</th>
                 </tr>
               </thead>
@@ -211,7 +260,10 @@ function Research({
       <details>
         <summary>How to read these forecasts</summary>
         <p>
-          ERCOT fuel mix through {ct(latest.cutoff, true)}.{" "}
+          {regional
+            ? "U.S. EIA-930 hourly generation and demand"
+            : "ERCOT fuel mix"}{" "}
+          through {ct(latest.cutoff, true)}.{" "}
           {latest.isoUpdated && (
             <>
               ERCOT wind and solar outlook updated {ct(latest.isoUpdated, true)}
@@ -221,20 +273,22 @@ function Research({
           Weather from NOAA Aviation Weather Center and NWS.
         </p>
         <p>
-          Hourly means of twelve five-minute samples. Each source and total is
-          forecast independently. Total excludes storage and may differ from the
-          sum. Both solar models apply a daylight ceiling. The map filters Texas
-          plants by technology. No individual plant output is inferred.
+          {regional
+            ? "Chronos-2 forecasts across the reporting delay from 36 hours of history. Fuel readings can arrive the following day."
+            : "Hourly means of twelve five-minute samples."}{" "}
+          Each source and total is forecast independently. Total excludes
+          storage and may differ from the sum.{" "}
+          {regional
+            ? "Both solar models set fully dark hours to zero."
+            : "Both solar models apply a daylight ceiling."}{" "}
+          The map filters regional plants by technology. No individual plant
+          output is inferred.
         </p>
         <p>
           Research only. Preliminary actuals and predictions are unsuitable for
           dispatch, trading or settlement.
         </p>
-        <a
-          href={import.meta.env.BASE_URL + "api/research/ercot"}
-          target="_blank"
-          rel="noreferrer"
-        >
+        <a href={snapshot} target="_blank" rel="noreferrer">
           Open research snapshot ↗
         </a>
       </details>
@@ -260,17 +314,14 @@ export function AIForecast({ focus }: { focus: (tech: string) => void }) {
     const stop = new AbortController();
     async function load() {
       try {
-        const response = await fetch(
-          import.meta.env.BASE_URL + "api/research/ercot",
-          {
-            signal: AbortSignal.any([stop.signal, AbortSignal.timeout(14000)]),
-          },
-        );
+        const response = await fetch(snapshot, {
+          signal: AbortSignal.any([stop.signal, AbortSignal.timeout(14000)]),
+        });
         if (!response.ok) throw Error();
         const d = await response.json();
         if (
-          d?.market !== "ERCOT" ||
-          d.version !== "ercot-v1" ||
+          d?.market !== market ||
+          d.version !== id + "-v1" ||
           d.latest?.targets?.length !== 3 ||
           !d.board?.solar
         )
@@ -314,8 +365,11 @@ export function AIForecast({ focus }: { focus: (tech: string) => void }) {
         >
           <X size={22} />
         </button>
-        <div className="ai-kicker">Pulsix Grid / ERCOT · Research</div>
-        <h2 id="ai-title">AI Forecast</h2>
+        <div className="ai-kicker">Pulsix Grid / {market} · Research</div>
+        <div className="ai-heading">
+          <h2 id="ai-title">AI Forecast</h2>
+          <ForecastMarket />
+        </div>
         {failed && (
           <p role="status">
             Forecast update unavailable.{" "}

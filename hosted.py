@@ -101,7 +101,8 @@ def handler(event, _context):
         body = weather.get(weather_paths[path])
         ext = "json"
         headers["cache-control"] = "public,max-age=30"
-    elif path == "api/research/ercot":
+    elif path in eia.RESEARCH:
+        region = path.split("/")[-1]
         if not os.environ.get("GRID_RESEARCH_BUCKET"):
             return error(404)
         import boto3
@@ -109,14 +110,14 @@ def handler(event, _context):
 
         try:
             snapshot = boto3.client("s3").get_object(
-                Bucket=os.environ["GRID_RESEARCH_BUCKET"], Key="public/ercot.json"
+                Bucket=os.environ["GRID_RESEARCH_BUCKET"], Key=f"public/{region}.json"
             )
             body = snapshot["Body"].read(300001)
             doc = json.loads(body)
             if (
                 len(body) > 300000
-                or doc.get("market") != "ERCOT"
-                or doc.get("version") != "ercot-v1"
+                or doc.get("market") != eia.RESEARCH[path]
+                or doc.get("version") != region + "-v1"
             ):
                 return error(503)
         except (BotoCoreError, ClientError, OSError, ValueError, AttributeError):

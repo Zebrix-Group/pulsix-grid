@@ -14,6 +14,10 @@ from market_data import ERRORS, HOUR, download, number
 
 MARKETS = json.loads(Path(__file__).with_name("markets.json").read_bytes())
 AREAS = {k: v["codes"] for k, v in MARKETS.items()} | {"national": ["US48"]}
+RESEARCH = {
+    "api/research/" + ("ercot" if region == "texas" else region): market["label"]
+    for region, market in MARKETS.items()
+}
 HOURLY = ("pjm", "nyiso", "caiso", "isone")
 CODES = [code for group in AREAS.values() for code in group]
 

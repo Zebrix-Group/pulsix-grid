@@ -1,10 +1,12 @@
-# ERCOT AI Forecast · research mode
+# Pulsix Grid AI Forecast · research mode
 
-[Open the live layer](https://pulsixenergy.ai/grid/map/?ai=1) or choose **ERCOT → Layers → AI Forecast** in Live mode. Pick a source and delivery hour. **Show plants** filters Texas infrastructure by technology. The MW values are for the ERCOT system. Plant ownership, individual output, curtailment and outages cannot be inferred from this view.
+[Open the live layer](https://pulsixenergy.ai/grid/map/?ai=1) or choose **Layers → AI Forecast** in any market in Live mode. Pick a source and delivery hour. **Show plants** filters regional infrastructure by technology. The MW values describe the selected market. Plant ownership, individual output, curtailment and outages cannot be inferred from this view.
 
 ## What is compared
 
-The scheduled worker runs at minute 30 of each UTC hour. For each issue it forecasts the next three complete hours. For example, an issue at 15:30 Central targets the hours ending at 17:00, 18:00 and 19:00 Central. Archive timestamps are UTC epoch milliseconds. The actual issue time, source timestamps and input cutoff are separate. The viewer flags issues older than 90 minutes.
+ERCOT runs at minute 30 of each UTC hour. The other six markets share a separate worker at minute 40. For each issue it forecasts the next three complete hours. For example, an issue at 15:30 Central targets the hours ending at 17:00, 18:00 and 19:00 Central. Archive timestamps are UTC epoch milliseconds. The actual issue time, source timestamps and input cutoff are separate. The viewer flags issues older than 90 minutes.
+
+### ERCOT
 
 | Series | Method |
 | --- | --- |
@@ -18,13 +20,30 @@ Solar, wind, natural gas, coal and lignite, nuclear, hydro and other generation 
 
 Weather inputs pair the seven Texas [NWS grid points](../forecast.py) with nearby [NOAA Aviation Weather Center METAR](https://aviationweather.gov/data/api/) observations. Air temperature is in °C, wind in km/h and cloudiness in percent. Cloud categories are approximate fractions of sky cover. Reports are carried forward at most 90 minutes. Each future sample uses the hourly forecast covering that sample. Statewide means give equal weight to available sites. The weather run requires at least three paired locations and 80% history coverage per feature. The other comparisons can run without it. Station coverage and NWS publication times are archived. These samples do not describe every generating site.
 
+### Six additional markets
+
+Each experiment uses hourly [U.S. Energy Information Administration Form EIA-930](https://www.eia.gov/electricity/930-content/about.html) generation, demand and day-ahead demand forecasts. One MWh over one hour equals one MW on average. Fuel data usually arrive the following day. The panel shows both the issue time and the last generation hour used. The operator and model can have different information and lead times. Compare scores within the same market and series.
+
+| Market | EIA respondents | Additional operator comparisons |
+| --- | --- | --- |
+| [MISO](https://pulsixenergy.ai/grid/map/?region=miso&ai=1) | MISO | WindSolar wind and solar |
+| [SPP](https://pulsixenergy.ai/grid/map/?region=spp&ai=1) | SWPP and SWPW | MTRF wind and solar |
+| [PJM](https://pulsixenergy.ai/grid/map/?region=pjm&ai=1) | PJM | None. No Data Miner data or derivatives |
+| [CAISO](https://pulsixenergy.ai/grid/map/?region=caiso&ai=1) | CISO | OASIS day-ahead wind and solar across NP15, SP15 and ZP26 |
+| [NYISO](https://pulsixenergy.ai/grid/map/?region=nyiso&ai=1) | NYIS | None |
+| [ISO-NE](https://pulsixenergy.ai/grid/map/?region=isone&ai=1) | ISNE | None |
+
+The [adapter](regions.py) requires matching hour ends for every required stream and respondent. Total sums positive non-storage generation. Co-located wind and solar are grouped with their respective technologies. Intermittently reported fuels enter other generation. Oil and geothermal have distinct series where consistently available. MISO, SPP and ISO-NE can also show charging and discharging derived from signed net battery flows, plus pumped storage for ISO-NE. Net readings can hide simultaneous charging and discharging. Missing optional series are omitted. Operator coverage can differ from the EIA footprint, especially for SPP. Day-ahead demand is compared only to demand.
+
+Both model variants use 36 hourly samples through the same generation cutoff, including for demand. A series needs its last sample and at least 30 observations. A gap exceeding 42 hours suspends publication. Chronos-2 forecasts through the reporting delay before selecting the three prospective hours. The weather variant uses available METAR observations through the last full hour, then NWS forecasts at the midpoint of each future hour. Each region has seven station pairs and the same minimum coverage rules as Texas. Both solar predictions are zeroed during full darkness at all sampled locations. There is no regional capacity cap. Outputs are experimental and can diverge substantially from physical production.
+
 ## Leaderboard and analysis
 
-The seven-day leaderboard compares **the first full delivery hour only** on the same completed cases per source. Lower mean absolute error in MW ranks first. The count includes only rows with all modeled forecasts, the last reading, a complete actual and, for solar and wind, the corresponding ERCOT forecast. An empty board means there is no matched evidence yet. Ties and small samples do not establish superiority. Missing and late reports can bias comparisons. The [historical benchmark](../benchmarks/RESULTS.md) used a different cadence and horizon and never contributes to live scores.
+The seven-day leaderboard compares **the first full delivery hour only** on the same completed cases per source. Lower mean absolute error in MW ranks first. The count includes only rows with all modeled forecasts, the last reading, a complete actual and the matching operator forecast where the experiment includes one. An absent operator observation for a supported series disqualifies the hour. Other series compare both models and persistence. An empty board means there is no matched evidence yet. Ties and small samples do not establish superiority. Missing and late reports can bias comparisons. The [historical benchmark](../benchmarks/RESULTS.md) used a different cadence and horizon and never contributes to live scores.
 
-The [public snapshot](https://pulsixenergy.ai/grid/map/api/research/ercot) exposes three targets, up to 24 prior first-hour comparisons and the board. Reading the snapshot does not start a model job. The private versioned archive retains full issues under `ercot-v1/issues/YYYY/MM/DD/HH.json`, observations under `actuals/` keyed by delivery end, and matched records under `comparisons/` keyed by issue hour with a 1, 2 or 3 suffix. The worker uses create-only writes for these records. A separate rolling index and snapshot are replaceable. The archive is outside the public web root. No private building, meter or restricted market data enters the pipeline.
+The [public snapshot](https://pulsixenergy.ai/grid/map/api/research/ercot) exposes three targets, up to 24 prior first-hour comparisons and the board. Reading the snapshot does not start a model job. Replace `ercot` in that URL with `miso`, `spp`, `pjm`, `caiso`, `nyiso` or `isone` for another market. Each market has a separate archive prefix. The private versioned archive retains full issues under `ercot-v1/issues/YYYY/MM/DD/HH.json`, observations under `actuals/` keyed by delivery end, and matched records under `comparisons/` keyed by issue hour with a 1, 2 or 3 suffix. The worker uses create-only writes for these records. A separate rolling index and snapshot are replaceable. The archive is outside the public web root. No private building, meter or restricted market data enters the pipeline.
 
-Each issue preserves the model revision, exact model inputs, covariates, input cutoff, issue time, operator report timestamp and predictions. Actuals retain the samples and first observation time. The join preserves the original ISO and model forecasts across retries. Missing outcomes remain unscored. Prolonged provider outages can leave permanent gaps outside the live feed history.
+Each issue preserves the model revision, exact model inputs, covariates, input cutoff, issue time, retrieval time, available operator timestamps and predictions. For EIA the worker records retrieval times, since publication timestamps are unavailable. Actuals retain the samples and first observation time. The join preserves the original ISO and model forecasts across retries. Missing outcomes remain unscored. Prolonged provider outages can leave permanent gaps outside the live feed history.
 
 ## Run without AWS
 
@@ -32,6 +51,9 @@ Use the isolated Python 3.13 CPU environment and exact dependencies in the [benc
 
 ```sh
 python -m research.local
+# With EIA_API_KEY in your local environment, choose one region or all seven.
+python -m research.local --region miso
+python -m research.local --region all
 # Repeat once per hour with the same .cache directory. After observations arrive, run
 python -m research.export .cache/research/ercot-v1/comparisons > .cache/comparisons.csv
 ```
@@ -40,6 +62,6 @@ The first local run downloads the pinned model. It reads the live public sources
 
 ## Hosting and contributions
 
-The optional worker entry point is `research.worker.handler`. It runs on Linux x86-64 with Python 3.13 and boto3. Package the research modules and `forecast.py` separately from the web viewer. Its private runtime ZIP contains CPU dependencies at the root and the pinned model config and safetensors under `weights/`. Configure `ARTIFACTS`, `RUNTIME_KEY`, `RUNTIME_VERSION`, `RUNTIME_SHA` (SHA-256 hex) and `ARCHIVE`. The worker checks the digest before extraction. It needs read access to one runtime version and read/write access to the research objects. Use an encrypted, versioned private bucket. Schedule one worker per archive. The map role needs only GetObject for `public/ercot.json` in `GRID_RESEARCH_BUCKET`. Without this configuration the hosted route returns 404.
+The ERCOT worker entry point is `research.worker.handler`. It runs on Linux x86-64 with Python 3.13 and boto3. Package the research modules and `forecast.py` separately from the web viewer. Its private runtime ZIP contains CPU dependencies at the root and the pinned model config and safetensors under `weights/`. Configure `ARTIFACTS`, `RUNTIME_KEY`, `RUNTIME_VERSION`, `RUNTIME_SHA` (SHA-256 hex) and `ARCHIVE`. The worker checks the digest before extraction. It needs read access to one runtime version and read/write access to the research objects. Use an encrypted, versioned private bucket. Schedule one writer per experiment. The regional entry point is `research.worker.regional_handler`. Include `eia.py`, `market_data.py`, `miso.py`, `spp.py`, `markets.json` and all six corresponding market JSON profiles. Supply a server-side EIA_API_KEY. A private invocation with `{"validate":true}` runs inference without writes. The map role needs only GetObject for the seven explicit `public/<market>.json` snapshots in `GRID_RESEARCH_BUCKET`. Without this configuration the hosted route returns 404.
 
 For a new model, start a separate experiment version, isolate model dependencies, persist the information available at issue, and add tests for delayed data, missing values, duplicate issues and aligned horizons. Keep fixtures synthetic. The repository license covers the code. Check the [model license](https://huggingface.co/amazon/chronos-2), [ERCOT terms](https://www.ercot.com/help/terms) and provider notices before redistributing data. Research output must not be used for dispatch, trading or automated controls.

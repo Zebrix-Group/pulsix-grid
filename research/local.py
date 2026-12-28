@@ -1,5 +1,6 @@
 """Run one local research cycle. No cloud account or upload required."""
 
+import argparse
 import json
 from pathlib import Path
 
@@ -39,6 +40,11 @@ def main():
     import torch
     from huggingface_hub import snapshot_download
 
+    from research.regions import PAIRS, collect_all
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--region", choices=["ercot", *PAIRS, "all"], default="ercot")
+    region = parser.parse_args().region
     path = snapshot_download(
         "amazon/chronos-2",
         revision=REVISION,
@@ -48,8 +54,23 @@ def main():
     torch.set_num_threads(2)
     pipe = chronos.Chronos2Pipeline.from_pretrained(path, device_map="cpu", local_files_only=True)
     store = LocalStore(Path(".cache/research"))
-    print(run(store, pipe))
-    LocalStore(Path(".cache")).replace("research-ercot.json", store.read("public/ercot.json"))
+
+    def publish(name, batch=None):
+        print(run(store, pipe, batch))
+        LocalStore(Path(".cache")).replace(
+            f"research-{name}.json", store.read(f"public/{name}.json")
+        )
+
+    if region in ("ercot", "all"):
+        publish("ercot")
+    if region != "ercot":
+        requested = list(PAIRS) if region == "all" else [region]
+        done = set()
+        for name, batch in collect_all(requested):
+            publish(name, batch)
+            done.add(name)
+        if done != set(requested):
+            raise RuntimeError("Some markets unavailable")
 
 
 if __name__ == "__main__":
