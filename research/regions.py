@@ -252,7 +252,7 @@ def weather(region, obs, points, times, cutoff, hour):
             ]
             samples = [x[1:] for x in matches if x]
         else:
-            i = (t - hour) // HOUR - 1
+            i = (t - hour - 1) // HOUR
             samples = [[points[n][k][i] for k in FACTORS] for n in eligible]
         if len(samples) < 3 and t > cutoff:
             return None

@@ -63,6 +63,8 @@ const filters: Partial<Record<Fuel, string>> = {
 const models = {
   weather: "Chronos-2 + weather",
   chronos: "Chronos-2",
+  timesfm: "TimesFM 2.5",
+  bolt: "Chronos-Bolt Small",
   hold: "Last reading",
   iso: market,
 };
@@ -93,7 +95,7 @@ const fmt = (n?: number | null) =>
   n == null ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: 1 });
 export const deepForecast =
   new URLSearchParams(location.search).get("ai") === "1";
-const names: Model[] = ["weather", "chronos", "iso", "hold"];
+const names: Model[] = ["weather", "chronos", "timesfm", "bolt", "iso", "hold"];
 
 function Research({
   data,
@@ -108,8 +110,10 @@ function Research({
   const fuel = Object.hasOwn(board, selected) ? selected : "solar";
 
   const chosen = latest.targets[step];
-  const choices = names.filter(
-    (n) => n !== "iso" || Object.hasOwn(chosen.iso, fuel),
+  const choices = names.filter((n) =>
+    n === "iso"
+      ? Object.hasOwn(chosen.iso, fuel)
+      : n === "weather" || Object.hasOwn(chosen.models, n),
   );
   const bars = choices.map((n) => ({
     n,
@@ -237,6 +241,8 @@ function Research({
                   <th>Hour ending</th>
                   <th>Weather¹</th>
                   <th>Chronos-2</th>
+                  {choices.includes("timesfm") && <th>TimesFM 2.5</th>}
+                  {choices.includes("bolt") && <th>Chronos-Bolt</th>}
                   {choices.includes("iso") && <th>{market}</th>}
                   <th>Actual</th>
                 </tr>
@@ -247,6 +253,12 @@ function Research({
                     <th>{ct(t.end, true)}</th>
                     <td>{fmt(t.models.weather?.[fuel])}</td>
                     <td>{fmt(t.models.chronos?.[fuel])}</td>
+                    {choices.includes("timesfm") && (
+                      <td>{fmt(t.models.timesfm?.[fuel])}</td>
+                    )}
+                    {choices.includes("bolt") && (
+                      <td>{fmt(t.models.bolt?.[fuel])}</td>
+                    )}
                     {choices.includes("iso") && <td>{fmt(t.iso[fuel])}</td>}
                     <td>{fmt(t.actual?.[fuel])}</td>
                   </tr>
@@ -272,15 +284,22 @@ function Research({
           )}
           Weather from NOAA Aviation Weather Center and NWS.
         </p>
+        {choices.includes("timesfm") && (
+          <p>
+            Google TimesFM 2.5 and Amazon Chronos-Bolt Small use the same power
+            history as Chronos-2. Only Chronos-2 + weather sees weather data.
+            Rankings use hours with results from every listed model.
+          </p>
+        )}
         <p>
           {regional
-            ? "Chronos-2 forecasts across the reporting delay from 36 hours of history. Fuel readings can arrive the following day."
+            ? "Models forecast across the reporting delay from 36 hours of history. Fuel readings can arrive the following day."
             : "Hourly means of twelve five-minute samples."}{" "}
           Each source and total is forecast independently. Total excludes
           storage and may differ from the sum.{" "}
           {regional
-            ? "Both solar models set fully dark hours to zero."
-            : "Both solar models apply a daylight ceiling."}{" "}
+            ? "Solar models set fully dark hours to zero."
+            : "Solar models apply a daylight ceiling."}{" "}
           The map filters regional plants by technology. No individual plant
           output is inferred.
         </p>

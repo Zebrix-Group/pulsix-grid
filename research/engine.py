@@ -203,7 +203,7 @@ def predict(pipeline, record):
     import torch
 
     regional = "locations" in record
-    step = HOUR if regional else STEP
+    step = HOUR if regional and record.get("sampleMinutes") != 5 else STEP
     samples = HOUR // step
     fields = list(record["inputs"])
     length = (record["ends"][-1] - record["cutoff"]) // step
@@ -226,25 +226,27 @@ def predict(pipeline, record):
                     item[typ] = {name: array(s) for name, s in wx[key].items()}
             inputs.append(item)
         with torch.inference_mode():
-            q, _ = pipeline.predict_quantiles(
+            q, _ = getattr(pipeline, "base", pipeline).predict_quantiles(
                 inputs,
                 prediction_length=length,
                 quantile_levels=[0.5],
                 cross_learning=False,
                 batch_size=64,
             )
+        return finish([pred[0, :, 0].float().cpu().numpy() for pred in q])
+
+    def finish(points):
         result = {}
-        for k, pred in zip(fields, q, strict=True):
-            point = pred[0, :, 0].float().cpu().numpy()
+        for k, point in zip(fields, points, strict=True):
             if len(point) != length or not np.isfinite(point).all():
                 raise ValueError("Invalid forecast")
             if k == "solar" and regional:
                 # Hourly data lack a reliable capacity field. Constrain only full darkness.
                 for j in range(length):
-                    end = record["cutoff"] + (j + 1) * HOUR
+                    end = record["cutoff"] + (j + 1) * step
                     if not any(
                         solar_envelope(end - d, 1, record["locations"])
-                        for d in (0, HOUR // 2, HOUR)
+                        for d in (0, step // 2, step)
                     ):
                         point[j] = 0
             elif k == "solar":
@@ -261,6 +263,14 @@ def predict(pipeline, record):
     models = {"chronos": run(None)}
     if record["weather"]:
         models["weather"] = run(record["weather"])
+    if hasattr(pipeline, "competitors"):
+        from research.models import MODELS
+
+        extra = pipeline.competitors(list(record["inputs"].values()), length)
+        if extra.keys() != MODELS.keys():
+            raise ValueError("Incomplete model set")
+        models.update({k: finish(v) for k, v in extra.items()})
+        record["competitorWeights"] = {k: rev for k, (_, rev) in MODELS.items()}
     models["hold"] = {k: [v[-1]] * STEPS for k, v in record["inputs"].items()}
     return [
         {
@@ -272,20 +282,24 @@ def predict(pipeline, record):
     ]
 
 
-def actual(rows, end, as_of):
+def actual(rows, end, as_of, fields=FIELDS):
     if end > as_of:
         return None
     points = [rows.get(end - j * STEP) for j in range(12)]
     if not all(points):
         return None
-    return {k: round(statistics.mean(r[k] for r in points), 3) for k in FIELDS}
+    if any(not set(fields) <= r.keys() for r in points):
+        return None
+    return {k: round(statistics.mean(r[k] for r in points), 3) for k in fields}
 
 
 def leaderboard(records, fields=FIELDS, operators=("solar", "wind")):
     # One score per issue, first complete delivery hour only. Compare matched samples only.
+    active = records[-1]["targets"][0]["models"] if records else {}
+    extra = [name for name in ("bolt", "timesfm") if name in active]
     board = {}
     for k in fields:
-        names = ["chronos", "weather", "hold"] + (["iso"] if k in operators else [])
+        names = ["chronos", "weather", *extra, "hold"] + (["iso"] if k in operators else [])
         errors = {name: [] for name in names}
         for r in records:
             x = r["targets"][0]

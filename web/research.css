@@ -151,6 +151,12 @@ select.ai-market {
 .ai-bar.chronos i {
   background: #47aed1;
 }
+.ai-bar.timesfm i {
+  background: #b49aff;
+}
+.ai-bar.bolt i {
+  background: #ff9170;
+}
 .ai-bar.iso i {
   background: var(--gold);
 }

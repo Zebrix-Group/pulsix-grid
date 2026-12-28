@@ -33,9 +33,11 @@ def records(doc):
             "lead_minutes": round((doc["end"] - HOUR - doc["issued"]) / 60000, 2),
             "actual": doc["actual"].get(fuel),
         }
-        for name in ("chronos", "weather", "hold", "iso"):
+        for name in ("chronos", "weather", "bolt", "timesfm", "hold", "iso"):
             values = doc["iso"] if name == "iso" else doc["models"].get(name, {})
             pred = values.get(fuel)
+            if name in ("timesfm", "bolt"):
+                row[name + "_revision"] = doc.get("competitorWeights", {}).get(name)
             row[name] = pred
             row[name + "_error"] = (
                 round(pred - row["actual"], 4)

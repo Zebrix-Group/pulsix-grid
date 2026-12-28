@@ -75,9 +75,15 @@ def load():
     import torch
 
     torch.set_num_threads(2)
-    return chronos.Chronos2Pipeline.from_pretrained(
+    base = chronos.Chronos2Pipeline.from_pretrained(
         str(root / "weights"), device_map="cpu", local_files_only=True
     )
+
+    if os.environ.get("GRID_COMPETITORS") == "1":
+        from research.models import MODELS, Ensemble
+
+        return Ensemble(base, {k: root / k for k in MODELS})
+    return base
 
 
 model = None
@@ -87,6 +93,16 @@ def handler(event, context):
     global model
     if model is None:
         model = load()
+    if event.get("validate"):
+        from research.engine import collect, predict
+
+        _, record = collect()
+        targets = predict(model, record)
+        return {
+            "models": list(targets[0]["models"]),
+            "targets": len(targets),
+            "series": list(record["inputs"]),
+        }
     result = run(Store(), model)
     print(json.dumps(result))
     return result
