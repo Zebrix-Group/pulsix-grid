@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, ArrowUpRight, MapPin, X } from "lucide-react";
 import { ct } from "./model.ts";
-import { ids, markets, market, region, regional } from "./region.ts";
+import { gridHref, ids, markets, market, region, regional } from "./region.ts";
 import "./research.css";
 
 const id = regional ? region : "ercot";
@@ -14,9 +14,7 @@ export function ForecastMarket() {
       aria-label="AI Forecast market"
       value={region}
       onChange={(e) =>
-        location.assign(
-          import.meta.env.BASE_URL + "?region=" + e.target.value + "&ai=1",
-        )
+        location.assign(gridHref({ region: e.target.value, ai: "1" }))
       }
     >
       {region === "national" && (
@@ -211,13 +209,7 @@ function Research({
       </div>
       <a
         className="models-link"
-        href={
-          import.meta.env.BASE_URL +
-          "?models=1&region=" +
-          region +
-          "&series=" +
-          fuel
-        }
+        href={gridHref({ models: "1", region, series: fuel })}
       >
         Explore forecasts vs actuals <ArrowUpRight size={16} />
       </a>
