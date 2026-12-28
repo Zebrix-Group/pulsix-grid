@@ -44,11 +44,10 @@ def fetch(fuel):
         "data[0]": "value",
         "sort[0][column]": "period",
         "sort[0][direction]": "desc",
-        "length": 4000,
+        "length": 5000 if fuel else 4000,
         "facets[respondent][]": CODES,
     }
-    if fuel:
-        params["facets[fueltype][]"] = ["SUN", "WND"]
+    # Wind, solar and intensity share the full fuel response and its cache.
     url = f"https://api.eia.gov/v2/electricity/rto/{route}/data/?" + urlencode(params, doseq=True)
     return parse(json.loads(download(url, 3_000_000, timeout=8))["response"]["data"], fuel)
 
@@ -74,6 +73,70 @@ class Report:
 
 balance = Report(False)
 generation = Report(True)
+
+
+# 2023 US utility-scale lb CO2/kWh from EIA FAQ 74. Convert to g CO2/kWh.
+FACTORS = {k: v * 453.59237 for k, v in {"COL": 2.31, "NG": 0.96, "OIL": 2.46}.items()}
+STORAGE = {"BAT", "PS", "OES", "UES"}
+NONCOMBUSTION = {"WND", "SUN", "WAT", "NUC", "WNB", "SNB"}
+
+
+def carbon_hours(data, codes, now):
+    """Estimate direct fossil CO2 per positive generation kWh, before interchange."""
+    mix = defaultdict(lambda: defaultdict(float))
+    common = None
+    for code in codes:
+        fuels = {k: v for (c, k), v in data.items() if c == code and k not in STORAGE}
+        # Some authorities do not break out oil or coal every hour. Require
+        # their regular streams and keep any intermittent fuel when reported.
+        required = {"NG", "SUN", "WND", "WAT", "NUC", "OTH"}
+        if code != "ISNE":
+            required.add("COL")
+        if code not in {"ISNE", "ERCO", "MISO"}:
+            required.add("OIL")
+        if code in {"CISO", "US48"}:
+            required.add("GEO")
+        if not required <= fuels.keys():
+            return []
+        ends = set.intersection(*(set(fuels[k]) for k in required))
+        common = ends if common is None else common & ends
+        for t in ends:
+            for k, readings in fuels.items():
+                mix[t][k] += max(0, readings.get(t, 0))
+
+    result = []
+    for t in sorted(common or ()):
+        if not now - 96 * HOUR < t <= now:
+            continue
+        row = mix[t]
+        mwh = sum(row.values())
+        unknown = sum(v for k, v in row.items() if k not in FACTORS and k not in NONCOMBUSTION)
+        if not mwh or mwh == unknown:
+            continue
+        kg = sum(v * FACTORS.get(k, 0) for k, v in row.items())
+        result.append(
+            {
+                "end": t,
+                "intensity": round(kg / mwh, 2),
+                "generationMWh": mwh,
+                "estimatedKg": round(kg, 2),
+                "unmodeledMWh": unknown,
+                "fossilMWh": sum(row[k] for k in FACTORS),
+            }
+        )
+    return result[-48:]
+
+
+def carbon():
+    data, checked, error = generation.read()
+    now = int(time.time() * 1000)
+    return {
+        "checked": checked,
+        "error": error,
+        "units": "gCO2/kWh",
+        "method": "EIA-930 positive generation, US 2023 fossil factors",
+        "areas": {k: carbon_hours(data, codes, now) for k, codes in AREAS.items()},
+    }
 
 
 def series(data, region, metric, now):
@@ -138,4 +201,8 @@ class Hourly:
 ADAPTERS = {k: Hourly(k) for k in HOURLY}
 EXAMPLES = {f"api/{k}/examples": k for k in HOURLY}
 MAPS = {f"data/{region}.json" for region in (*MARKETS, "national")}
-ROUTES = {"api/national": overview, **{"api/" + k: a.snapshot for k, a in ADAPTERS.items()}}
+ROUTES = {
+    "api/national": overview,
+    "api/carbon": carbon,
+    **{"api/" + k: a.snapshot for k, a in ADAPTERS.items()},
+}

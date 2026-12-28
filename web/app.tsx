@@ -50,6 +50,7 @@ import {
   market,
   region,
   switchRegion,
+  carbonView,
 } from "./region.ts";
 import {
   anchors,
@@ -91,6 +92,7 @@ import { catalog, initialCatalog } from "./layers/catalog.ts";
 import { layerId, syncLayers } from "./layers/render.ts";
 import "./theme.css";
 import { National } from "./National.tsx";
+import { Carbon } from "./Carbon.tsx";
 import { HourlyPanel } from "./HourlyPanel.tsx";
 import mark from "./pulsix-grid.svg?inline";
 document.title =
@@ -459,7 +461,7 @@ function GridApp() {
     [q, search] = useState("");
   const [light, theme] = useState(false),
     [left, L] = useState(innerWidth > 1050),
-    [right, R] = useState(innerWidth > 1050);
+    [right, R] = useState(innerWidth > 1050 || !!carbonView);
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
@@ -1367,6 +1369,7 @@ function GridApp() {
             if (innerWidth <= 1050) L(false);
           }}
         >
+          {!picked && <Carbon />}
           {picked ? (
             <>
               <button className="back" onClick={() => pick(undefined)}>

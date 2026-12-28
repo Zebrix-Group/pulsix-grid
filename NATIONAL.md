@@ -9,6 +9,19 @@
 3. Select the arrow beside a market or a market label on the map to explore its regional layers. Choose **National** in the header to return. Region changes reload the page and clear local imports.
 4. **National** in the market list restores all market and other plants, the high-voltage layer and the map extent. **Latest** returns the slider to the most recent report.
 
+## Carbon intensity
+
+Open the [comparison directly](http://127.0.0.1:4178/?region=national&carbon=latest). Selecting a market in this comparison opens its regional map with the same carbon hour selected, if available.
+
+Expand **Carbon intensity** in the national Markets panel to compare all seven markets at one UTC hour, or in the regional price or reports panel to inspect one area in local time. On a regional map close the selected asset first. Use the carbon slider to browse up to 48 observations. **Latest** restores the newest estimate. Fuel mixes often arrive a day after demand, so this history is independent of the map replay. The national panel uses the latest common hour within three hours of the latest Lower 48 observation. Otherwise it displays the latest Lower 48 hour with blanks for missing markets.
+
+This is a Pulsix estimate of **direct fossil CO₂ per kWh generated**. We use the [EIA-930 hourly generation mix](https://www.eia.gov/electricity/930-content/about.html) and [EIA's 2023 national utility-scale averages](https://www.eia.gov/tools/faqs/faq.php?id=74&t=11). Coal, gas and petroleum use 2.31, 0.96 and 2.46 lb CO₂/kWh respectively. Multiply by 453.59237 to convert to grams per kWh, numerically equal to kg per MWh. Multiply each factor by the corresponding MWh, sum the kg and divide by total included MWh. SPP combines both authorities before division. Lower 48 uses US48 independently.
+
+- Include positive reported output by fuel, omit standalone storage and ignore negative readings such as plant auxiliary loads. No emissions are assigned to wind, solar, hydro or nuclear. Integrated wind and solar storage follow their reported source.
+- **Unmodeled** is the share of generation without an assigned factor, including geothermal, other and unknown sources. It remains in the denominator and can bias the estimate low. Amber highlights shares of 10% or more. Actual fuels and plant efficiency vary. This metric excludes imported electricity, lifecycle emissions and upstream methane. It cannot establish marginal emissions, emissions avoided or a building's carbon footprint.
+- Require the regular fuel streams for each balancing authority. Include intermittent petroleum and coal reports where available. Missing required fuels, mismatched SPP hours and empty generation leave gaps. Estimates past 36 hours are highlighted and those at least 96 hours old are omitted.
+- `GET /api/carbon` returns `areas` keyed by the market IDs and `national`, with UTC hour ends in milliseconds, intensity in g CO₂/kWh, positive generation, modeled fossil generation, unmodeled MWh and estimated kg CO₂. Check `error` for a failed refresh and `checked` for the last successful fetch. The 15-minute cache is shared with wind and solar. No operator credentials are used.
+
 ## Data and limits
 
 - The [EIA Hourly Electric Grid Monitor](https://www.eia.gov/electricity/930-content/about.html) supplies UTC hour-ending observations. Average MW equals MWh divided by the one-hour interval. The national series uses US48 directly. The seven regional series use [balancing authority codes](markets.json). SPP requires both SWPP and SWPW for each hour. National demand includes loads outside these seven markets. The view excludes Alaska, Hawaii and U.S. territories.
