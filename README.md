@@ -65,6 +65,8 @@ Open **Layers → Grid forecast** in Live mode for hourly ERCOT demand, wind and
 
 ## Explore weather
 
+See the [offline Chronos-2 benchmark](benchmarks/README.md) and [Texas pilot results](benchmarks/RESULTS.md) for historical weather, solar generation and price forecasts.
+
 Try the [experimental storm impact outlook](IMPACT.md) under **National → Radar → Solar exposure → Grid impact**. Change the assumed reduction in solar output, inspect five-minute replacement ramps and compare a price stress scenario with public prices in ERCOT, MISO and SPP.
 
 Open **National → Radar** for a [local Lower 48 radar loop](http://127.0.0.1:4178/?region=national&radar=1). Press Play to replay up to an hour of NEXRAD scans. Choose Latest to see which solar sites may be in the next 30 minutes of a storm's path. Select a site to zoom in. These are experimental exposure estimates. Actual production and outages are unknown. Rebuild the national file with `uv run --locked --group build python prepare.py --region national` when upgrading an older checkout.
