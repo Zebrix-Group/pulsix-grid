@@ -84,17 +84,27 @@ function style(id: string, layer: Layer, live: boolean): LayerSpecification {
             ? 11
             : metric
               ? 9
-              : live && layer.id === spreadId
+              : layer.id === "interconnection-queues"
                 ? [
                     "interpolate",
                     ["linear"],
-                    ["abs", ["get", "value"]],
+                    ["sqrt", ["max", 0, ["get", "value"]]],
                     0,
-                    6,
-                    50,
-                    14,
+                    2,
+                    100,
+                    18,
                   ]
-                : 7,
+                : live && layer.id === spreadId
+                  ? [
+                      "interpolate",
+                      ["linear"],
+                      ["abs", ["get", "value"]],
+                      0,
+                      6,
+                      50,
+                      14,
+                    ]
+                  : 7,
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 1.5,
         },

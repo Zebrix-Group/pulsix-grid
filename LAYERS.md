@@ -149,6 +149,10 @@ const latestNorth: LiveAdapter = {
 };
 ```
 
+## Interconnection queues
+
+Run `uv run --locked --group build python interconnection_queues.py`, then choose **Add layer JSON** and pick `.cache/interconnection-queues.layer.json`. Each dot is a county, sized by the MW of active requests. Source: [Berkeley Lab, Queued Up](https://emp.lbl.gov/queues).
+
 ## Contribute a bundled layer
 
 1. Start an [issue](https://github.com/Zebrix-Group/pulsix-grid/issues) with the user question, provider, units, data rights and update strategy.

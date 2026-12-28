@@ -136,6 +136,17 @@ test("toggling and removing isolates map resources, even with a built-in name", 
   assert.equal(map.sources.size + map.layers.size + active.size, 0);
 });
 
+test("interconnection queue dots grow with MW and other layers keep a fixed size", () => {
+  const map = fakeMap();
+  let state = initialCatalog();
+  for (const id of ["interconnection-queues", "other"])
+    state = catalog(state, { type: "add", input: { ...example, id } });
+  syncLayers(map, new Map(), state.entries);
+  const radius = (id) => map.layers.get(layerId(id)).paint["circle-radius"];
+  assert.equal(radius("interconnection-queues")[0], "interpolate");
+  assert.equal(radius("other"), 7);
+});
+
 test("a failed layer rolls back its source and leaves other layers usable", () => {
   const map = fakeMap(),
     active = new Map();
