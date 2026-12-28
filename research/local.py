@@ -44,7 +44,21 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--region", choices=["ercot", *PAIRS, "all"], default="ercot")
-    region = parser.parse_args().region
+    parser.add_argument(
+        "--competitors", action="store_true", help="Include TimesFM 2.5 and Chronos-Bolt Small"
+    )
+    parser.add_argument(
+        "--intervals",
+        action="store_true",
+        help="Isolated local five-minute trial for MISO, SPP, CAISO or NYISO",
+    )
+    args = parser.parse_args()
+    if args.intervals:
+        from research.intervals import FIVE_MINUTE, collect
+
+        if args.region not in FIVE_MINUTE:
+            parser.error("Choose one of miso, spp, caiso or nyiso for --intervals")
+    region = args.region
     path = snapshot_download(
         "amazon/chronos-2",
         revision=REVISION,
@@ -53,6 +67,10 @@ def main():
     )
     torch.set_num_threads(2)
     pipe = chronos.Chronos2Pipeline.from_pretrained(path, device_map="cpu", local_files_only=True)
+    if args.competitors:
+        from research.models import local_models
+
+        pipe = local_models(pipe, snapshot_download)
     store = LocalStore(Path(".cache/research"))
 
     def publish(name, batch=None):
@@ -61,6 +79,9 @@ def main():
             f"research-{name}.json", store.read(f"public/{name}.json")
         )
 
+    if args.intervals:
+        print(run(store, pipe, collect(region, store)))
+        return
     if region in ("ercot", "all"):
         publish("ercot")
     if region != "ercot":

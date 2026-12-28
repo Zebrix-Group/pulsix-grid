@@ -217,3 +217,46 @@ def test_late_inference_cannot_issue(monkeypatch):
     with pytest.raises(ValueError, match="Delivery already began"):
         archive.run(store, None)
     assert not store.objects
+
+
+def test_competitors_must_share_prospective_hours():
+    earlier = issue(NOW)
+    earlier["targets"][0]["actual"] = {"solar": 10}
+    current = issue(NOW + HOUR)
+    x = current["targets"][0]
+    x.update(actual={"solar": 10})
+    x["models"].update(timesfm={"solar": 10}, bolt={"solar": 7})
+    board = engine.leaderboard([earlier, current])["solar"]
+    assert {r["n"] for r in board} == {1}
+    assert {r["model"]: r["mae"] for r in board} == {
+        "chronos": 1,
+        "weather": 1,
+        "timesfm": 0,
+        "bolt": 3,
+        "iso": 5,
+        "hold": 8,
+    }
+    current["issued"] = x["end"] - HOUR
+    assert all(r["n"] == 0 for r in engine.leaderboard([current])["solar"])
+    current["issued"] = NOW + HOUR
+    del x["models"]["bolt"]["solar"]
+    assert all(r["n"] == 0 for r in engine.leaderboard([current])["solar"])
+
+
+def test_competitor_exports():
+    from research.export import records
+
+    x = issue(NOW)["targets"][0]
+    x.update(
+        actual={"solar": 11},
+        observed=NOW + 3 * HOUR,
+        issued=NOW,
+        cutoff=NOW,
+        version=engine.VERSION,
+        isoUpdated=NOW,
+        competitorWeights={"timesfm": "google", "bolt": "amazon"},
+    )
+    x["models"].update(timesfm={"solar": 14}, bolt={"solar": 10})
+    row = next(r for r in records(x) if r["source"] == "solar")
+    assert (row["timesfm_error"], row["bolt_error"]) == (3, -1)
+    assert row["bolt_revision"] == "amazon"

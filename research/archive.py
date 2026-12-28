@@ -17,15 +17,26 @@ def payload(value):
 
 def summary(row):
     return {
-        name: row.get(name)
-        for name in ("hour", "cutoff", "issued", "isoUpdated", "fuelUpdated", "targets", "readAt")
+        "competitorWeights": row.get("competitorWeights", {}),
+        **{
+            name: row.get(name)
+            for name in (
+                "hour",
+                "cutoff",
+                "issued",
+                "isoUpdated",
+                "fuelUpdated",
+                "targets",
+                "readAt",
+            )
+        },
     }
 
 
 def update(archive, latest, rows, issue):
     # Join every overlapping target to the same observation. Never substitute a newer ISO forecast.
     version = issue.get("version", VERSION)
-    regional = version != VERSION
+    hourly = version != VERSION and issue.get("sampleMinutes") != 5
     records = [r for r in latest if issue["hour"] - 168 * HOUR < r["hour"] < issue["hour"]]
     records.append(summary(issue))
     for r in records:
@@ -33,7 +44,11 @@ def update(archive, latest, rows, issue):
             end = x["end"]
             if "actual" in x or end > issue["cutoff"]:
                 continue
-            values = rows.get(end) if regional else actual(rows, end, issue["readAt"])
+            values = (
+                rows.get(end)
+                if hourly
+                else actual(rows, end, issue["readAt"], list(x["models"]["chronos"]))
+            )
             if not values:
                 continue
             truth = archive.once(
@@ -44,7 +59,7 @@ def update(archive, latest, rows, issue):
                     "seen": issue["readAt"],
                     "published": issue["fuelUpdated"],
                     "samples": [values]
-                    if regional
+                    if hourly
                     else [rows[end - i * STEP] for i in reversed(range(12))],
                 },
             )
@@ -56,6 +71,7 @@ def update(archive, latest, rows, issue):
                 {
                     "version": version,
                     "market": issue.get("market", "ERCOT"),
+                    "competitorWeights": r.get("competitorWeights", {}),
                     "isoRetrieved": r.get("readAt"),
                     "issued": r["issued"],
                     "cutoff": r["cutoff"],
