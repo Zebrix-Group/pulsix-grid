@@ -44,6 +44,7 @@ export function switchRegion(value: string, carbonEnd?: number) {
     url.searchParams.set("carbon", String(carbonEnd));
   else url.searchParams.delete("carbon");
   const next = parseRegion(value);
+  url.searchParams.delete("radar");
   if (next === "texas") url.searchParams.delete("region");
   else url.searchParams.set("region", next);
   if (next === "national") {

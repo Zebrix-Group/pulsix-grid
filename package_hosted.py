@@ -59,6 +59,7 @@ def notices():
         "MISO public data https://www.misoenergy.org/markets-and-operations/rtdataapis/",
         "NOAA/NWS Aviation Weather Center METAR and NWS alerts and grid forecasts. https://www.weather.gov/disclaimer",
         "NOAA NCEI USCRN solar radiation. Diamond et al. (2013). https://www.ncei.noaa.gov/access/crn/products.html",
+        "Iowa Environmental Mesonet, Iowa State University · NEXRAD N0R https://mesonet.agron.iastate.edu/docs/nexrad_composites/",
     ]
     for folder, entry in json.loads(Path("package-lock.json").read_text())["packages"].items():
         if not folder or entry.get("dev"):
@@ -85,6 +86,7 @@ def build():
             "hosted.py",
             "server.py",
             "weather.py",
+            "radar.py",
             "forecast.py",
             "market_data.py",
             "direct.py",

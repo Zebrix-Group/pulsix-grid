@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 import direct
 import eia
+import radar
 import spp
 from miso import market
 from weather import paths as weather_paths
@@ -157,7 +158,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
             return self.send_error(403)
         path = self.path.split("?", 1)[0]
-        if path[1:] in weather_paths:
+        if path[1:].startswith(radar.PREFIX):
+            body = radar.get(path[1:])
+            if not body:
+                return self.send_error(404)
+            mime = "application/octet-stream"
+        elif path[1:] in weather_paths:
             body = weather.get(weather_paths[path[1:]])
             mime = "application/json"
         elif path[1:] in direct.ROUTES:
@@ -221,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
-        if path[1:] in eia.MAPS:
+        if path[1:] in eia.MAPS or path[1:].startswith(radar.PREFIX):
             self.send_header("Content-Encoding", "gzip")
         self.send_header(
             "Content-Security-Policy",

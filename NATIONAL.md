@@ -4,10 +4,14 @@
 
 ## Compare markets
 
-1. Use **Only** beside PJM to isolate its plants and hourly demand. Check ERCOT to add a second market. The [comparison URL](http://127.0.0.1:4178/?region=national&isos=texas,pjm) records the selection. On narrow screens open **Markets** first.
+1. Use **Only** beside PJM to isolate its plants and hourly demand. Check ERCOT to add a second market. The [comparison URL](http://127.0.0.1:4178/?region=national&isos=texas,pjm) records the selection. On narrow screens open **Layers** first.
 2. Move the slider to compare the same hour across markets. A missing report leaves the combined value blank. The separate Lower 48 total stays independent of the selected markets.
 3. Select the arrow beside a market or a market label on the map to explore its regional layers. Choose **National** in the header to return. Region changes reload the page and clear local imports.
 4. **National** in the market list restores all market and other plants, the high-voltage layer and the map extent. **Latest** returns the slider to the most recent report.
+
+## Radar and weather
+
+Select **Radar** to switch the timeline from hourly demand to five-minute radar scans. Choose **All plants** for geographic context or **Solar exposure** to explore sites near strong returns and possible arrivals through 30 minutes after the latest scan. See [weather sources, playback and limitations](WEATHER.md). The national **Weather** controls can also show station measurements and NWS alerts with either timeline.
 
 ## Carbon intensity
 

@@ -13,7 +13,7 @@ import {
   type WeatherLayer,
 } from "./weather.ts";
 
-import { weatherPath } from "./region.ts";
+import { weatherPath, region } from "./region.ts";
 const intervals = { stations: 300000, solar: 1800000, storms: 120000 };
 type Resource = keyof typeof intervals;
 function useFeed<T extends Observations | Storms>(
@@ -153,6 +153,19 @@ export function WeatherPanel({
       <summary>
         Weather <span>{active ? active + " on" : "NOAA"}</span>
       </summary>
+      {region === "national" ? (
+        <small>
+          Latest observations and alerts stay independent of playback. METAR
+          stations are sampled by 1° cell.
+        </small>
+      ) : (
+        <a
+          className="twinlink"
+          href={"?region=national&radar=1&isos=" + region}
+        >
+          Radar & solar exposure ↗
+        </a>
+      )}
       <div className="weather-options">
         {(Object.keys(metrics) as Metric[]).map((k) => (
           <button
@@ -237,12 +250,19 @@ export function WeatherPanel({
               {storm.layer.features.length > 0 && (
                 <Picker layer={storm.layer} inspect={inspect} />
               )}
-              {storm.unmapped.map((a) => (
-                <small key={a.id}>
-                  {a.event} · {a.area} · No map polygon · Ends by{" "}
-                  {timeLabel(a.expires)}
-                </small>
-              ))}
+              {!!storm.unmapped.length && (
+                <details>
+                  <summary>
+                    {storm.unmapped.length} without map polygons
+                  </summary>
+                  {storm.unmapped.map((a) => (
+                    <small key={a.id}>
+                      {a.event} · {a.area} · No map polygon · Ends by{" "}
+                      {timeLabel(a.expires)}
+                    </small>
+                  ))}
+                </details>
+              )}
             </>
           ) : (
             <small>
