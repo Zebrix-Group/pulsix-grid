@@ -12,7 +12,14 @@ import {
   Radar,
 } from "lucide-react";
 import { ForecastMarket } from "./AIForecast.tsx";
-import { ids, markets, switchRegion, carbonView, type ISO } from "./region.ts";
+import {
+  gridHref,
+  ids,
+  markets,
+  switchRegion,
+  carbonView,
+  type ISO,
+} from "./region.ts";
 import { comparison, selection, type Overview } from "./comparison.ts";
 import { display, type Grid } from "./model.ts";
 import { Trend } from "./HourlyPanel.tsx";
@@ -536,7 +543,7 @@ export function National() {
             <ForecastMarket />
             <a
               className="models-link"
-              href={import.meta.env.BASE_URL + "?models=1&region=national"}
+              href={gridHref({ models: "1", region: "national" })}
             >
               Explore model history <ArrowUpRight size={16} />
             </a>

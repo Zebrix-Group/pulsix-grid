@@ -49,6 +49,7 @@ import {
   stateCount,
   market,
   region,
+  gridHref,
   switchRegion,
   carbonView,
 } from "./region.ts";
@@ -1211,14 +1212,10 @@ function GridApp() {
           {(hosted || regional) && (
             <a
               className="tryDemo"
-              href={
-                base +
-                (regional
-                  ? "?region=" + region + (exampleMode ? "" : "&demo=1")
-                  : exampleMode
-                    ? ""
-                    : "?demo=1")
-              }
+              href={gridHref({
+                ...(regional && { region }),
+                ...(!exampleMode && { demo: "1" }),
+              })}
             >
               {exampleMode
                 ? "Synthetic twins · Exit demo"
@@ -1631,7 +1628,10 @@ function GridApp() {
           {hosted && (
             <>
               {" "}
-              · <a href={base + "notices.txt"}>Notices</a>
+              ·{" "}
+              <a href={base + "notices.txt"} target="_blank" rel="noreferrer">
+                Notices
+              </a>
             </>
           )}
         </p>

@@ -38,6 +38,20 @@ export const carbonView =
   typeof location === "undefined"
     ? null
     : new URLSearchParams(location.search).get("carbon");
+// Only opt-in pages can render in the homepage frame. Carry that flag across
+// full-page transitions without leaking the previous view's filters.
+export function gridHref(
+  view: Record<string, string>,
+  search = location.search,
+  base = import.meta.env.BASE_URL,
+) {
+  const params = new URLSearchParams(view);
+  if (new URLSearchParams(search).get("embed") === "1")
+    params.set("embed", "1");
+  else params.delete("embed");
+  return params.size ? base + "?" + params.toString() : base;
+}
+
 export function switchRegion(value: string, carbonEnd?: number) {
   const url = new URL(location.href);
   if (carbonEnd !== undefined)
