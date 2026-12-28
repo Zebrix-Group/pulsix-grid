@@ -15,11 +15,12 @@ def iso(t):
 
 
 def records(doc):
-    if doc["version"] != VERSION:
+    if doc["version"] != VERSION and not doc["version"].endswith("-v1"):
         raise ValueError("Unknown experiment version")
-    for fuel in FIELDS:
+    for fuel in FIELDS if doc["version"] == VERSION else doc["models"]["chronos"]:
         row = {
-            "market": "ERCOT",
+            "market": doc.get("market", "ERCOT"),
+            "iso_retrieved_utc": iso(doc.get("isoRetrieved")),
             "version": doc["version"],
             "source": fuel,
             "units": "MW",
@@ -30,13 +31,17 @@ def records(doc):
             "end_utc": iso(doc["end"]),
             "actual_seen_utc": iso(doc["observed"]),
             "lead_minutes": round((doc["end"] - HOUR - doc["issued"]) / 60000, 2),
-            "actual": doc["actual"][fuel],
+            "actual": doc["actual"].get(fuel),
         }
         for name in ("chronos", "weather", "hold", "iso"):
             values = doc["iso"] if name == "iso" else doc["models"].get(name, {})
             pred = values.get(fuel)
             row[name] = pred
-            row[name + "_error"] = round(pred - row["actual"], 4) if pred is not None else None
+            row[name + "_error"] = (
+                round(pred - row["actual"], 4)
+                if pred is not None and row["actual"] is not None
+                else None
+            )
         yield row
 
 

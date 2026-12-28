@@ -461,7 +461,7 @@ function GridApp() {
     [error, fail] = useState(""),
     [q, search] = useState("");
   const [light, theme] = useState(false),
-    [left, L] = useState(innerWidth > 1050 || (!regional && deepForecast)),
+    [left, L] = useState(innerWidth > 1050 || deepForecast),
     [right, R] = useState(innerWidth > 1050 || !!carbonView);
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
@@ -1186,7 +1186,7 @@ function GridApp() {
             if (innerWidth <= 1050) R(false);
           }}
         >
-          {!regional && !replay && (
+          {!replay && (
             <AIForecast
               focus={(value) => {
                 filterTech(value);

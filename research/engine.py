@@ -1,4 +1,4 @@
-"""Prospective ERCOT research. All times are UTC epoch milliseconds and power is MW."""
+"""Prospective grid research. All times are UTC epoch milliseconds and power is MW."""
 
 import json
 import math
@@ -180,7 +180,7 @@ def collect():
     }
 
 
-def solar_envelope(t, capacity):
+def solar_envelope(t, capacity, locations=SITES):
     # Approximate statewide daylight ceiling, not an estimate of measured irradiance.
     dt = datetime.fromtimestamp(t / 1000, UTC)
     day = (dt - datetime(dt.year, 1, 1, tzinfo=UTC)).total_seconds() / 86400
@@ -189,7 +189,7 @@ def solar_envelope(t, capacity):
     eq = 9.87 * math.sin(2 * b) - 7.53 * math.cos(b) - 1.5 * math.sin(b)
     dec = 23.44 * r * math.sin(b)
     values = []
-    for _, lon, lat in SITES.values():
+    for _, lon, lat in locations.values():
         h = ((day % 1) * 360 - 180 + lon + eq / 4) * r
         elevation = math.sin(lat * r) * math.sin(dec) + math.cos(lat * r) * math.cos(
             dec
@@ -202,20 +202,24 @@ def predict(pipeline, record):
     import numpy as np
     import torch
 
-    length = (record["ends"][-1] - record["cutoff"]) // STEP
+    regional = "locations" in record
+    step = HOUR if regional else STEP
+    samples = HOUR // step
+    fields = list(record["inputs"])
+    length = (record["ends"][-1] - record["cutoff"]) // step
 
     def array(series):
         return np.array(series, dtype=np.float32)
 
     def means(values):
         return [
-            round(float(np.mean(values[i : i + 12])), 3)
-            for i in range(length - STEPS * 12, length, 12)
+            round(float(np.mean(values[i : i + samples])), 3)
+            for i in range(length - STEPS * samples, length, samples)
         ]
 
     def run(wx):
         inputs = []
-        for k in FIELDS:
+        for k in fields:
             item = {"target": array(record["inputs"][k])}
             if wx:
                 for typ, key in [("past_covariates", "past"), ("future_covariates", "future")]:
@@ -230,11 +234,20 @@ def predict(pipeline, record):
                 batch_size=64,
             )
         result = {}
-        for k, pred in zip(FIELDS, q, strict=True):
+        for k, pred in zip(fields, q, strict=True):
             point = pred[0, :, 0].float().cpu().numpy()
             if len(point) != length or not np.isfinite(point).all():
                 raise ValueError("Invalid forecast")
-            if k == "solar":
+            if k == "solar" and regional:
+                # Hourly data lack a reliable capacity field. Constrain only full darkness.
+                for j in range(length):
+                    end = record["cutoff"] + (j + 1) * HOUR
+                    if not any(
+                        solar_envelope(end - d, 1, record["locations"])
+                        for d in (0, HOUR // 2, HOUR)
+                    ):
+                        point[j] = 0
+            elif k == "solar":
                 point = np.minimum(
                     point,
                     [
@@ -268,15 +281,15 @@ def actual(rows, end, as_of):
     return {k: round(statistics.mean(r[k] for r in points), 3) for k in FIELDS}
 
 
-def leaderboard(records):
+def leaderboard(records, fields=FIELDS, operators=("solar", "wind")):
     # One score per issue, first complete delivery hour only. Compare matched samples only.
     board = {}
-    for k in FIELDS:
-        names = ["chronos", "weather", "hold"] + (["iso"] if k in ("solar", "wind") else [])
+    for k in fields:
+        names = ["chronos", "weather", "hold"] + (["iso"] if k in operators else [])
         errors = {name: [] for name in names}
         for r in records:
             x = r["targets"][0]
-            if not x.get("actual") or r["issued"] >= x["end"] - HOUR:
+            if x.get("actual", {}).get(k) is None or r["issued"] >= x["end"] - HOUR:
                 continue
             preds = x["models"] | {"iso": x["iso"]}
             if any(preds.get(n, {}).get(k) is None for n in names):

@@ -90,3 +90,36 @@ def handler(event, context):
     result = run(Store(), model)
     print(json.dumps(result))
     return result
+
+
+def regional_handler(event, context):
+    """Run the six public EIA experiments. Validation performs inference without writes."""
+    from research.engine import predict
+    from research.regions import PAIRS, collect_all
+
+    global model
+    if model is None:
+        model = load()
+    results = {}
+    for region, batch in collect_all(list(PAIRS)):
+        try:
+            if event.get("validate"):
+                record = batch[1]
+                targets = predict(model, record)
+                results[region] = {
+                    "cutoff": record["cutoff"],
+                    "sites": len(record["weather"]["sites"]) if record["weather"] else 0,
+                    "series": list(targets[0]["models"]["chronos"]),
+                    "operators": [
+                        [k for k, v in t["iso"].items() if v is not None] for t in targets
+                    ],
+                    "models": list(targets[0]["models"]),
+                }
+            else:
+                results[region] = run(Store(), model, batch)
+        except Exception as exc:  # noqa: BLE001 - isolate regional failures and redact URLs
+            print("Region failed", region, type(exc).__name__)
+    print(json.dumps(results))
+    if results.keys() != PAIRS.keys():
+        raise ValueError("Regional research incomplete")
+    return results

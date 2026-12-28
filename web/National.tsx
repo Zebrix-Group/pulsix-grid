@@ -11,6 +11,7 @@ import {
   Layers3,
   Radar,
 } from "lucide-react";
+import { ForecastMarket } from "./AIForecast.tsx";
 import { ids, markets, switchRegion, carbonView, type ISO } from "./region.ts";
 import { comparison, selection, type Overview } from "./comparison.ts";
 import { display, type Grid } from "./model.ts";
@@ -532,6 +533,7 @@ export function National() {
                   map?.easeTo({ center: f.geometry.coordinates, zoom: 6 });
               }}
             />
+            <ForecastMarket />
             <Carbon />
             <small>Toggle plants and demand · Open map ↗</small>
             {ids.map((k) => (

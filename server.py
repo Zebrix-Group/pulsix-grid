@@ -166,8 +166,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path[1:] in weather_paths:
             body = weather.get(weather_paths[path[1:]])
             mime = "application/json"
-        elif path == "/api/research/ercot":
-            preview = CACHE / "research-ercot.json"
+        elif path[1:] in eia.RESEARCH:
+            region = path.split("/")[-1]
+            preview = CACHE / f"research-{region}.json"
             if not preview.is_file() or preview.is_symlink():
                 return self.send_error(404)
             body = preview.read_bytes()

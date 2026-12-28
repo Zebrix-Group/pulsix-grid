@@ -140,18 +140,32 @@ def test_dark_solar():
         assert engine.solar_envelope(t, 100) == expected
 
 
-def test_hosted_snapshot_fixed_read_only(monkeypatch):
+@pytest.mark.parametrize(
+    "region,label",
+    [
+        ("ercot", "ERCOT"),
+        ("miso", "MISO"),
+        ("spp", "SPP"),
+        ("pjm", "PJM"),
+        ("caiso", "CAISO"),
+        ("nyiso", "NYISO"),
+        ("isone", "ISO-NE"),
+    ],
+)
+def test_hosted_snapshot_fixed_read_only(monkeypatch, region, label):
     event = {
         "requestContext": {"http": {"method": "GET"}},
-        "rawPath": "/grid/map/api/research/ercot",
+        "rawPath": "/grid/map/api/research/" + region,
     }
     monkeypatch.delenv("GRID_RESEARCH_BUCKET", raising=False)
     assert hosted.handler(event, None)["statusCode"] == 404
     monkeypatch.setenv("GRID_RESEARCH_BUCKET", "test")
 
     def get_object(**options):
-        assert options == {"Bucket": "test", "Key": "public/ercot.json"}
-        return {"Body": io.BytesIO(b'{"version":"ercot-v1","market":"ERCOT"}')}
+        assert options == {"Bucket": "test", "Key": f"public/{region}.json"}
+        return {
+            "Body": io.BytesIO(json.dumps({"version": region + "-v1", "market": label}).encode())
+        }
 
     monkeypatch.setitem(
         sys.modules,
@@ -164,7 +178,9 @@ def test_hosted_snapshot_fixed_read_only(monkeypatch):
         SimpleNamespace(BotoCoreError=Exception, ClientError=Exception),
     )
     event["queryStringParameters"] = {"key": "private"}
-    assert json.loads(base64.b64decode(hosted.handler(event, None)["body"]))["market"] == "ERCOT"
+    assert json.loads(base64.b64decode(hosted.handler(event, None)["body"]))["market"] == label
+    label = "INVALID"
+    assert hosted.handler(event, None)["statusCode"] == 503
     event["rawPath"] += "/issues"
     assert hosted.handler(event, None)["statusCode"] == 404
 
