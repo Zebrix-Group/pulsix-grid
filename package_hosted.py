@@ -89,6 +89,7 @@ def build():
             "radar.py",
             "forecast.py",
             "market_data.py",
+            "readings.py",
             "direct.py",
             "market_reports.py",
             "eia.py",

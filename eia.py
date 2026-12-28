@@ -18,6 +18,7 @@ RESEARCH = {
     "api/research/" + ("ercot" if region == "texas" else region): market["label"]
     for region, market in MARKETS.items()
 }
+RESEARCH["api/research/caiso-5m"] = "CAISO"
 HOURLY = ("pjm", "nyiso", "caiso", "isone")
 CODES = [code for group in AREAS.values() for code in group]
 

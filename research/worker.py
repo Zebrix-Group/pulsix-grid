@@ -1,10 +1,8 @@
 """Scheduled research job. No API event can set model, source URL, bucket or object paths."""
 
-import hashlib
 import json
 import os
 import sys
-import zipfile
 from pathlib import Path
 
 import boto3
@@ -47,21 +45,18 @@ def load():
     # Pin the deployment binary, unpack once per warm runtime, no model hub or executable downloads.
     root = Path("/tmp") / os.environ["RUNTIME_SHA"]
     if not root.exists():
-        path = Path("/tmp/runtime.zip")
-        s3.download_file(
-            os.environ["ARTIFACTS"],
-            os.environ["RUNTIME_KEY"],
-            str(path),
-            ExtraArgs={"VersionId": os.environ["RUNTIME_VERSION"]},
+        from contextlib import closing
+
+        from research.runtime import install
+
+        response = s3.get_object(
+            Bucket=os.environ["ARTIFACTS"],
+            Key=os.environ["RUNTIME_KEY"],
+            VersionId=os.environ["RUNTIME_VERSION"],
         )
-        with path.open("rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() != os.environ["RUNTIME_SHA"]:
-                raise ValueError("Runtime digest mismatch")
-        temp = Path("/tmp/staging")
-        with zipfile.ZipFile(path) as z:
-            z.extractall(temp)
-        temp.rename(root)
-        path.unlink()
+        with closing(response["Body"]) as stream:
+            install(stream, root.parent, root.name)
+    sys.dont_write_bytecode = True
     sys.path.insert(0, str(root))
     os.environ.update(
         HF_HUB_OFFLINE="1",
@@ -109,7 +104,7 @@ def handler(event, context):
 
 
 def regional_handler(event, context):
-    """Run the six public EIA experiments. Validation performs inference without writes."""
+    """Run the six public EIA experiments and optional California trial. Validation performs inference without writes."""
     from research.engine import predict
     from research.regions import PAIRS, collect_all
 
@@ -117,7 +112,8 @@ def regional_handler(event, context):
     if model is None:
         model = load()
     results = {}
-    for region, batch in collect_all(list(PAIRS)):
+    trial = os.environ.get("GRID_CAISO_INTERVALS") == "1"
+    for region, batch in collect_all(list(PAIRS), trial=trial):
         try:
             if event.get("validate"):
                 record = batch[1]
@@ -136,6 +132,6 @@ def regional_handler(event, context):
         except Exception as exc:  # noqa: BLE001 - isolate regional failures and redact URLs
             print("Region failed", region, type(exc).__name__)
     print(json.dumps(results))
-    if results.keys() != PAIRS.keys():
+    if not PAIRS.keys() <= results.keys():
         raise ValueError("Regional research incomplete")
     return results

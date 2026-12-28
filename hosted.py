@@ -11,6 +11,7 @@ from pathlib import Path
 import direct
 import eia
 import radar
+import readings
 import spp
 from miso import market
 from server import ROOT, Cache
@@ -101,6 +102,12 @@ def handler(event, _context):
         body = weather.get(weather_paths[path])
         ext = "json"
         headers["cache-control"] = "public,max-age=30"
+    elif path in readings.ROUTES:
+        body = readings.get(path)
+        if not body:
+            return error(503)
+        ext = "json"
+        headers["cache-control"] = "public,max-age=60"
     elif path in eia.RESEARCH:
         region = path.split("/")[-1]
         if not os.environ.get("GRID_RESEARCH_BUCKET"):
@@ -112,10 +119,10 @@ def handler(event, _context):
             snapshot = boto3.client("s3").get_object(
                 Bucket=os.environ["GRID_RESEARCH_BUCKET"], Key=f"public/{region}.json"
             )
-            body = snapshot["Body"].read(300001)
+            body = snapshot["Body"].read(1600001)
             doc = json.loads(body)
             if (
-                len(body) > 300000
+                len(body) > 1600000
                 or doc.get("market") != eia.RESEARCH[path]
                 or doc.get("version") != region + "-v1"
             ):

@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 import direct
 import eia
 import radar
+import readings as interval_reports
 import spp
 from miso import market
 from weather import paths as weather_paths
@@ -165,6 +166,11 @@ class Handler(BaseHTTPRequestHandler):
             mime = "application/octet-stream"
         elif path[1:] in weather_paths:
             body = weather.get(weather_paths[path[1:]])
+            mime = "application/json"
+        elif path[1:] in interval_reports.ROUTES:
+            body = interval_reports.get(path[1:])
+            if not body:
+                return self.send_error(503)
             mime = "application/json"
         elif path[1:] in eia.RESEARCH:
             region = path.split("/")[-1]

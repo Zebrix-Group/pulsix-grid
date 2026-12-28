@@ -82,6 +82,41 @@ def update(archive, latest, rows, issue):
     return records
 
 
+def timeline(records, rows, fields, issue):
+    # Only observed production and issued forecasts cross this boundary.
+    # A historical line for context never adds a case to the prospective leaderboard.
+    def values(group):
+        return {k: group[k] for k in fields if group.get(k) is not None}
+
+    outcomes = {}
+    history = []
+    for record in records:
+        targets = []
+        for x in record["targets"]:
+            if "actual" in x:
+                outcomes[x["end"]] = values(x["actual"])
+            targets.append(
+                {
+                    "end": x["end"],
+                    "iso": values(x["iso"]),
+                    "models": {
+                        name: values(x["models"][name])
+                        for name in ("weather", "chronos", "bolt", "timesfm", "hold")
+                        if name in x["models"]
+                    },
+                }
+            )
+        history.append({"issued": record["issued"], "cutoff": record["cutoff"], "targets": targets})
+    five = issue.get("version", VERSION) == VERSION or issue.get("sampleMinutes") == 5
+    for end in sorted(rows):
+        if end % HOUR or end > issue["cutoff"] or end in outcomes:
+            continue
+        observed = actual(rows, end, issue["readAt"], fields) if five else rows[end]
+        if observed:
+            outcomes[end] = values(observed)
+    return {"issues": history, "observations": outcomes, "minutes": 5 if five else 60}
+
+
 def run(archive, model, batch=None):
     rows, record = batch if batch is not None else collect()
     version = record.get("version", VERSION)
@@ -121,6 +156,11 @@ def run(archive, model, batch=None):
         "source": issue.get("source", "ERCOT"),
         "renewableSource": issue.get("renewableSource"),
     }
+    public["timeline"] = timeline(records, rows, list(public["board"]), issue)
+    if region == "caiso-5m":
+        public["credit"] = (
+            "California ISO, Today's Outlook · https://www.caiso.com/todays-outlook/supply"
+        )
     archive.replace(version + "/state.json", {"records": records})
     archive.replace(f"public/{region}.json", public)
     return {

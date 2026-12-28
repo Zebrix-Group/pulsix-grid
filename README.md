@@ -65,7 +65,9 @@ Open **Layers → Grid forecast** in Live mode for hourly ERCOT demand, wind and
 
 ## Explore weather
 
-Open [AI Forecast](https://pulsixenergy.ai/grid/map/?ai=1) in any of the seven markets, or select a market from the [national map](https://pulsixenergy.ai/grid/map/?region=national). Compare Google TimesFM 2.5, Amazon Chronos-Bolt Small, Chronos-2 with and without weather, the last reading and available operator forecasts. Separate leaderboards score each series against subsequent actuals. The six markets outside ERCOT use delayed U.S. EIA-930 data. [Run the experiment locally and export results](research/README.md). See [local five-minute trials and account checks](research/INTERVALS.md).
+Open [AI Forecast](https://pulsixenergy.ai/grid/map/?ai=1) in any of the seven markets, or select a market from the [national map](https://pulsixenergy.ai/grid/map/?region=national). Compare Google TimesFM 2.5, Amazon Chronos-Bolt Small, Chronos-2 with and without weather, the last reading and available operator forecasts. Separate leaderboards score each series against subsequent actuals. The six markets outside ERCOT use delayed U.S. EIA-930 data. [Run the experiment locally and export results](research/README.md). See [five-minute trials and account checks](research/INTERVALS.md).
+
+Select **Explore forecasts vs actuals** in AI Forecast or **Explore model history** on the national map. Add `?models=1&region=national` to the viewer URL for the complete seven-market sum. Drill down by market, fuel, forecast horizon and model. Inspect the selected hour in UTC, download the visible series and compare signed errors as actuals arrive. The [model history guide](research/README.md#forecast-history) explains missing points and five-minute readings.
 
 See the [offline Chronos-2 benchmark](benchmarks/README.md) and [Texas pilot results](benchmarks/RESULTS.md) for historical weather, solar generation and price forecasts.
 

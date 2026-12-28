@@ -209,6 +209,18 @@ function Research({
         <h3>Model leaderboard</h3>
         <span>7 days · {count} matched</span>
       </div>
+      <a
+        className="models-link"
+        href={
+          import.meta.env.BASE_URL +
+          "?models=1&region=" +
+          region +
+          "&series=" +
+          fuel
+        }
+      >
+        Explore forecasts vs actuals <ArrowUpRight size={16} />
+      </a>
       <p>
         First full hour after each issue · mean absolute error in MW · lower is
         better

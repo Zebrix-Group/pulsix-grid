@@ -10,19 +10,8 @@ from http.client import HTTPException
 from urllib.request import Request, urlopen
 
 from forecast import ERCOT, HOUR, NWS, SITES, grid, location, stamp
+from readings import FIELDS, STEP, mix
 
-STEP = HOUR // 12
-FUELS = {
-    "solar": "Solar",
-    "wind": "Wind",
-    "gas": "Natural Gas",
-    "coal": "Coal and Lignite",
-    "nuclear": "Nuclear",
-    "hydro": "Hydro",
-    "other": "Other",
-}
-STORAGE = {"discharge": "Power Storage Discharging", "charge": "Power Storage Charging"}
-FIELDS = ["total", *FUELS, *STORAGE]
 STATIONS = ["KDFW", "KIAH", "KAUS", "KSAT", "KCRP", "KMAF", "KABI"]
 SKY = {"CLR": 0, "SKC": 0, "CAVOK": 0, "FEW": 19, "SCT": 44, "BKN": 75, "OVC": 100, "VV": 100}
 FACTORS = ("temperature", "windSpeed", "skyCover")
@@ -45,30 +34,6 @@ def read(url):
     )
     with urlopen(req, timeout=12) as f:
         return json.loads(f.read(6000000))
-
-
-def mix(doc, now):
-    rows = {}
-    updated = stamp(doc["lastUpdated"])
-    if not -60000 <= now - updated <= 20 * 60000:
-        raise ValueError("Expired fuel mix")
-    for day in doc["data"].values():
-        for date, r in day.items():
-            t = stamp(date)
-            if t > min(now, updated) or t % STEP:
-                continue
-            values = {k: (r.get(name) or {}).get("gen") for k, name in (FUELS | STORAGE).items()}
-            if not all(
-                type(x) in (int, float) and math.isfinite(x) and abs(x) < 150000
-                for x in values.values()
-            ):
-                continue
-            values["charge"] = abs(values["charge"])
-            values["total"] = sum(values[k] for k in FUELS)
-            rows[t] = values
-    if not rows or now - max(rows) > 20 * 60000:
-        raise ValueError("Missing recent generation")
-    return rows
 
 
 def weather_inputs(obs, sites, times, future):
@@ -160,7 +125,8 @@ def collect():
         raise ValueError("Generation gaps")
     future = list(range(cutoff + STEP, ends[-1] + STEP, STEP))
     sites = {n: docs[n] for n in SITES if docs[n]}
-    wx = weather_inputs(docs["obs"] or [], sites, times, future)
+    # The NWS array starts in this clock hour. Do not shift it across an older cutoff.
+    wx = weather_inputs(docs["obs"] or [], sites, times, future) if cutoff >= hour else None
     published, iso = docs["combine-wind-solar"] or (None, {})
     return rows, {
         "version": VERSION,

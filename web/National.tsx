@@ -534,6 +534,12 @@ export function National() {
               }}
             />
             <ForecastMarket />
+            <a
+              className="models-link"
+              href={import.meta.env.BASE_URL + "?models=1&region=national"}
+            >
+              Explore model history <ArrowUpRight size={16} />
+            </a>
             <Carbon />
             <small>Toggle plants and demand · Open map ↗</small>
             {ids.map((k) => (
