@@ -1,0 +1,121 @@
+.carbon {
+  background: var(--surf);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 11px;
+  margin: 6px 0 14px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.carbon summary {
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+  list-style: none;
+}
+.carbon summary::-webkit-details-marker {
+  display: none;
+}
+.carbon-name,
+.carbon-split,
+.carbon-kpi {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.carbon-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.carbon-name svg:first-child,
+.carbon a,
+.carbon-split button {
+  color: var(--accent);
+}
+.carbon-name svg:last-child {
+  margin-left: auto;
+}
+.carbon[open] .carbon-name svg:last-child {
+  transform: rotate(180deg);
+}
+.carbon-kpi {
+  color: var(--soft);
+  align-items: baseline;
+}
+.carbon-kpi b {
+  font: 600 22px var(--mono);
+  color: var(--accent);
+}
+.carbon .carbon-warn {
+  color: var(--gold);
+}
+.carbon-split {
+  margin-top: 8px;
+  justify-content: space-between;
+  color: var(--soft);
+}
+.carbon-split b,
+.carbon-compare b {
+  font: 600 12px var(--mono);
+}
+.carbon-split button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.carbon-history {
+  display: block;
+  width: 100%;
+  fill: var(--accent);
+  margin-top: 6px;
+}
+.carbon input[type="range"] {
+  width: 100%;
+  margin: 2px 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.carbon-compare {
+  border-block: 1px solid var(--border);
+  padding: 3px 0 6px;
+  margin-top: 8px;
+}
+.carbon-compare button {
+  display: grid;
+  grid-template-columns: 52px 1fr 36px 50px;
+  align-items: center;
+  width: 100%;
+  text-align: right;
+  min-height: 28px;
+  font-size: 11px;
+  color: var(--soft);
+  padding: 0;
+}
+.carbon-compare button:hover {
+  color: var(--accent);
+  background: var(--tint);
+}
+.carbon-compare button span:first-child {
+  text-align: left;
+}
+.carbon-track,
+.carbon-track span {
+  height: 5px;
+  border-radius: 4px;
+  background: var(--line);
+  display: block;
+}
+.carbon-track span {
+  background: var(--accent);
+}
+.grid .carbon p {
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: left;
+  margin: 9px 0;
+}
+.carbon a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

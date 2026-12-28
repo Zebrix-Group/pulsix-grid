@@ -34,8 +34,15 @@ export const stateCount =
 export const weatherPath = "api/weather/" + (regional ? region + "/" : "");
 export const market = region === "national" ? "National" : profile.market;
 export const spreadId = market.toLowerCase() + "-price-spread";
-export function switchRegion(value: string) {
+export const carbonView =
+  typeof location === "undefined"
+    ? null
+    : new URLSearchParams(location.search).get("carbon");
+export function switchRegion(value: string, carbonEnd?: number) {
   const url = new URL(location.href);
+  if (carbonEnd !== undefined)
+    url.searchParams.set("carbon", String(carbonEnd));
+  else url.searchParams.delete("carbon");
   const next = parseRegion(value);
   if (next === "texas") url.searchParams.delete("region");
   else url.searchParams.set("region", next);

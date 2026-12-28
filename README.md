@@ -24,6 +24,8 @@ Join the [Pulsix AI Discord](https://discord.gg/Z3UUyvvk7K) for community help. 
 
 The local viewer is read-only. The regional maps need no accounts, cloud infrastructure or customer files. EIA reports use a rate-limited public demo key by default. For regular use set `EIA_API_KEY` on the server. Optional campus scenes stay in browser memory. This prototype is for exploration, not operations, dispatch, billing, emergency decisions or interconnection studies.
 
+Compare [estimated carbon intensity](NATIONAL.md#carbon-intensity) across all seven markets and the Lower 48. Open the Carbon intensity panel to explore hourly generation estimates and the share of output without an emissions factor.
+
 ## Run from source
 
 Use Python 3.13 with uv, Node 24 and a browser with WebGL 2. From this directory run the following commands in order.

@@ -10,10 +10,11 @@ import {
   X,
   Layers3,
 } from "lucide-react";
-import { ids, markets, switchRegion, type ISO } from "./region.ts";
+import { ids, markets, switchRegion, carbonView, type ISO } from "./region.ts";
 import { comparison, selection, type Overview } from "./comparison.ts";
 import { display, type Grid } from "./model.ts";
 import { Trend } from "./HourlyPanel.tsx";
+import { Carbon } from "./Carbon.tsx";
 import mark from "./pulsix-grid.svg?inline";
 import "./national.css";
 
@@ -182,7 +183,7 @@ export function National() {
     [stamp, setStamp] = useState<number>(),
     [light, setLight] = useState(false);
   const [plant, inspect] = useState<Plant>(),
-    [expanded, setExpanded] = useState(false);
+    [expanded, setExpanded] = useState(!!carbonView);
   const rows = comparison(report, active);
   const row = rows.find((r) => r.t === stamp) ?? rows.at(-1);
   const all = active.length === ids.length && other;
@@ -367,6 +368,7 @@ export function National() {
             <button onClick={() => choose([])}>Clear</button>
           </div>
           <div className="us-options">
+            <Carbon />
             <small>Toggle plants and demand · Open map ↗</small>
             {ids.map((k) => (
               <div className="us-iso" key={k}>
