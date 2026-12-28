@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { Pause, Play, RadioTower } from "lucide-react";
+import { Impact } from "./Impact.tsx";
 import type { Map as MapView, CanvasSource, GeoJSONSource } from "maplibre-gl";
 import type { Grid } from "./model.ts";
 import {
@@ -381,6 +382,7 @@ export function Watch({ r, focus }: { r: Radar; focus: (h: Hit) => void }) {
             {r.hits.filter((h) => h.day).length} in daylight · Solar nameplate
             only. Generation and outages are unknown.
           </small>
+          <Impact radar={r} />
           <label className="us-check">
             <input
               type="checkbox"

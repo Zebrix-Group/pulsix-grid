@@ -1,0 +1,166 @@
+.national .us-list:has(.impact[open]) .us-options {
+  display: block;
+}
+.impact-open {
+  margin: 10px 0 2px;
+  width: 100%;
+  padding: 9px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.impact {
+  width: min(610px, 96vw);
+  max-width: 96vw;
+  max-height: 92dvh;
+  padding: 0 22px 20px;
+  background: var(--sub);
+  font-size: 13px;
+  scrollbar-width: thin;
+}
+.impact-heading,
+.price-title,
+.impact-tools,
+.impact-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.impact-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sub);
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.watch .impact-heading small {
+  font: 11px var(--mono);
+  color: var(--accent);
+  letter-spacing: 0.07em;
+}
+.impact-heading h2,
+.price-title h3 {
+  margin: 0;
+  text-align: left;
+}
+.impact-heading button {
+  padding: 8px;
+}
+.impact-tools {
+  margin: 14px 0;
+}
+.impact-tools label {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--soft);
+}
+.impact select {
+  max-width: none;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 12px;
+}
+.impact-tools select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.impact-stats {
+  margin: 12px 0;
+  padding: 12px;
+  background: var(--surface);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--soft);
+}
+.impact-stats strong {
+  display: block;
+  color: var(--accent);
+  font: 600 16px var(--mono);
+  margin-top: 4px;
+}
+.impact-stats i {
+  font: 11px var(--mono);
+  color: var(--text);
+}
+.impact table {
+  border-collapse: collapse;
+  width: 100%;
+  font: 12px var(--mono);
+  margin: 10px 0;
+}
+.impact td,
+.impact th {
+  text-align: right;
+  padding: 6px 3px;
+  border-bottom: 1px solid var(--border);
+}
+.impact th:first-child {
+  text-align: left;
+}
+.impact thead {
+  color: var(--muted);
+  font:
+    11px "Inter Variable",
+    sans-serif;
+}
+.impact .flag {
+  color: var(--gold);
+}
+.impact .elapsed {
+  color: var(--muted);
+}
+.impact .loss-bar {
+  float: left;
+  margin: 5px 0;
+  height: 5px;
+  background: var(--gold);
+  border-radius: 6px;
+}
+.impact > small {
+  line-height: 1.55;
+  margin-top: 8px;
+}
+.price-title {
+  margin: 16px 0 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 540px) {
+  .impact {
+    padding: 0 13px 16px;
+  }
+  .impact-stats,
+  .impact-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .impact-tools select {
+    font-size: 11px;
+    padding: 6px 2px;
+  }
+  .impact-tools label {
+    font-size: 10px;
+  }
+  .impact table {
+    font-size: 10px;
+  }
+  .impact .loss-bar {
+    display: none;
+  }
+  .impact th,
+  .impact td {
+    padding: 6px 1px;
+  }
+  .impact-heading h2 {
+    font-size: 18px;
+  }
+}

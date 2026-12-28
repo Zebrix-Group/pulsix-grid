@@ -6,6 +6,8 @@ In **National**, open **Weather** for the latest temperature, wind speed, solar 
 
 ## Radar and solar
 
+The [storm impact outlook](IMPACT.md) estimates hypothetical lost MW, energy and replacement ramps, with a separate price watch and reproducible evaluation instructions.
+
 Switch between **Solar exposure** for the watch list and **All plants** for the full generation fleet beneath the same radar loop. The inventory follows the selected markets in both modes.
 
 **National → Radar** loads up to 13 five-minute scans and keeps the last hour moving forward. Press Play, drag the slider, or select Latest. Gaps skip unavailable scans. The map follows the selected scan. The sidebar stays on the latest scan. Selecting a listed site returns to Latest and zooms in.
