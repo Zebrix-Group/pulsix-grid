@@ -65,6 +65,8 @@ Open **Layers → Grid forecast** in Live mode for hourly ERCOT demand, wind and
 
 ## Explore weather
 
+Open [AI Forecast](https://pulsixenergy.ai/grid/map/?ai=1) for hourly ERCOT generation forecasts with and without weather, ISO comparisons, and a leaderboard scored against subsequent actuals. [Run the experiment locally and export results](research/README.md).
+
 See the [offline Chronos-2 benchmark](benchmarks/README.md) and [Texas pilot results](benchmarks/RESULTS.md) for historical weather, solar generation and price forecasts.
 
 Try the [experimental storm impact outlook](IMPACT.md) under **National → Radar → Solar exposure → Grid impact**. Change the assumed reduction in solar output, inspect five-minute replacement ramps and compare a price stress scenario with public prices in ERCOT, MISO and SPP.

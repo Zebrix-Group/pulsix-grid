@@ -91,6 +91,7 @@ import { featuresOf, type Layer } from "./layers/sdk.ts";
 import { catalog, initialCatalog } from "./layers/catalog.ts";
 import { layerId, syncLayers } from "./layers/render.ts";
 import "./theme.css";
+import { AIForecast, deepForecast } from "./AIForecast.tsx";
 import { National } from "./National.tsx";
 import { Carbon } from "./Carbon.tsx";
 import { HourlyPanel } from "./HourlyPanel.tsx";
@@ -460,7 +461,7 @@ function GridApp() {
     [error, fail] = useState(""),
     [q, search] = useState("");
   const [light, theme] = useState(false),
-    [left, L] = useState(innerWidth > 1050),
+    [left, L] = useState(innerWidth > 1050 || (!regional && deepForecast)),
     [right, R] = useState(innerWidth > 1050 || !!carbonView);
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
@@ -1185,6 +1186,16 @@ function GridApp() {
             if (innerWidth <= 1050) R(false);
           }}
         >
+          {!regional && !replay && (
+            <AIForecast
+              focus={(value) => {
+                filterTech(value);
+                setV((prev) => ({ ...prev, plants: true }));
+                pick(undefined);
+                if (innerWidth <= 1050) L(false);
+              }}
+            />
+          )}
           {regional && (
             <small className="market-note">
               {region === "pjm"

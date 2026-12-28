@@ -1,6 +1,6 @@
 # Chronos-2 benchmark for Texas
 
-This experiment forecasts individual historical series at 15 and 30 minutes. The [results](RESULTS.md) score the 30-minute endpoint and check both intervals for upward price crossings. No model, raw observations or forecasts ship with the public viewer.
+This experiment forecasts individual historical series at 15 and 30 minutes. The [results](RESULTS.md) score the 30-minute endpoint and check both intervals for upward price crossings. The benchmark files stay offline. The [live research layer](../research/README.md) runs a separate prospective experiment.
 
 ## Inputs
 

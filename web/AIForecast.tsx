@@ -1,0 +1,339 @@
+import { useEffect, useRef, useState } from "react";
+import { Activity, ArrowUpRight, MapPin, X } from "lucide-react";
+import { ct } from "./model.ts";
+import "./research.css";
+
+const sources = {
+  total: "Total generation",
+  solar: "Solar",
+  wind: "Wind",
+  gas: "Natural gas",
+  coal: "Coal & lignite",
+  nuclear: "Nuclear",
+  hydro: "Hydro",
+  other: "Other",
+  discharge: "Storage discharge",
+  charge: "Storage charging",
+};
+type Fuel = keyof typeof sources;
+const filters: Partial<Record<Fuel, string>> = {
+  total: "",
+  solar: "Solar",
+  wind: "Wind",
+  gas: "Natural Gas",
+  coal: "Coal",
+  nuclear: "Nuclear",
+  hydro: "Hydroelectric",
+  discharge: "Batteries",
+  charge: "Batteries",
+};
+const models = {
+  weather: "Chronos-2 + weather",
+  chronos: "Chronos-2",
+  hold: "Last reading",
+  iso: "ERCOT",
+};
+type Model = keyof typeof models;
+type Values = Partial<Record<Fuel, number | null>>;
+type Target = {
+  end: number;
+  models: Partial<Record<Model, Values>>;
+  iso: Values;
+  actual?: Values;
+};
+type Issue = {
+  issued: number;
+  cutoff: number;
+  isoUpdated: number | null;
+  targets: Target[];
+};
+type Snapshot = {
+  market: string;
+  version: string;
+  latest: Issue;
+  recent: Issue[];
+  sites: number;
+  board: Record<Fuel, { model: Model; n: number; mae: number | null }[]>;
+};
+const fmt = (n?: number | null) =>
+  n == null ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+export const deepForecast =
+  new URLSearchParams(location.search).get("ai") === "1";
+const names: Model[] = ["weather", "chronos", "iso", "hold"];
+
+function Research({
+  data,
+  focus,
+}: {
+  data: Snapshot;
+  focus: (t: string) => void;
+}) {
+  const [fuel, select] = useState<Fuel>("solar");
+  const [step, choose] = useState(0);
+  const { latest, board, sites } = data;
+  const chosen = latest.targets[step];
+  const choices = names.filter(
+    (n) => n !== "iso" || ["solar", "wind"].includes(fuel),
+  );
+  const bars = choices.map((n) => ({
+    n,
+    v: (n === "iso" ? chosen.iso : chosen.models[n])?.[fuel],
+  }));
+  const peak = Math.max(1, ...bars.map((b) => b.v ?? 0));
+  const count = board[fuel][0]?.n ?? 0;
+  const plant = filters[fuel];
+  const recent = data.recent
+    .filter((r) => r.targets[0].actual)
+    .slice(-6)
+    .reverse();
+  const stale = Date.now() - latest.issued > 90 * 60000;
+  return (
+    <>
+      <div className="ai-meta">
+        {stale && <b>Stale forecast · </b>}Issued {ct(latest.issued, true)} · MW
+      </div>
+      <div className="ai-filter">
+        <select
+          aria-label="Generation source"
+          value={fuel}
+          onChange={(e) => select(e.target.value as Fuel)}
+        >
+          {Object.entries(sources).map(([id, label]) => (
+            <option value={id} key={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {plant !== undefined && (
+          <button onClick={() => focus(plant)}>
+            <MapPin size={15} />
+            {plant ? "Show plants" : "All plants"}
+          </button>
+        )}
+      </div>
+      <div className="ai-kicker">Delivery hour ending · Central time</div>
+      <div className="ai-tabs">
+        {latest.targets.map((t, i) => (
+          <button
+            key={t.end}
+            onClick={() => choose(i)}
+            aria-pressed={step === i}
+          >
+            {ct(t.end)}
+          </button>
+        ))}
+      </div>
+      <div className="ai-compare">
+        {bars.map(({ n, v }) => (
+          <div key={n} className={"ai-bar " + n}>
+            <span>{models[n]}</span>
+            <strong>
+              {fmt(v)}
+              {v != null && " MW"}
+            </strong>
+            <div>
+              <i style={{ width: ((v ?? 0) / peak) * 100 + "%" }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <p>
+        {sites ? (
+          <>
+            Weather uses temperature, wind and cloud cover at {sites} Texas
+            locations.
+          </>
+        ) : (
+          "Weather inputs incomplete. Weather run unavailable."
+        )}{" "}
+        {choices.includes("iso")
+          ? chosen.iso[fuel] == null
+            ? "ERCOT forecast unavailable at issue time."
+            : "ERCOT renewable potential can differ from dispatch."
+          : "No matching ERCOT generation forecast in this feed."}
+      </p>
+      <div className="ai-rule">
+        <h3>Model leaderboard</h3>
+        <span>7 days · {count} matched</span>
+      </div>
+      <p>
+        First full hour after each issue · mean absolute error in MW · lower is
+        better
+      </p>
+      {count > 0 ? (
+        <ol>
+          {board[fuel].map((row) => (
+            <li key={row.model}>
+              <span>{models[row.model]}</span>
+              <strong>{fmt(row.mae)} MW</strong>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="ai-wait">
+          Collecting actuals. Rankings start when all comparisons have a
+          complete delivery hour.
+        </div>
+      )}
+      {recent.length > 0 && (
+        <>
+          <h3>Forecasts vs actuals</h3>
+          <div className="ai-scroll">
+            <table>
+              <caption>
+                First full hour · MW · latest six complete observations
+              </caption>
+              <thead>
+                <tr>
+                  <th>Hour ending</th>
+                  <th>Weather¹</th>
+                  <th>Chronos-2</th>
+                  {choices.includes("iso") && <th>ERCOT</th>}
+                  <th>Actual</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map(({ targets: [t] }) => (
+                  <tr key={t.end}>
+                    <th>{ct(t.end, true)}</th>
+                    <td>{fmt(t.models.weather?.[fuel])}</td>
+                    <td>{fmt(t.models.chronos?.[fuel])}</td>
+                    {choices.includes("iso") && <td>{fmt(t.iso[fuel])}</td>}
+                    <td>{fmt(t.actual?.[fuel])}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p>¹ Chronos-2 with weather inputs.</p>
+        </>
+      )}
+      <details>
+        <summary>How to read these forecasts</summary>
+        <p>
+          ERCOT fuel mix through {ct(latest.cutoff, true)}.{" "}
+          {latest.isoUpdated && (
+            <>
+              ERCOT wind and solar outlook updated {ct(latest.isoUpdated, true)}
+              .{" "}
+            </>
+          )}
+          Weather from NOAA Aviation Weather Center and NWS.
+        </p>
+        <p>
+          Hourly means of twelve five-minute samples. Each source and total is
+          forecast independently. Total excludes storage and may differ from the
+          sum. Both solar models apply a daylight ceiling. The map filters Texas
+          plants by technology. No individual plant output is inferred.
+        </p>
+        <p>
+          Research only. Preliminary actuals and predictions are unsuitable for
+          dispatch, trading or settlement.
+        </p>
+        <a
+          href={import.meta.env.BASE_URL + "api/research/ercot"}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Open research snapshot ↗
+        </a>
+      </details>
+    </>
+  );
+}
+
+export function AIForecast({ focus }: { focus: (tech: string) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(
+    () => new URLSearchParams(location.search).get("ai") === "1",
+  );
+  const [data, setData] = useState<Snapshot>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    dialog.current?.showModal();
+    if (deepForecast) {
+      const url = new URL(location.href);
+      url.searchParams.delete("ai");
+      history.replaceState(history.state, "", url);
+    }
+    const stop = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(
+          import.meta.env.BASE_URL + "api/research/ercot",
+          {
+            signal: AbortSignal.any([stop.signal, AbortSignal.timeout(14000)]),
+          },
+        );
+        if (!response.ok) throw Error();
+        const d = await response.json();
+        if (
+          d?.market !== "ERCOT" ||
+          d.version !== "ercot-v1" ||
+          d.latest?.targets?.length !== 3 ||
+          !d.board?.solar
+        )
+          throw Error();
+        if (!stop.signal.aborted) {
+          setData(d);
+          setFailed(false);
+        }
+      } catch {
+        if (!stop.signal.aborted) setFailed(true);
+      }
+    }
+    void load();
+    const timer = setInterval(load, 180000);
+    return () => {
+      clearInterval(timer);
+      stop.abort();
+    };
+  }, [open]);
+  return (
+    <>
+      <button
+        className="ai-launch"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+      >
+        <Activity size={17} />
+        AI Forecast <small>Research</small>
+        <ArrowUpRight size={15} />
+      </button>
+      <dialog
+        className="ai-panel"
+        ref={dialog}
+        aria-labelledby="ai-title"
+        onClose={() => setOpen(false)}
+      >
+        <button
+          aria-label="Close AI Forecast"
+          className="close"
+          onClick={() => dialog.current?.close()}
+        >
+          <X size={22} />
+        </button>
+        <div className="ai-kicker">Pulsix Grid / ERCOT · Research</div>
+        <h2 id="ai-title">AI Forecast</h2>
+        {failed && (
+          <p role="status">
+            Forecast update unavailable.{" "}
+            {data ? "Last report shown." : "Retrying shortly."}
+          </p>
+        )}
+        {data ? (
+          <Research
+            data={data}
+            focus={(t) => {
+              dialog.current?.close();
+              focus(t);
+            }}
+          />
+        ) : (
+          !failed && <p role="status">Checking the latest model run…</p>
+        )}
+      </dialog>
+    </>
+  );
+}

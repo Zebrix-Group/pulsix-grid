@@ -3,6 +3,7 @@
 import base64
 import gzip
 import json
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -100,6 +101,28 @@ def handler(event, _context):
         body = weather.get(weather_paths[path])
         ext = "json"
         headers["cache-control"] = "public,max-age=30"
+    elif path == "api/research/ercot":
+        if not os.environ.get("GRID_RESEARCH_BUCKET"):
+            return error(404)
+        import boto3
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        try:
+            snapshot = boto3.client("s3").get_object(
+                Bucket=os.environ["GRID_RESEARCH_BUCKET"], Key="public/ercot.json"
+            )
+            body = snapshot["Body"].read(300001)
+            doc = json.loads(body)
+            if (
+                len(body) > 300000
+                or doc.get("market") != "ERCOT"
+                or doc.get("version") != "ercot-v1"
+            ):
+                return error(503)
+        except (BotoCoreError, ClientError, OSError, ValueError, AttributeError):
+            return error(503)
+        ext = "json"
+        headers["cache-control"] = "public,max-age=60"
     elif path in direct.ROUTES:
         body = direct.get(path, hosted=True)
         ext = "json"
