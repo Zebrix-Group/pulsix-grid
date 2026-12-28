@@ -24,8 +24,16 @@ The operator list does not change the [hourly EIA series](NATIONAL.md). Use a se
 Supply environment variables through the local server's secret manager or process environment before running `uv run --locked python server.py`. Restart after changing accounts. Keep this server on loopback. Anyone who can access it can read its normalized reports.
 
 - For PJM, use an authorized [Data Miner API](https://www.pjm.com/-/media/DotCom/etools/data-miner-2/data-miner-2-api-guide.ashx) subscription in `PJM_API_KEY`. The adapter requests `rt_unverified_fivemin_lmps`, `da_hrl_lmps` and `dispatched_reserves`.
-- For ISO-NE, set both `ISONE_API_USERNAME` and `ISONE_API_PASSWORD`. The adapter requests `fiveminutelmp/current/all` and `fiveminutereserveprice/current` over HTTPS. Day-ahead data still comes from the public report. Without both variables the viewer stays in archive mode.
+- For ISO-NE, use the local command below or supply both `ISONE_API_USERNAME` and `ISONE_API_PASSWORD` to the server process. Without both variables, `server.py` uses completed archive blocks.
 - The hosted handler ignores these variables. Credentials stay in request headers on the server. Never add them to client builds, URLs, screenshots or issue reports. The MIT license covers code. Confirm the operator's data terms and permission to redistribute before publishing reports. Follow [PJM website rules](https://www.pjm.com/markets-and-operations/etools/pjm-website).
+
+### Checking ISO New England locally
+
+After building the map, run `python isone_viewer.py` in a private terminal. Enter your [ISO Express](https://www.iso-ne.com/signup) email and password at the prompts. The password is hidden. Never pass it on the command line. Open the [local New England map](http://127.0.0.1:4197/?region=isone) and select a pricing location and a reserve area independently. Stop the server with Ctrl+C. After a rejected login, restart with corrected credentials.
+
+Use `python isone_viewer.py --check-only` to print coverage and UTC interval ends without starting the server. Code 0 requires all nine pricing locations matched to their delivery hour and three clearing prices in each of the [four reserve zones](https://www.iso-ne.com/isoexpress/web/reports/pricing/-/tree/ancillary-five-minute-rzpd). Both five-minute reports must be at most 15 minutes old. Code 1 means incomplete, delayed or failed reports. Code 2 means missing credentials. Missing MW stays blank. A reported zero is shown.
+
+The server requests [preliminary LMP](https://webservices.iso-ne.com/docs/v1.1/rest.fiveminutelmp.Type.current.all.html) and [preliminary reserve prices](https://webservices.iso-ne.com/docs/v1.1/rest.fiveminutereserveprice.Type.current.html) with type `prelim`. Day-ahead prices come from the public hourly file. The viewer shows completed intervals in Eastern time, refreshes every five minutes and flags failed or delayed reports. ISO Express access does not establish redistribution rights.
 
 ### Checking PJM locally
 

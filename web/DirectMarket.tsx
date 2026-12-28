@@ -32,7 +32,8 @@ function Operator({ data }: { data: Snapshot }) {
     );
   const problems = new Map<string, string[]>();
   const pjm = region === "pjm" && access === "account";
-  if (pjm) {
+  const ne = region === "isone" && access === "account";
+  if (pjm || ne) {
     for (const [label, report] of [
       ["Real-time", rt],
       ["Day-ahead", da],
@@ -51,6 +52,7 @@ function Operator({ data }: { data: Snapshot }) {
   return (
     <>
       {pjm && <small>PJM Data Miner · Internal use only</small>}
+      {ne && <small>ISO Express · Private session · Preliminary</small>}
       {Array.from(problems, ([issue, labels]) => (
         <small className="late" role="status" key={issue}>
           {labels.join(", ")} · {issue}
@@ -107,7 +109,8 @@ function Operator({ data }: { data: Snapshot }) {
       {archive ? (
         <p>
           Completed four-hour blocks only. Current prices and reserves require
-          local ISO-NE Web Services access.
+          local ISO-NE Web Services access. Run{" "}
+          <code>python isone_viewer.py</code> locally.
         </p>
       ) : (
         <>
@@ -162,6 +165,12 @@ function Operator({ data }: { data: Snapshot }) {
                 <small>
                   Preliminary dispatch. Areas can overlap. Shortage pricing does
                   not indicate a power outage.
+                </small>
+              )}
+              {ne && (
+                <small>
+                  Clearing prices and designated MW. Reserve areas can overlap.
+                  Select a reserve area separately from the pricing location.
                 </small>
               )}
               {ca && (

@@ -83,7 +83,11 @@ def caiso_report(kind, now):
 
 def isone_report(kind, east, authenticated):
     if authenticated and kind != "da":
-        path = "fiveminutelmp/current/all" if kind == "rt" else "fiveminutereserveprice/current"
+        path = (
+            "fiveminutelmp/prelim/current/all"
+            if kind == "rt"
+            else "fiveminutereserveprice/prelim/current"
+        )
         user = os.environ["ISONE_API_USERNAME"]
         password = os.environ["ISONE_API_PASSWORD"]
         auth = base64.b64encode(f"{user}:{password}".encode()).decode()
@@ -185,6 +189,7 @@ class Direct:
         self.next = 0
         self.history = {k: {} for k in KINDS}
         self.next_ca = 0
+        self.login_rejected = False
 
     def read(self, kind, now):
         try:
@@ -203,6 +208,17 @@ class Direct:
         except FAILURES:
             return {}, -1
 
+    def read_isone(self, now):
+        # The public day-ahead file needs no credentials. Stop on login rejection.
+        if self.login_rejected:
+            return {"rt": ({}, 401), "da": self.read("da", now), "reserves": ({}, 401)}
+        with ThreadPoolExecutor(1) as pool:
+            ahead = pool.submit(self.read, "da", now)
+            price = self.read("rt", now)
+            reserve = ({}, price[1]) if price[1] in (401, 403, 429) else self.read("reserves", now)
+            self.login_rejected = 401 in (price[1], reserve[1])
+            return {"rt": price, "da": ahead.result(), "reserves": reserve}
+
     def get(self):
         with self.lock:
             if time.monotonic() < self.next:
@@ -213,7 +229,10 @@ class Direct:
                 kinds = []
             elif self.access == "archive":
                 kinds.remove("reserves")
-            if self.market == "caiso" or not kinds:
+            if self.market == "isone" and self.access == "account":
+                reports_by_kind = self.read_isone(now)
+                results = [reports_by_kind[k] for k in kinds]
+            elif self.market == "caiso" or not kinds:
                 results = [self.read(k, now) for k in kinds]
             else:
                 with ThreadPoolExecutor(3) as pool:
@@ -221,6 +240,18 @@ class Direct:
             failed = set()
             issues = {}
             for kind, (result, status) in zip(kinds, results, strict=True):
+                if self.market == "isone" and self.access == "account" and status is not None:
+                    if status in (401, 403):
+                        self.history[kind].clear()
+                    if kind == "da":
+                        issues[kind] = "Could not load the public ISO-NE day-ahead file."
+                    else:
+                        issues[kind] = {
+                            401: "ISO-NE rejected authentication (401). Check credentials and restart.",
+                            403: "ISO-NE denied access (403). Check Web Services access.",
+                            429: "ISO-NE rate limit reached (429). Wait before retrying.",
+                            -1: "Could not retrieve or parse the ISO-NE report.",
+                        }.get(status, f"ISO-NE request failed (HTTP {status}).")
                 if self.market == "pjm" and status is not None:
                     if status in (401, 403):
                         self.history[kind].clear()
@@ -240,11 +271,14 @@ class Direct:
                     if now - 24 * HOUR < t <= allowed
                 }
             self.cached = snapshot(self.market, self.access, self.history, failed, now)
-            if self.market == "pjm" and self.access == "account":
+            if self.access == "account":
+                name = "PJM" if self.market == "pjm" else "ISO-NE"
                 for kind in kinds:
                     part = self.cached[kind]
                     if part["error"]:
-                        part["issue"] = issues.get(kind, "No matching PJM interval in this update.")
+                        part["issue"] = issues.get(
+                            kind, f"No matching {name} interval in this update."
+                        )
             self.next = time.monotonic() + (900 if self.access == "archive" else 240)
             return self.cached
 
