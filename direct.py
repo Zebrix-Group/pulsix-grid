@@ -211,11 +211,11 @@ class Direct:
     def read_isone(self, now):
         # The public day-ahead file needs no credentials. Stop on login rejection.
         if self.login_rejected:
-            return {"rt": ({}, 401), "da": self.read("da", now), "reserves": ({}, 401)}
+            return {"rt": ({}, None), "da": self.read("da", now), "reserves": ({}, None)}
         with ThreadPoolExecutor(1) as pool:
             ahead = pool.submit(self.read, "da", now)
             price = self.read("rt", now)
-            reserve = ({}, price[1]) if price[1] in (401, 403, 429) else self.read("reserves", now)
+            reserve = ({}, None) if price[1] in (401, 403, 429) else self.read("reserves", now)
             self.login_rejected = 401 in (price[1], reserve[1])
             return {"rt": price, "da": ahead.result(), "reserves": reserve}
 
@@ -230,6 +230,7 @@ class Direct:
             elif self.access == "archive":
                 kinds.remove("reserves")
             if self.market == "isone" and self.access == "account":
+                paused = self.login_rejected
                 reports_by_kind = self.read_isone(now)
                 results = [reports_by_kind[k] for k in kinds]
             elif self.market == "caiso" or not kinds:
@@ -271,6 +272,23 @@ class Direct:
                     if now - 24 * HOUR < t <= allowed
                 }
             self.cached = snapshot(self.market, self.access, self.history, failed, now)
+            if self.market == "isone" and self.access == "account":
+                if self.login_rejected:
+                    self.cached["loginRejected"] = True
+                if paused:
+                    issues["rt"] = issues["reserves"] = (
+                        "Sign-in paused after HTTP 401. Restart with your ISO Express credentials."
+                    )
+                elif reports_by_kind["rt"][1] in (401, 403, 429):
+                    status = reports_by_kind["rt"][1]
+                    issues["reserves"] = f"Skipped after the price request returned HTTP {status}."
+                if self.login_rejected or reports_by_kind["rt"][1] == 403:
+                    # A prior successful interval must not survive loss of account access.
+                    for key in ("rt", "reserves"):
+                        self.history[key].clear()
+                        self.cached[key] = {"end": None, "values": None, "error": True}
+                    if reports_by_kind["reserves"][1] == 401:
+                        issues["rt"] = "Prices cleared after reserve authentication failed."
             if self.access == "account":
                 name = "PJM" if self.market == "pjm" else "ISO-NE"
                 for kind in kinds:

@@ -115,6 +115,8 @@ def test_rejected_login_does_not_resubmit_password(monkeypatch, code):
     monkeypatch.setattr(direct, "fetch", reject)
     result = client.get()
     assert not result["da"]["error"]
+    assert result.get("loginRejected", False) == (code == 401)
+    assert "Skipped" in result["reserves"]["issue"]
     assert "dummy-secret" not in json.dumps(result)
     for kind in ("rt", "reserves"):
         assert str(code) in result[kind]["issue"]
@@ -122,8 +124,25 @@ def test_rejected_login_does_not_resubmit_password(monkeypatch, code):
             assert not result[kind]["values"]
     if code == 401:
         monkeypatch.setattr(direct.time, "monotonic", lambda: 10**15)
-        client.get()
+        paused = client.get()
+        assert "paused" in paused["rt"]["issue"]
+        assert not paused["da"]["error"]
     assert calls == ["rt"]
+
+
+def test_reserve_rejection_clears_private_prices_and_preserves_day_ahead(monkeypatch, capsys):
+    def reject(market, kind, now, authenticated):
+        if kind == "reserves":
+            raise HTTPError("https://example.invalid", 401, "dummy-secret", {}, io.BytesIO())
+        return sample(market, kind, now, authenticated)
+
+    monkeypatch.setattr(direct, "fetch", reject)
+    assert isone_viewer.verify() == 1
+    result = json.loads(direct.get("api/direct/isone", hosted=False))
+    assert result["loginRejected"]
+    assert not result["rt"]["values"] and not result["reserves"]["values"]
+    assert result["da"]["values"] and "cleared" in result["rt"]["issue"]
+    assert "sign-in paused" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("failure", ["late", "missing", "partial", "parse"])

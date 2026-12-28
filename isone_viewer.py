@@ -37,6 +37,9 @@ def verify():
     if data["access"] != "account":
         print("ISO Express authentication is unavailable.")
         return 2
+    if data.get("loginRejected"):
+        print("ISO Express sign-in paused (401). No automatic retries.")
+        print("Use the registered email and ISO Express password. Day-ahead prices are public.")
     ok = True
     for kind, label in (("rt", "Real-time"), ("reserves", "Reserves"), ("da", "Day-ahead")):
         report = data[kind]
@@ -59,6 +62,8 @@ def verify():
     expected = len(direct.reports.NE_RESERVES) * 3
     coverage = {(row["area"], row["product"]) for row in rows if row["price"] is not None}
     print(f"Reserve clearing prices - {len(coverage)} of {expected}")
+    if data.get("loginRejected"):
+        return 1
     if len(coverage) != expected or len(paired) != len(direct.reports.NE_ZONES):
         print("Partial coverage. Missing fields remain unavailable.")
         ok = False

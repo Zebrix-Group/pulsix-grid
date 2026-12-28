@@ -52,7 +52,13 @@ function Operator({ data }: { data: Snapshot }) {
   return (
     <>
       {pjm && <small>PJM Data Miner · Internal use only</small>}
-      {ne && <small>ISO Express · Private session · Preliminary</small>}
+      {ne && (
+        <small>
+          {data.loginRejected
+            ? "ISO Express · Sign-in paused"
+            : "ISO Express · Private viewer · Preliminary"}
+        </small>
+      )}
       {Array.from(problems, ([issue, labels]) => (
         <small className="late" role="status" key={issue}>
           {labels.join(", ")} · {issue}
