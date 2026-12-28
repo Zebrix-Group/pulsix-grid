@@ -1,6 +1,12 @@
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Activity, ChevronRight, House, Building2 } from "lucide-react";
-import { intervalTime, delayed, usage, type MeterTwin } from "./meter.ts";
+import {
+  intervalRows,
+  intervalTime,
+  delayed,
+  usage,
+  type MeterTwin,
+} from "./meter.ts";
 
 const fmt = (n: number) =>
   n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -72,6 +78,63 @@ export function Portfolio({
     </section>
   );
 }
+// Table adapted from FlashBoard ResultView. Copyright (c) 2026 Flashboard contributors.
+// MIT license, see LICENSE. Reuse the trace values, including the combined estimate flags.
+const readings = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
+const Intervals = memo(function Intervals({
+  day,
+  channel,
+  result,
+}: {
+  day: MeterTwin["meter"]["days"][number];
+  channel: number;
+  result: ReturnType<typeof usage>;
+}) {
+  const [open, setOpen] = useState(false);
+  const label =
+    day.date + " · " + (channel < 0 ? "All meters" : "M" + (channel + 1));
+  return (
+    <details
+      className="intervals"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>Interval data · {result.kw.length} readings</summary>
+      {open && (
+        <div
+          key={label}
+          tabIndex={0}
+          role="region"
+          aria-label={label + " interval data"}
+        >
+          <table>
+            <caption>{label} · 15 min</caption>
+            <thead>
+              <tr>
+                <th scope="col">Start</th>
+                <th scope="col">Avg kW</th>
+                <th scope="col">Import kWh</th>
+                <th scope="col">Quality</th>
+              </tr>
+            </thead>
+            <tbody>
+              {intervalRows(day, result).map((row, i) => (
+                <tr key={i}>
+                  <th scope="row">{row.start}</th>
+                  <td>{readings.format(row.kw)}</td>
+                  <td>{readings.format(row.kwh)}</td>
+                  <td className={row.quality === "Estimated" ? "warn" : ""}>
+                    {row.quality}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
+  );
+});
+
 export function MeterPanel({
   t,
   zoom,
@@ -86,7 +149,7 @@ export function MeterPanel({
   const d = m.days.find((x) => x.date === date) ?? m.days[0];
   const trend = m.days.map((x) => ({ day: x, ...usage(x, channel) })).reverse();
   const maxDaily = Math.max(...trend.map((x) => x.kwh), 1);
-  const u = usage(d, channel),
+  const u = useMemo(() => usage(d, channel), [d, channel]),
     at = index !== undefined && index < u.kw.length ? index : u.peakIndex;
   return (
     <section className="meterView">
@@ -199,6 +262,7 @@ export function MeterPanel({
         </span>{" "}
         · Interval start
       </p>
+      <Intervals day={d} result={u} channel={channel} />
       {d.channels.length > 1 && (
         <div>
           {d.channels.map((c, i) => (

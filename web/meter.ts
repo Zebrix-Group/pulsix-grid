@@ -105,3 +105,13 @@ export function usage(day: Day, channel = -1) {
     estimated,
   };
 }
+
+// Preserve elapsed order: on a fall-back day two starts share the same clock time.
+export function intervalRows(day: Day, result: ReturnType<typeof usage>) {
+  return result.kw.map((kw, i) => ({
+    start: intervalTime(day, i),
+    kw,
+    kwh: kw / 4, // Mean power over a quarter hour.
+    quality: result.estimated.has(i) ? "Estimated" : "Actual",
+  }));
+}
