@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+import readings
 from forecast import stamp
 from research import account_mix, archive, engine
 from research import intervals as feeds
@@ -42,15 +43,15 @@ def test_spp_two_balancing_authorities_complete_only():
 
 def test_california_fold_and_gap():
     rows = [
-        {"Time": f"{h:02}:{m:02}", **dict.fromkeys(feeds.CA, 1)}
+        {"Time": f"{h:02}:{m:02}", **dict.fromkeys(readings.CA, 1)}
         for h in [0, 1, 1, 2]
         for m in range(0, 60, 5)
     ]
-    result = feeds.california(rows, date(2026, 11, 1))
+    result = readings.california(rows, date(2026, 11, 1))
     assert len(result) == 48 and result[T]["hydro"] == 2
     del rows[2]
     with pytest.raises(ValueError):
-        feeds.california(rows, date(2026, 11, 1))
+        readings.california(rows, date(2026, 11, 1))
 
 
 def test_new_york_keeps_dual_fuel_and_fold():

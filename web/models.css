@@ -1,0 +1,371 @@
+.grid.models-page {
+  overflow: auto;
+  display: block;
+  background: #050b09;
+  --soft: #c3d4cc;
+  --muted: #93aa9e;
+  --hair: 1px solid var(--line);
+  color: var(--text);
+}
+.models-page nav,
+.models-page main {
+  max-width: 1580px;
+  padding: 0 3%;
+  margin: auto;
+}
+.models-page nav {
+  display: flex;
+  align-items: center;
+  gap: 34px;
+  height: 62px;
+  border-bottom: var(--hair);
+}
+.models-page nav > a {
+  text-decoration: none;
+  color: var(--soft);
+  font-weight: 550;
+}
+.models-page nav > a.brand {
+  font-size: 21px;
+  font-weight: 720;
+  letter-spacing: -0.7px;
+  color: var(--text);
+  gap: 9px;
+}
+.models-page nav > span {
+  display: grid;
+  align-items: center;
+  height: 100%;
+  font-weight: 650;
+  border-bottom: 3px solid var(--accent);
+  padding-top: 3px;
+}
+.models-page nav > a:hover {
+  color: var(--accent);
+}
+.models-page .mdownload {
+  margin-left: auto;
+  padding: 8px 14px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.models-page .mdownload:hover {
+  background: var(--tint);
+}
+.mtitle,
+.mperiod {
+  display: flex;
+  align-items: center;
+}
+.mtitle {
+  justify-content: space-between;
+  margin: 25px 0 20px;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.models-page h1,
+.models-page h2 {
+  margin: 0;
+  font-weight: 675;
+  letter-spacing: -0.04em;
+}
+.models-page h1 {
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.2;
+}
+.models-page h2 {
+  font-size: 22px;
+}
+.models-page small {
+  font: 12px var(--mono);
+  letter-spacing: 0;
+  margin-left: 10px;
+}
+.mperiod {
+  border: 1px solid #4c665c;
+  border-radius: 7px;
+}
+.mperiod button {
+  border-radius: 5px;
+  padding: 9px 22px;
+  font-size: 14px;
+}
+.mperiod button[aria-pressed="true"] {
+  color: #03120a;
+  background: var(--accent);
+}
+.mfilters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+.mfilters label {
+  font-size: 13px;
+  color: var(--soft);
+}
+.mfilters select {
+  margin: 6px 0 0;
+  width: 100%;
+  max-width: none;
+  display: block;
+  border: 1px solid #466354;
+  border-radius: 6px;
+  background: #0c1612;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.mnote,
+.models-page footer,
+.mvisual .mreadout p {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.mnote button {
+  color: var(--accent);
+}
+.mnote b,
+.mnote span {
+  color: #ffbc70;
+}
+.mvisual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  gap: 24px;
+  margin: 22px 0;
+}
+.mvisual section,
+.mplot {
+  min-width: 0;
+}
+.mplot svg {
+  display: block;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.mplot text {
+  font-size: 12px;
+  fill: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.mlegend,
+.mlegend label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.mlegend {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 19px;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.mlegend input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+}
+.mvisual i {
+  display: inline-block;
+  height: 3px;
+  width: 21px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.mvisual .mreadout {
+  border-left: var(--hair);
+  padding: 2px 0 0 22px;
+}
+.mvisual .mreadout > span {
+  font-size: 13px;
+  color: var(--soft);
+}
+.mvisual .mreadout h2 {
+  font: 600 22px var(--mono);
+  margin: 6px 0 11px;
+}
+.models-page table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font: 12px/1.4 var(--mono);
+  white-space: nowrap;
+  color: var(--text);
+}
+.models-page :is(th, td) {
+  text-align: right;
+  padding: 9px 10px;
+  border-bottom: 1px solid #19362b;
+}
+.models-page th {
+  font:
+    550 12px "Inter Variable",
+    sans-serif;
+  color: var(--soft);
+}
+.models-page :is(th, td):first-child {
+  text-align: left;
+}
+.mvisual :is(td, th) {
+  padding: 8px 3px;
+}
+.mvisual td:first-child {
+  font:
+    500 12px "Inter Variable",
+    sans-serif;
+}
+.mvisual td i {
+  width: 13px;
+  margin-right: 7px;
+}
+.mvisual td:nth-child(3) {
+  color: var(--accent);
+}
+.mscroll {
+  overflow: auto;
+  max-height: 420px;
+  margin-top: 12px;
+  scrollbar-width: thin;
+}
+.mscroll th {
+  position: sticky;
+  top: 0;
+  background: #12251d;
+  color: var(--text);
+  font-size: 13px;
+}
+.mscroll button {
+  font-weight: 500;
+}
+.mscroll tbody tr {
+  cursor: pointer;
+}
+.mscroll tbody tr:hover {
+  background: var(--surf);
+}
+.mscroll tr[data-active="true"] {
+  background: var(--tint);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.mscroll th:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.mscroll th:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.models-page footer {
+  padding-bottom: 30px;
+}
+@media (max-width: 990px) {
+  .mvisual {
+    grid-template-columns: 1fr;
+  }
+  .mvisual .mreadout {
+    border: 0;
+    border-top: var(--hair);
+    padding: 14px 0 0;
+  }
+  .mvisual .mreadout h2 {
+    font-size: 18px;
+  }
+  .mfilters {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .mvisual {
+    gap: 15px;
+  }
+  .mlegend {
+    justify-content: start;
+  }
+}
+@media (max-width: 620px) {
+  .models-page nav {
+    gap: 15px;
+    height: 56px;
+    font-size: 12px;
+  }
+  .models-page nav > a.brand {
+    display: flex;
+    font-size: 16px;
+    gap: 4px;
+  }
+  .models-page .brand img {
+    width: 25px;
+  }
+  .mdownload span {
+    display: none;
+  }
+  .models-page .mdownload {
+    padding: 6px;
+  }
+  .mperiod button {
+    padding: 6px 17px;
+  }
+  .mfilters select {
+    font-size: 12px;
+    padding: 9px 4px;
+  }
+  .mfilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mplot text {
+    font-size: 10px;
+  }
+  .mlegend {
+    font-size: 11px;
+    gap: 9px 11px;
+  }
+  .mlegend i {
+    width: 10px;
+  }
+  .mtitle {
+    margin: 18px 0 14px;
+  }
+  .mvisual td:first-child {
+    font-size: 11px;
+  }
+  .mvisual td {
+    font-size: 11px;
+  }
+  .models-page main {
+    padding: 0 4%;
+  }
+  .models-page .brand {
+    white-space: nowrap;
+  }
+}
+
+.models-page main {
+  background: transparent;
+}
+.mvisual .mreadout {
+  min-width: 0;
+}
+.mvisual .mreadout table {
+  white-space: normal;
+}
+.mvisual .mreadout :is(td, th):not(:first-child) {
+  white-space: nowrap;
+}
+.mvisual section {
+  padding: 0;
+}
+@media (max-width: 480px) {
+  .models-page nav > a.brand {
+    display: flex !important;
+  }
+  .models-page .mlegend {
+    justify-content: flex-start;
+  }
+}

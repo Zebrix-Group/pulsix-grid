@@ -17,6 +17,7 @@ import miso
 import spp
 from forecast import HOUR, NWS, location, stamp
 from market_data import ERRORS, download, number
+from readings import STEP, california_days
 from research.engine import FACTORS, REVISION, SKY, STEPS, clock, read
 
 # Each station pairs with the NWS cell at the named place in its market profile.
@@ -312,7 +313,7 @@ def prepare(region, generation, balance, obs, points, renew, hour, checked):
     }
 
 
-def collect_all(regions):
+def collect_all(regions, trial=False):
     hour = clock() // HOUR * HOUR
     try:
         generation = eia.fetch(True)
@@ -331,3 +332,54 @@ def collect_all(regions):
             yield m, prepare(m, generation, balance, reports, points[m], renew[m], hour, checked)
         except ERRORS as exc:
             print("Skipped", m, type(exc).__name__)
+
+    if trial and "caiso" in regions:
+        try:
+            now = clock()
+            rows = {t: r for t, r in california_days(now).items() if t <= now and r["total"] > 0}
+            if not rows or now - max(rows) > 1800000:
+                raise ValueError("California data delayed")
+            yield "caiso-5m", prepare_intervals("caiso", rows, hour, reports, points["caiso"], None)
+        except ERRORS as exc:
+            print("Skipped California trial", type(exc).__name__)
+
+
+def prepare_intervals(region, rows, hour, reports, points, renew):
+    cutoff = max(rows)
+    checked = clock()
+    # SPP's rolling report initially supplies two hours. Accumulate up to one day.
+    times = list(range(max(min(rows), cutoff - 287 * STEP), cutoff + STEP, STEP))
+    if len(times) < 18 or sum(t in rows for t in times) < len(times) * 0.95:
+        raise ValueError("Insufficient five-minute history")
+    ends = [hour + (i + 2) * HOUR for i in range(STEPS)]
+    wx = weather(
+        region,
+        reports,
+        points,
+        list(range(times[0], ends[-1] + STEP, STEP)),
+        cutoff,
+        hour,
+    )
+    return rows, {
+        "version": region + "-5m-v1",
+        "market": eia.MARKETS[region]["label"],
+        "source": "Operator 5-minute",
+        "sampleMinutes": 5,
+        "weights": REVISION,
+        "hour": hour,
+        "cutoff": cutoff,
+        "ends": ends,
+        "readAt": clock(),
+        "fuelUpdated": checked,
+        "isoUpdated": None,
+        "renewableSource": RENEWABLES.get(region) if renew is not None else None,
+        "iso": [
+            dict(zip(("wind", "solar"), renew.get(t, (None, None)), strict=True))
+            if renew is not None and region in RENEWABLES
+            else {}
+            for t in ends
+        ],
+        "weather": wx,
+        "locations": sites(region),
+        "inputs": {k: [rows.get(t, {}).get(k) for t in times] for k in rows[cutoff]},
+    }

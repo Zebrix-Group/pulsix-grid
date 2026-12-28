@@ -80,7 +80,7 @@ def main():
         )
 
     if args.intervals:
-        print(run(store, pipe, collect(region, store)))
+        publish(region + "-5m", collect(region, store))
         return
     if region in ("ercot", "all"):
         publish("ercot")

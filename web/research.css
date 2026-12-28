@@ -246,3 +246,17 @@ select.ai-market {
     font-size: 13px;
   }
 }
+
+.models-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 8px 0;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.models-link:hover {
+  text-decoration: underline;
+}

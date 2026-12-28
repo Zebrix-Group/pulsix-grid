@@ -91,6 +91,7 @@ import { featuresOf, type Layer } from "./layers/sdk.ts";
 import { catalog, initialCatalog } from "./layers/catalog.ts";
 import { layerId, syncLayers } from "./layers/render.ts";
 import "./theme.css";
+import { Models } from "./Models.tsx";
 import { AIForecast, deepForecast } from "./AIForecast.tsx";
 import { National } from "./National.tsx";
 import { Carbon } from "./Carbon.tsx";
@@ -1773,5 +1774,11 @@ function GridApp() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  region === "national" ? <National /> : <GridApp />,
+  new URLSearchParams(location.search).get("models") === "1" ? (
+    <Models />
+  ) : region === "national" ? (
+    <National />
+  ) : (
+    <GridApp />
+  ),
 );

@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 import hosted
+from readings import FUELS
 from research import archive, engine
 from research.engine import FIELDS, HOUR, STEP
 
@@ -105,7 +106,7 @@ def test_only_matched_first_hour_is_ranked():
 
 def test_fuel_mix_storage_and_time():
     date = datetime.fromtimestamp(NOW / 1000, UTC).isoformat()
-    readings = {v: {"gen": 10} for v in engine.FUELS.values()}
+    readings = {v: {"gen": 10} for v in FUELS.values()}
     readings.update(
         {
             "Power Storage": {"gen": -7},

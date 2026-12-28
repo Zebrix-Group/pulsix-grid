@@ -10,11 +10,11 @@ import miso
 import spp
 from forecast import stamp
 from market_data import download, number
+from readings import california_days, power
 from research import engine, regions
 from research.engine import HOUR, STEP, clock
 
 FIVE_MINUTE = ("miso", "spp", "caiso", "nyiso")
-PACIFIC = ZoneInfo("America/Los_Angeles")
 EASTERN = ZoneInfo("America/New_York")
 MISO = {
     "Coal": "coal",
@@ -34,20 +34,6 @@ NY = {
     "Wind": "wind",
     "Hydro": "hydro",
 }
-CA = {
-    "Solar": "solar",
-    "Wind": "wind",
-    "Geothermal": "geothermal",
-    "Biomass": "biomass",
-    "Biogas": "biogas",
-    "Small hydro": "hydro",
-    "Large Hydro": "hydro",
-    "Natural Gas": "gas",
-    "Coal": "coal",
-    "Nuclear": "nuclear",
-    "Other": "other",
-    "Batteries": "storage",
-}
 SPP = {
     "Coal": "coal",
     "Diesel Fuel Oil": "oil",
@@ -61,20 +47,6 @@ SPP = {
     "Other": "other",
     "Energy Storage": "storage",
 }
-
-
-def power(raw, mapping):
-    # Sum only domestic supply. Split net storage by direction, never include it in generation.
-    grouped = defaultdict(float)
-    for source, target in mapping.items():
-        value = number(raw[source])
-        if target == "storage":
-            grouped["charge"] += max(0, -value)
-            grouped["discharge"] += max(0, value)
-        else:
-            grouped[target] += max(0, value)
-            grouped["total"] += max(0, value)
-    return dict(grouped)
 
 
 def vertical(entries, mapping):
@@ -110,20 +82,6 @@ def new_york(rows):
         return int(dt.timestamp() * 1000)
 
     return vertical(((end(r), r["Fuel Category"], r["Gen MW"]) for r in rows), NY)
-
-
-def california(rows, day):
-    # A dated file plus the position in the sequence disambiguates both fall-back hours.
-    start = int(datetime.combine(day, datetime.min.time(), PACIFIC).timestamp() * 1000)
-    data = {}
-    for i, r in enumerate(rows):
-        t = start + i * STEP
-        local = datetime.fromtimestamp(t / 1000, PACIFIC)
-        if local.date() != day or local.strftime("%H:%M") != r["Time"]:
-            raise ValueError("Out of sequence California intervals")
-        if all(r[k] not in ("", None) for k in CA):
-            data[t + STEP] = power(r, CA)
-    return data
 
 
 def plains(rows):
@@ -162,17 +120,15 @@ def fetch(region, now):
             for area in spp.AREAS
             for r in spp.report(f"generation-mix-historical?path=/{area}/GenMix2Hour_{area}.csv")
         )
-    if region not in ("caiso", "nyiso"):
+    if region == "caiso":
+        return california_days(now)
+    if region != "nyiso":
         raise ValueError("Private or unknown region")
-    today = datetime.fromtimestamp(now / 1000, PACIFIC if region == "caiso" else EASTERN).date()
+    today = datetime.fromtimestamp(now / 1000, EASTERN).date()
     rows = {}
     for day in (today - timedelta(days=1), today):
-        if region == "caiso":
-            url = f"https://www.caiso.com/outlook/history/{day:%Y%m%d}/fuelsource.csv"
-            rows.update(california(csv_rows(url), day))
-        else:
-            url = f"https://mis.nyiso.com/public/csv/rtfuelmix/{day:%Y%m%d}rtfuelmix.csv"
-            rows.update(new_york(csv_rows(url)))
+        url = f"https://mis.nyiso.com/public/csv/rtfuelmix/{day:%Y%m%d}rtfuelmix.csv"
+        rows.update(new_york(csv_rows(url)))
     return rows
 
 
@@ -196,42 +152,11 @@ def collect(region, store):
     now = clock()
     hour = now // HOUR * HOUR
     rows = series(region, store, now)
-    cutoff = max(rows)
-    checked = clock()
-    # SPP's rolling report initially supplies two hours. Accumulate up to one day.
-    times = list(range(max(min(rows), cutoff - 287 * STEP), cutoff + STEP, STEP))
-    if len(times) < 18 or sum(t in rows for t in times) < len(times) * 0.95:
-        raise ValueError("Insufficient five-minute history")
-    ends = [hour + (i + 2) * HOUR for i in range(engine.STEPS)]
-    wx = regions.weather(
+    return regions.prepare_intervals(
         region,
+        rows,
+        hour,
         regions.observations(list(regions.PAIRS[region].values())),
         regions.forecasts(region, hour),
-        list(range(times[0], ends[-1] + STEP, STEP)),
-        cutoff,
-        hour,
+        None if region == "caiso" else regions.renewable(region, hour),
     )
-    renew = regions.renewable(region, hour)
-    return rows, {
-        "version": region + "-5m-v1",
-        "market": regions.eia.MARKETS[region]["label"],
-        "source": "Operator 5-minute",
-        "sampleMinutes": 5,
-        "weights": engine.REVISION,
-        "hour": hour,
-        "cutoff": cutoff,
-        "ends": ends,
-        "readAt": clock(),
-        "fuelUpdated": checked,
-        "isoUpdated": None,
-        "renewableSource": regions.RENEWABLES.get(region),
-        "iso": [
-            dict(zip(("wind", "solar"), renew.get(t, (None, None)), strict=True))
-            if region in regions.RENEWABLES
-            else {}
-            for t in ends
-        ],
-        "weather": wx,
-        "locations": regions.sites(region),
-        "inputs": {k: [rows.get(t, {}).get(k) for t in times] for k in rows[cutoff]},
-    }
