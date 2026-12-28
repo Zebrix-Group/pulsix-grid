@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { usage, parsePortfolio, intervalTime } from "../web/meter.ts";
+import {
+  usage,
+  parsePortfolio,
+  intervalTime,
+  intervalRows,
+} from "../web/meter.ts";
 test("coincident campus peak and distinct estimated slots", () => {
   const d = {
     channels: [
@@ -49,4 +54,42 @@ test("Central time fall-back hour, missing slots and duplicate keys", () => {
   assert.throws(() => run([doc, doc]));
   day.channels[0].kwh.pop();
   assert.throws(() => run());
+});
+
+test("interval table follows the selected channel, date and Central clock changes", () => {
+  const day = {
+    date: "2026-11-01",
+    start: Date.parse("2026-11-01T05:00:00Z"),
+    channels: [0, 1, 2].map((k) => ({
+      kwh: Array(100).fill(k),
+      estimated: k === 2 ? [8] : [4],
+    })),
+  };
+  const all = intervalRows(day, usage(day));
+  const third = intervalRows(day, usage(day, 2));
+  assert.equal(all.length, 100);
+  assert.equal(all[4].quality, "Estimated");
+  assert.equal(all[4].kw, 12);
+  assert.deepEqual(third[4], {
+    start: intervalTime(day, 4),
+    kw: 8,
+    kwh: 2,
+    quality: "Actual",
+  });
+  assert.notEqual(third[4].start, third[8].start);
+  assert.equal(third[8].quality, "Estimated");
+  assert.equal(
+    third.reduce((sum, r) => sum + r.kwh, 0),
+    usage(day, 2).kwh,
+  );
+  const spring = {
+    date: "2026-03-08",
+    start: Date.parse("2026-03-08T06:00:00Z"),
+    channels: [{ kwh: Array(92).fill(0), estimated: [] }],
+  };
+  const rows = intervalRows(spring, usage(spring));
+  assert.equal(rows.length, 92);
+  assert.match(rows[8].start, /^03:00 /);
+  assert.equal(rows[8].kwh, 0);
+  assert.equal(rows[8].quality, "Actual");
 });

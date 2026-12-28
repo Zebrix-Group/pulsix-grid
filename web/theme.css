@@ -1185,6 +1185,53 @@ dialog h2 {
 .readout {
   font: 11px var(--mono);
 }
+.intervals {
+  margin: 8px 0;
+  font-size: 12px;
+}
+.intervals summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+.intervals > div {
+  max-height: min(16rem, 26dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.intervals table {
+  width: 100%;
+  font-size: 11px;
+  text-align: right;
+  border-spacing: 0;
+}
+.intervals caption {
+  padding: 6px;
+  color: var(--soft);
+}
+.intervals th,
+.intervals td {
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.intervals th:first-child {
+  text-align: left;
+}
+.intervals thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.intervals tbody th {
+  font-weight: 400;
+  color: var(--soft);
+}
+.intervals tbody tr:hover {
+  background: var(--tint);
+}
 .breakdown {
   padding: 5px 0;
   border-bottom: 1px solid var(--border);
