@@ -166,6 +166,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path[1:] in weather_paths:
             body = weather.get(weather_paths[path[1:]])
             mime = "application/json"
+        elif path == "/api/research/ercot":
+            preview = CACHE / "research-ercot.json"
+            if not preview.is_file() or preview.is_symlink():
+                return self.send_error(404)
+            body = preview.read_bytes()
+            mime = "application/json"
         elif path[1:] in direct.ROUTES:
             body = direct.get(path[1:], hosted=False)
             mime = "application/json"

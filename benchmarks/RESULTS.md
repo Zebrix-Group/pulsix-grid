@@ -2,7 +2,7 @@
 
 **Test solar in parallel with the existing viewer before considering a production change. Keep the latest price as the point baseline.** The model helped most when solar output changed quickly. Price spike detection missed too many events and raised too many false alarms for operational alerts.
 
-The [protocol and inputs](README.md) cover 2,664 hourly origins per series across January, April, July and October 2026. Each of the 13,320 forecasts used only its own previous 72 hours. Weather, generation and prices were independent experiments. All metrics below are from archived observations. They assume instant data availability and include subsequent revisions. No production forecasts or alerts use these weights.
+The [protocol and inputs](README.md) cover 2,664 hourly origins per series across January, April, July and October 2026. Each of the 13,320 forecasts used only its own previous 72 hours. Weather, generation and prices were independent experiments. All metrics below are from archived observations. They assume instant data availability and include subsequent revisions. The [live research layer](../research/README.md) separately evaluates these weights against prospective observations. These benchmark scores do not enter its leaderboard.
 
 ## Thirty-minute mean absolute error
 

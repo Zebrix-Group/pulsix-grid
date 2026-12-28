@@ -1,0 +1,92 @@
+"""Scheduled research job. No API event can set model, source URL, bucket or object paths."""
+
+import hashlib
+import json
+import os
+import sys
+import zipfile
+from pathlib import Path
+
+import boto3
+from botocore.exceptions import ClientError
+
+from research.archive import payload, run
+
+s3 = boto3.client("s3")
+bucket = os.environ["ARCHIVE"]
+
+
+class Store:
+    def read(self, key):
+        try:
+            return json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
+                return None
+            raise
+
+    def write(self, key, value, **kwargs):
+        s3.put_object(
+            Bucket=bucket, Key=key, ContentType="application/json", Body=payload(value), **kwargs
+        )
+
+    def once(self, key, value):
+        try:
+            self.write(key, value, IfNoneMatch="*")
+            return value
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] != "PreconditionFailed":
+                raise
+            return self.read(key)
+
+    def replace(self, key, value):
+        self.write(key, value)
+
+
+def load():
+    # Pin the deployment binary, unpack once per warm runtime, no model hub or executable downloads.
+    root = Path("/tmp") / os.environ["RUNTIME_SHA"]
+    if not root.exists():
+        path = Path("/tmp/runtime.zip")
+        s3.download_file(
+            os.environ["ARTIFACTS"],
+            os.environ["RUNTIME_KEY"],
+            str(path),
+            ExtraArgs={"VersionId": os.environ["RUNTIME_VERSION"]},
+        )
+        with path.open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != os.environ["RUNTIME_SHA"]:
+                raise ValueError("Runtime digest mismatch")
+        temp = Path("/tmp/staging")
+        with zipfile.ZipFile(path) as z:
+            z.extractall(temp)
+        temp.rename(root)
+        path.unlink()
+    sys.path.insert(0, str(root))
+    os.environ.update(
+        HF_HUB_OFFLINE="1",
+        HF_HUB_DISABLE_PROGRESS_BARS="1",
+        HF_HOME="/tmp/hf",
+        OMP_NUM_THREADS="2",
+        OPENBLAS_NUM_THREADS="1",
+        TORCH_HOME="/tmp/torch",
+    )
+    import chronos
+    import torch
+
+    torch.set_num_threads(2)
+    return chronos.Chronos2Pipeline.from_pretrained(
+        str(root / "weights"), device_map="cpu", local_files_only=True
+    )
+
+
+model = None
+
+
+def handler(event, context):
+    global model
+    if model is None:
+        model = load()
+    result = run(Store(), model)
+    print(json.dumps(result))
+    return result
