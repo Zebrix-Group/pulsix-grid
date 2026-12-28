@@ -55,7 +55,7 @@ export function farms(grid: Grid) {
   return sites;
 }
 
-export function daylight(at: number, lon: number, lat: number) {
+export function sunHeight(at: number, lon: number, lat: number) {
   // Approximate solar elevation, including the equation of time. Exclude twilight.
   const day = (at - Date.UTC(new Date(at).getUTCFullYear(), 0, 1)) / 86400000;
   const r = Math.PI / 180,
@@ -65,9 +65,12 @@ export function daylight(at: number, lon: number, lat: number) {
   const dec = 23.44 * r * Math.sin(b);
   return (
     Math.sin(lat * r) * Math.sin(dec) +
-      Math.cos(lat * r) * Math.cos(dec) * Math.cos(h) >
-    Math.sin(5 * r)
+    Math.cos(lat * r) * Math.cos(dec) * Math.cos(h)
   );
+}
+
+export function daylight(at: number, lon: number, lat: number) {
+  return sunHeight(at, lon, lat) > Math.sin(Math.PI / 36);
 }
 
 export function motion(previous: Frame, latest: Frame) {
@@ -77,6 +80,10 @@ export function motion(previous: Frame, latest: Frame) {
     now = latest.cells;
   const eta = new Uint8Array(now.length),
     origins = new Int32Array(now.length);
+  // A bit per five-minute endpoint, so a departing cell releases its MW.
+  // Unmatched echoes persist for this scenario only. ETA still requires motion.
+  const footprint = new Uint8Array(now.length);
+  const moved = new Uint8Array(now.length);
   let tracked = 0;
   // Match echo patterns independently in local tiles. Require several returns,
   // overlap in both directions and a plausible ground speed (≤120 km/h).
@@ -129,11 +136,13 @@ export function motion(previous: Frame, latest: Frame) {
       tracked++;
       for (const p of pixels) {
         if (now[p] < strong) continue;
+        moved[p] = 1;
         for (let m = 1; m <= 30; m++) {
           const a = (p % width) + Math.round((dx * m) / gap),
             b = Math.floor(p / width) + Math.round((dy * m) / gap);
           if (a < 0 || a >= width || b < 0 || b >= height) break;
           const q = b * width + a;
+          if (m % 5 === 0) footprint[q] |= 1 << (m / 5 - 1);
           if (!eta[q] || m < eta[q]) {
             eta[q] = m;
             origins[q] = p;
@@ -141,7 +150,9 @@ export function motion(previous: Frame, latest: Frame) {
         }
       }
     }
-  return { eta, origins, tracked };
+  for (let p = 0; p < now.length; p++)
+    if (now[p] >= strong && !moved[p]) footprint[p] |= 63;
+  return { eta, origins, tracked, footprint };
 }
 export function outlook(frames: Frame[], clock: number) {
   const latest = frames.at(-1);
