@@ -15,9 +15,11 @@ import {
 import type { Utilities } from "../Utilities.tsx";
 import { ColumnLayer, NightLayer } from "./layers.ts";
 import {
+  beyond,
   measures,
   owners,
   plantColumns,
+  taller,
   utilityColumns,
   type MeasureId,
 } from "./columns.ts";
@@ -42,6 +44,24 @@ export function country(map: MapView, duration = 2600) {
     pitch: width < 760 ? 34 : 44,
     bearing: 0,
     duration,
+    essential: false,
+  });
+}
+/** The two states beyond the Lower 48, with room for the panel below them. */
+const far = {
+  Alaska: { center: [-152, 57.5], low: 48, zoom: 3.5, pitch: 36 },
+  Hawaii: { center: [-157.4, 19.7], low: 16.6, zoom: 6.1, pitch: 40 },
+} as const;
+function visit(map: MapView, name: keyof typeof far) {
+  const { center, low, zoom, pitch } = far[name];
+  const { clientWidth: width } = map.getContainer();
+  map.flyTo({
+    // The panel is taller on phones.
+    center: [center[0], width < 760 ? low : center[1]],
+    zoom: zoom + Math.min(0, Math.log2(width / 800)),
+    pitch,
+    bearing: 0,
+    duration: 2600,
     essential: false,
   });
 }
@@ -130,6 +150,15 @@ export function Globe({
   }>();
   const [ground, setGround] = useState<"loading" | "ready" | "none">("loading");
   const [open, setOpen] = useState(false);
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const look = () => setAway(beyond(map.getCenter().wrap().lng));
+    look();
+    map.on("moveend", look);
+    return () => {
+      map.off("moveend", look);
+    };
+  }, [map]);
   const label = useRef<HTMLDivElement>(null);
   const { data, enabled, picked, results, areas } = utilities;
   const [measure, setMeasure] = useState<MeasureId>("energy");
@@ -320,6 +349,11 @@ export function Globe({
               {markets[id].label}
             </button>
           ))}
+          {(Object.keys(far) as (keyof typeof far)[]).map((name) => (
+            <button key={name} onClick={() => visit(map, name)}>
+              {name}
+            </button>
+          ))}
           <button
             className="scene-key"
             aria-expanded={open}
@@ -350,6 +384,13 @@ export function Globe({
             </button>
           )}
         </div>
+        {!companies && away && (
+          <p>
+            {output
+              ? "Alaska and Hawaii have no hourly reports, so no output is estimated there."
+              : `Plant columns in Alaska and Hawaii are drawn ${taller} times taller than elsewhere, because the plants are smaller.`}
+          </p>
+        )}
         {!companies && estimating.on && (
           <p role="status">{estimating.status}</p>
         )}
@@ -386,10 +427,11 @@ export function Globe({
                   ? "Gold columns are plants associated with this utility. The raised area shows its reporting counties or service area. Height there has no meaning."
                   : output
                     ? "Column height is an estimate, not a reading of any plant. Each grid operator reports hourly generation by fuel. That total is shared across its plants of the same fuel by size, and never above nameplate. Width shows size. Plants whose fuel was not reported have no column, and storage sits flat while it charges."
-                    : `Column height is ${solar ? "solar " : ""}nameplate MW, colored by market.`}{" "}
-              Lines are 230 kV and above, with no live flow shown. The dark side
-              is in night. Raised radar shows echo strength, not storm altitude.
-              Stars and shooting stars are decoration.
+                    : `Column height is ${solar ? "solar " : ""}nameplate MW, colored by market. Alaska and Hawaii have no market here, and their columns are drawn ${taller} times taller.`}{" "}
+              Lines are 230 kV and above in the Lower 48, with no live flow
+              shown. The dark side is in night. Raised radar shows echo
+              strength, not storm altitude, and covers the Lower 48. Stars and
+              shooting stars are decoration.
             </p>
           </>
         )}

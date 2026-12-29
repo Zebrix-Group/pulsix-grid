@@ -58,7 +58,7 @@
   font: inherit;
 }
 .globe-panel {
-  max-width: min(860px, calc(100% - 24px));
+  max-width: min(980px, calc(100% - 24px));
 }
 .with-radar .globe-panel {
   bottom: 118px;

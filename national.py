@@ -1,11 +1,49 @@
-"""Build a lightweight Lower 48 overview independently of detailed regional maps."""
+"""Build a lightweight national overview independently of detailed regional maps.
+
+Plants and state lines cover all 50 states. Transmission covers the Lower 48.
+"""
 
 import json
 from urllib.parse import quote
 
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, MultiPolygon, Point, box
 
 from prepare import CACHE, QUERY, URLS, ensure, feature, geography, inventory, osm_features, save
+
+LOWER_48 = box(-125, 24, -66, 50)
+# The western Aleutians lie past 180°.
+ALASKA = MultiPolygon([box(-180, 51, -129.9, 72), box(172, 51, 180, 72)])
+HAWAII = box(-161, 18.5, -154.5, 22.5)
+
+
+def plant_sites(inventory, markets):
+    """Plants in the 50 states and DC, with the market each one belongs to."""
+    found = dict.fromkeys(("Lower 48", "Alaska", "Hawaii"), 0)
+    sites = []
+    for plant in inventory:
+        spot = Point(plant["geometry"]["coordinates"])
+        for name, frame in zip(found, (LOWER_48, ALASKA, HAWAII), strict=True):
+            if frame.covers(spot):
+                break
+        else:
+            continue
+        found[name] += 1
+        p = plant["properties"]
+        sites.append(
+            feature(
+                plant["geometry"],
+                name=p["name"],
+                mw=p["mw"],
+                solarMW=p["solarMW"],
+                area=p["area"] or "",
+                region=markets.get(p["area"], "other"),
+                ref=p["ref"],
+            )
+        )
+    if not all(found.values()):
+        raise ValueError(f"Missing plants: {found}")
+    print(found)
+    return sites
 
 
 def build_overview(refresh=False):
@@ -20,7 +58,7 @@ def build_overview(refresh=False):
             states.update(json.loads((CACHE.parent / (region + ".json")).read_bytes())["states"])
     if len(states) != 49:
         raise ValueError("Expected 48 states and DC")
-    frame = box(-125, 24, -66, 50)
+    frame = MultiPolygon([LOWER_48, *ALASKA.geoms, HAWAII])
     geo = geography((), frame)
     data = {k: geo[k] for k in ("borders", "land")}
     ids = set()
@@ -51,24 +89,8 @@ def build_overview(refresh=False):
             lines.append([[round(x, 4), round(y, 4)] for x, y in shape.coords])
     data["lines"] = [feature({"type": "MultiLineString", "coordinates": lines})]
     markets = {code: key for key, item in MARKETS.items() for code in item["codes"]}
-    data["plants"] = []
-    for plant in inventory():
-        x, y = plant["geometry"]["coordinates"]
-        if not (-125 <= x <= -66 and 24 <= y <= 50):
-            continue
-        p = plant["properties"]
-        data["plants"].append(
-            feature(
-                plant["geometry"],
-                name=p["name"],
-                mw=p["mw"],
-                solarMW=p["solarMW"],
-                area=p["area"] or "",
-                region=markets.get(p["area"], "other"),
-                ref=p["ref"],
-            )
-        )
-    if not lines or not data["plants"]:
+    data["plants"] = plant_sites(inventory(), markets)
+    if not lines:
         raise ValueError("Incomplete overview")
     print(len(lines), "unique high-voltage ways")
     save(data, "US48", min(dates), "national")

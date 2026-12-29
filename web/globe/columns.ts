@@ -155,6 +155,11 @@ export function utilityColumns(
   });
 }
 
+/** Alaska and Hawaii, which lie west of the rest. The Aleutians pass 180°. */
+export const beyond = (lng: number) => lng < -129 || lng > 0;
+/** Their plants are far smaller, so their columns are drawn taller. */
+export const taller = 8;
+
 export function plantColumns(
   plants: Feature[],
   color: (region: string) => string,
@@ -173,7 +178,8 @@ export function plantColumns(
     const mw = (solar ? p.solarMW : p.mw) ?? 0;
     if (f.geometry.type !== "Point" || !(mw > 0)) return [];
     if (!mine && !visible.includes(p.region)) return [];
-    const pixels = mw * perMW;
+    const scale = perMW * (beyond(f.geometry.coordinates[0]) ? taller : 1);
+    const pixels = mw * scale;
     const made = output?.get(String(p.ref));
     if (output && !made) return [];
     return {
@@ -181,7 +187,7 @@ export function plantColumns(
       lng: f.geometry.coordinates[0],
       lat: f.geometry.coordinates[1],
       // Width keeps showing size while the height shows output.
-      pixels: Math.max(0.6, made ? made.mw * perMW : pixels),
+      pixels: Math.max(0.6, made ? made.mw * scale : pixels),
       width: (mine ? 1.5 : 0.8) + Math.sqrt(pixels) * 0.17,
       color: owned
         ? mine

@@ -499,7 +499,9 @@ export function National() {
             </option>
           ))}
         </select>
-        <span className="us-meta">U.S. Lower 48 · EIA-930</span>
+        <span className="us-meta">
+          50 states · Hourly demand for the Lower 48
+        </span>
         <button
           className="radar-switch"
           aria-pressed={radar}
@@ -752,7 +754,7 @@ export function National() {
                 </p>
               )}
               {plant.region === "other" ? (
-                <small>{plant.area || "Unassigned"}</small>
+                <small>{plant.area || "No balancing authority listed"}</small>
               ) : (
                 <button onClick={() => switchRegion(plant.region)}>
                   Explore {markets[plant.region].label}
@@ -809,7 +811,7 @@ export function National() {
               estimating={{
                 on: output,
                 status: outputs
-                  ? `Output is estimated for ${display(outputs.size)} plants. EIA reports generation about a day late.`
+                  ? `Output is estimated for ${display(outputs.size)} plants. EIA’s hourly reports cover the Lower 48 and arrive about a day late.`
                   : made.failed
                     ? "Hourly generation is unavailable, so columns show nameplate."
                     : "Loading hourly generation…",

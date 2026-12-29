@@ -23,6 +23,7 @@ import {
   perMW,
   perTWh,
   plantColumns,
+  taller,
   utilityColumns,
 } from "../web/globe/columns.ts";
 
@@ -205,4 +206,25 @@ test("night closes over both poles", () => {
     const at = [...faces.slice(i, i + 6)].map((v) => corners[2 * v + 1]);
     assert.deepEqual(at, [-1, 0, 0, 2, 1, 1]);
   }
+});
+
+test("plants in Alaska and Hawaii share one taller scale", () => {
+  const plant = (ref, lng, lat) => ({
+    type: "Feature",
+    properties: { ref, mw: 700, region: "other" },
+    geometry: { type: "Point", coordinates: [lng, lat] },
+  });
+  const [ohio, oahu, anchorage, shemya] = plantColumns(
+    [
+      plant("1", -83, 40),
+      plant("2", -158, 21.4),
+      plant("3", -150, 61),
+      plant("4", 174.1, 52.7),
+    ],
+    () => "#fff",
+    { visible: ["other"] },
+  ).map((c) => c.pixels);
+  assert.equal(oahu, ohio * taller);
+  assert.equal(anchorage, oahu);
+  assert.equal(shemya, oahu);
 });
