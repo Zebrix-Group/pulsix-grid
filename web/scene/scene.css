@@ -1,0 +1,85 @@
+.scene {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(640px, calc(100% - 24px));
+  padding: 8px 10px;
+}
+.scene-stops {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.scene-stops button {
+  flex: none;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.scene-stops button:hover {
+  background: var(--tint);
+}
+.scene-stops .scene-key {
+  margin-left: auto;
+  color: var(--muted);
+}
+.scene-key[aria-expanded="true"] {
+  color: var(--accent);
+}
+.scene p {
+  margin: 6px 4px 2px;
+  max-width: 600px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.scene ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 4px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.scene li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.scene li i {
+  width: 5px;
+  height: 13px;
+  border-radius: 1px;
+}
+.scene-label {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.scene-label[hidden] {
+  display: none;
+}
+.scene-close .maplibregl-marker {
+  visibility: hidden;
+}
+/* Sit above the map controls, which keep the 3D switch reachable. */
+@media (max-width: 760px) {
+  .scene {
+    bottom: 154px;
+  }
+}

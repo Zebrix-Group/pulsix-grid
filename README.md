@@ -59,6 +59,21 @@ Choose **National** to compare markets or select one of seven individual markets
 - Play or drag the timeline to freeze the currently available day and inspect interval ends. Metrics use matching observations, with up to 60 seconds of lookback for PRC. System readings are snapshots, not quarter-hour averages. Missing observations show a dash. Return to Live for current data. Battery charging is negative. A price is not a retail bill.
 - The public dashboard endpoints can change. The shared cache checks reserves at most every 30 seconds and the other sources at most every 90 seconds as viewers poll. It keeps only the latest successful response for each feed in `.cache`. The server rejects a regressing publication time. Warnings begin on request errors or after 3 minutes for reserves, 12 for five-minute products and 25 for prices. This is a prototype policy, not an ERCOT service guarantee.
 
+## See Texas in 3D
+
+Press **3D** in ERCOT or open the [3D view](http://127.0.0.1:4178/?view=3d). Texas rises with real terrain under a sun set by the selected interval. Column height is a plant's nameplate MW. Beams show the RT price at each zone label, blue when negative and absent when missing. Zoom in for structures, wires, plants and substations.
+
+Structures stand on points mapped in OpenStreetMap. Their shape, height and wires are typical for the voltage. Plant and substation models are illustrative. Wind and solar brightness follows ERCOT-wide output, not each plant. The view shows no line flow. Terrain is raised 3×.
+
+Existing checkouts need the terrain once:
+
+```bash
+uv run --locked --group build python prepare.py --elevation
+npm run build
+```
+
+Terrain comes from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). The viewer loads it as one file, so no request reveals where you look.
+
 ## Forecast the next 24 hours
 
 Open **Layers → Grid forecast** in Live mode for hourly ERCOT demand, wind and solar forecasts. Jump to the peak or steepest rise in net load. Select a city to see forecast weather, nearby mapped substations and an experimental storm exposure indicator. See [sources and assumptions](FORECAST.md).
@@ -114,14 +129,14 @@ For new exports use the [Pulsix Grid Twin Standard v1 draft](standard/README.md)
 
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Overpass](https://overpass-api.de/). © OpenStreetMap contributors, Open Database License 1.0. One state query retrieves mapped power=line ways and substation centers. Some overhead lines are lower voltage or missing tags. A way is a segment, not a unique circuit. Centers of polygons and relations are approximations. Coverage varies. This uses public OSM directly, with no customer records.
 - [EIA-860M](https://www.eia.gov/electricity/data/eia860m/) November 2026 Operating sheet. Generator MW summed by plant ID for Texas inventory, including standby units. The fixed workbook may move to the EIA archive. Update the source path if needed. The sheet is a dated inventory, not live plant output.
-- [Census cartographic boundaries](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) 2024 counties and places, with [TIGER](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) 2025 primary and secondary roads on zoom. [Natural Earth](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/) provides the land and shaded relief. The 3D button tilts the map. Relief is cartographic shading.
+- [Census cartographic boundaries](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) 2024 counties and places, with [TIGER](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) 2025 primary and secondary roads on zoom. [Natural Earth](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/) provides the land and shaded relief. The 3D button tilts the map outside Texas. Relief is cartographic shading.
 - [ERCOT](https://www.ercot.com/gridmktinfo/dashboards) public demand, PRC, fuel mix, storage and prices. See [ERCOT terms](https://www.ercot.com/help/terms). The app does not use participant credentials or submit actions.
 
 The builder downloads missing files into `.cache/`, then writes a compressed GeoJSON bundle. Rebuild after changing the source list. `prepare.py --refresh` redownloads all source files. Run `npm run build` after preparing data to reproject the shaded relief. Avoid frequent statewide queries. For large deployments switch from public Overpass to regional extracts. If a public service is unavailable, keep the previous generated bundle until refresh succeeds.
 
 ## Architecture and release boundary
 
-- `markets.json` associates balancing authorities with markets. Individual region files define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds seven regions and the national overview. `eia.py` serves shared hourly reports. `miso.py` and `spp.py` adapt public market reports with shared history in `market_data.py`. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/app.tsx` hosts the controls and the local import boundary.
+- `markets.json` associates balancing authorities with markets. Individual region files define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds seven regions and the national overview. `eia.py` serves shared hourly reports. `miso.py` and `spp.py` adapt public market reports with shared history in `market_data.py`. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/scene/` adds the Texas 3D view with three.js. `web/app.tsx` hosts the controls and the local import boundary.
 - For national coverage, partition the geometry by region into versioned vector tiles. Keep market adapters separate from state boundaries, since a state can span multiple balancing authorities. Preserve IDs, source dates, units, publication times, DST-aware interval ends and revisions. The two market views use different time steps, labels and data sources. This build is not a national data service.
 - The hosted build uses a separate read-only handler with public infrastructure layers, operator and EIA observations and opt-in synthetic twins. It has no private meter route. To build that package, run `npm run build:hosted` after preparing all eight maps, then `python package_hosted.py`. This produces an ignored `.cache/public.zip` for a Lambda HTTP API mounted at /grid/map. Run the regular build again before starting the local viewer.
 

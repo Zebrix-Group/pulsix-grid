@@ -30,6 +30,21 @@ URLS = {
 }
 
 
+# Zoom 7 tiles covering Texas. Must match elevation.mjs.
+ELEVATION = [(7, x, y) for x in range(25, 32) for y in range(49, 56)]
+
+
+def elevation(refresh=False):
+    """Fetch the fixed set of AWS Terrain Tiles behind the Texas 3D view."""
+    CACHE.mkdir(exist_ok=True)
+    for z, x, y in ELEVATION:
+        ensure(
+            f"elevation-{z}-{x}-{y}.png",
+            f"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+            refresh,
+        )
+
+
 def ensure(file, url, refresh):
     target = CACHE / file
     if not target.exists() or refresh:
@@ -186,6 +201,7 @@ def build(refresh):
     for name, url in URLS.items():
         if name not in ("place.zip", "road.zip"):
             ensure(name, url, refresh)
+    elevation(refresh)
     osm = json.loads((CACHE / "osm.json").read_bytes())
     lines, subs = osm_features(osm["elements"])
     data = dict(lines=lines, stations=subs, plants=inventory(state=REGION), **geography())
@@ -266,8 +282,13 @@ if __name__ == "__main__":
         choices=["texas", "miso", "spp", "pjm", "caiso", "nyiso", "isone", "national"],
         default="texas",
     )
+    parser.add_argument(
+        "--elevation", action="store_true", help="Only fetch terrain for the Texas 3D view"
+    )
     args = parser.parse_args()
-    if args.region == "national":
+    if args.elevation:
+        elevation(args.refresh)
+    elif args.region == "national":
         from national import build_overview
 
         build_overview(args.refresh)

@@ -54,6 +54,7 @@ def notices():
         "OpenStreetMap contributors · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
         "Source: ERCOT public data. Terms of Use https://www.ercot.com/help/terms",
         "US EIA Hourly Electric Grid Monitor https://www.eia.gov/electricity/930-content/about.html, US Census Bureau, Natural Earth",
+        "AWS Terrain Tiles by Mapzen. USGS 3DEP, SRTM and GMTED2010, NOAA ETOPO1. https://registry.opendata.aws/terrain-tiles/",
         "CAISO OASIS https://oasis.caiso.com/ · NYISO https://oasis.nyiso.com/ · ISO New England https://www.iso-ne.com/isoexpress/",
         "SPP Marketplace reports https://portal.spp.org/",
         "MISO public data https://www.misoenergy.org/markets-and-operations/rtdataapis/",

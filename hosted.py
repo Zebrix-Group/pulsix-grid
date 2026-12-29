@@ -170,7 +170,11 @@ def handler(event, _context):
             return error(404)
         body = file.read_bytes()
         ext = path.rsplit(".", 1)[-1]
-        immutable = path.startswith(("assets/", "data/osm-")) and path != "assets/relief.png"
+        # These two keep a fixed name when their contents change.
+        immutable = path.startswith(("assets/", "data/osm-")) and path not in (
+            "assets/relief.png",
+            "assets/elevation-texas.png",
+        )
         headers["cache-control"] = (
             "public,max-age=31536000,immutable" if immutable else "public,max-age=120"
         )

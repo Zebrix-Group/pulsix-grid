@@ -1,0 +1,53 @@
+# Living Texas: design and plan
+
+**Intent.** Give the public and contributors a grid they can fly through. Texas first, in the browser, on any laptop. Review it, adjust it, then expand to the other markets.
+
+**Goals.** Real terrain, sunlight that follows the market clock, plants with height, prices with presence, towers and wires up close, and one-click scenes. **Non-goals.** Omniverse streaming, national coverage, power flow simulation and a language guide. Each gets its own design. **Anti-goals.** Anything that looks like live flow on a line, any hidden slowdown of the flat map, and any request that reveals where a visitor is looking.
+
+## Approaches
+
+1. **Extend the MapLibre map with a three.js layer (chosen).** Keeps search, layers, replay and imports. Runs without a GPU server.
+2. **Omniverse first.** Better looking, but needs an RTX GPU per live scene and shuts out most contributors.
+3. **A new globe engine.** Most freedom, but rebuilds everything the viewer already does.
+
+## Decisions
+
+- Opt-in: the **3D** button or `?view=3d`, Texas only. Other markets keep the camera tilt. three.js loads only when 3D opens.
+- **Terrain** is one fixed file for the whole state, loaded in full. No tile request depends on the viewport, which keeps imported site locations private. Source: AWS Terrain Tiles.
+- **Columns**: height is linear in nameplate MW, color is technology. Wind and solar columns brighten with ERCOT-wide output. They never claim plant output.
+- **Prices** are beams at the existing approximate callouts. A continuous surface would invent prices between zones, so there isn't one.
+- **Towers** stand on mapped line vertices. The median 345 kV gap is 276 m, consistent with real spans. Shape, height and sag are typical for the voltage and labeled illustrative.
+- **Plant and substation models** are illustrative arrangements at the mapped point.
+- **No moving particles on lines.** There is no public line telemetry.
+- `prefers-reduced-motion` removes the camera flight and rotor spin.
+- If elevation is missing, 3D still works on flat ground.
+
+## Files
+
+| File | Responsibility |
+| --- | --- |
+| `prepare.py`, `elevation.mjs` | Fetch elevation tiles, pack one PNG per region |
+| `web/scene/sun.ts` | Sun position and daylight (pure) |
+| `web/scene/terrain.ts` | Elevation grid, sampling, MapLibre protocol |
+| `web/scene/structures.ts` | Tower specs, nearby vertex index, wire sag (pure) |
+| `web/scene/plants.ts` | Technology classes, column sizes, screen picking (pure) |
+| `web/scene/models.ts` | three.js geometry for towers and plants |
+| `web/scene/world.ts` | The custom map layer: columns, beams, near scene |
+| `web/scene/Scene.tsx` | Enable and disable 3D, scenes, legend |
+
+## Tasks
+
+- [x] Elevation pack and hosted cache rule, with tests
+- [x] Pure modules, test first
+- [x] Models and map layer
+- [x] App wiring, picking, scenes and legend
+- [x] Browser check on desktop, phone and reduced motion, with full CI
+- [x] README guide
+
+## Review focus
+
+- Price is negative or missing: short blue beam, or no beam.
+- Voltage is unknown: a small pole, not a 345 kV tower.
+- Elevation file is missing or malformed: flat 3D with no error loop.
+- Leaving 3D restores the flat map exactly.
+- Two lines share a vertex: one tower.

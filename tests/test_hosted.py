@@ -73,3 +73,31 @@ def test_only_opt_in_map_allows_same_origin_frames(tmp_path, monkeypatch):
         "frame-ancestors 'none'"
         in hosted.handler(event, None)["headers"]["content-security-policy"]
     )
+
+
+def test_terrain_can_change_without_a_new_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(hosted, "ROOT", tmp_path)
+    folder = tmp_path / "dist/assets"
+    folder.mkdir(parents=True)
+    for name in ("elevation-texas.png", "index-abc.js"):
+        (folder / name).write_bytes(b"x")
+    cache = {
+        n: request("/assets/" + n)["headers"]["cache-control"]
+        for n in ("elevation-texas.png", "index-abc.js")
+    }
+    assert "immutable" not in cache["elevation-texas.png"]
+    assert "immutable" in cache["index-abc.js"]
+
+
+def test_packed_terrain_matches_the_viewer():
+    import re
+    from pathlib import Path
+
+    import prepare
+
+    viewer = Path("web/scene/terrain.ts").read_text()
+    x, y, z = map(int, re.search(r"frame = \{ x: (\d+), y: (\d+), z: (\d+) \}", viewer).groups())
+    n = int(re.search(r"tiles = (\d+)", viewer).group(1))
+    assert f"{{ x: {x}, y: {y}, z: {z} }}" in Path("elevation.mjs").read_text()
+    expected = {(z, x + i, y + j) for i in range(n) for j in range(n)}
+    assert set(prepare.ELEVATION) == expected

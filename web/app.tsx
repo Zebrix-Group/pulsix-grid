@@ -63,7 +63,9 @@ import {
   setup,
   visibility,
   type Layers,
+  type Solid,
 } from "./map.ts";
+import { Scene, overview, sceneRegion } from "./scene/Scene.tsx";
 import {
   ct,
   display,
@@ -436,6 +438,11 @@ function GridApp() {
     [kv, setKV] = useState(0),
     [zone, setZone] = useState(zones[0]),
     [pitch, setPitch] = useState(false);
+  const [scene, setScene] = useState(
+    () =>
+      sceneRegion && new URLSearchParams(location.search).get("view") === "3d",
+  );
+  const solid = useRef<Solid["current"]>(null);
   const [feeds, setFeeds] = useState<Feeds>({}),
     [online, setOnline] = useState(true),
     [clock, setClock] = useState(Date.now());
@@ -641,6 +648,7 @@ function GridApp() {
         },
         show,
         activeLayers.current,
+        solid,
       );
       m.on("error", (e) => fail("Map error · " + e.error.message.slice(0, 95)));
       return () => {
@@ -1503,7 +1511,7 @@ function GridApp() {
             className="panel"
             aria-label={"Fit " + profile.name}
             onClick={() => {
-              if (map) fit(map);
+              if (map) (scene ? overview : fit)(map);
               pick(undefined);
             }}
           >
@@ -1511,14 +1519,34 @@ function GridApp() {
           </button>
           <button
             className="panel"
-            aria-pressed={pitch}
-            onClick={() =>
-              map?.easeTo({ pitch: pitch ? 0 : 50, bearing: pitch ? 0 : -16 })
-            }
+            aria-label={sceneRegion ? "3D view" : "Tilt map"}
+            aria-pressed={sceneRegion ? scene : pitch}
+            onClick={() => {
+              if (sceneRegion) setScene(!scene);
+              else
+                map?.easeTo({
+                  pitch: pitch ? 0 : 50,
+                  bearing: pitch ? 0 : -16,
+                });
+            }}
           >
             3D
           </button>
         </div>
+        {scene && map && g && (
+          <Scene
+            map={map}
+            grid={g}
+            solid={solid}
+            at={t}
+            feeds={readings}
+            view={v}
+            kv={kv}
+            tech={tech}
+            picked={picked?.layer === "plants" ? picked.p.ref : undefined}
+            select={(f) => show("plants", f.properties ?? {})}
+          />
+        )}
         <div className="timeline panel">
           <button
             aria-label={playing ? "Pause" : "Play intervals"}
@@ -1572,7 +1600,8 @@ function GridApp() {
           >
             © OpenStreetMap contributors · ODbL
           </a>{" "}
-          · EIA · Census · Natural Earth {regional && `· ${stateCount} states`}
+          · EIA · Census · Natural Earth {scene && "· AWS Terrain Tiles"}{" "}
+          {regional && `· ${stateCount} states`}
         </div>
       </main>
       <dialog ref={dialog}>
@@ -1760,7 +1789,8 @@ function GridApp() {
           {g?.eia} operating inventory, including standby units. Generator
           nameplate ratings summed by plant. Boundaries and places from US
           Census 2024. Primary and secondary roads from TIGER 2025 appear on
-          zoom. Land and shaded relief from Natural Earth.
+          zoom. Land and shaded relief from Natural Earth. 3D terrain from AWS
+          Terrain Tiles.
         </p>
         <p>
           Import a local campus scene.json for building footprints and optional

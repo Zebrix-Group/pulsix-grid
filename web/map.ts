@@ -68,12 +68,17 @@ export function locate(f: Feature): Position {
   if (g.type === "Point") return g.coordinates;
   throw Error("No anchor");
 }
+/** Lets the 3D view answer clicks on shapes the map itself cannot see. */
+export type Solid = {
+  current: ((p: maplibregl.Point) => Feature | undefined) | null;
+};
 export function setup(
   container: HTMLElement,
   g: Grid,
   loaded: (m: MapView) => void,
   select: (layer: string, props: Record<string, any>) => void,
   activeLayers: ReadonlyMap<string, unknown>,
+  solid?: Solid,
 ) {
   const map = new maplibregl.Map({
     container,
@@ -348,11 +353,14 @@ export function setup(
       )[0];
     }
     map.on("click", (e) => {
+      const column = solid?.current?.(e.point);
+      if (column) return select("plants", column.properties ?? {});
       const hit = hits(e.point, 1) ?? hits(e.point, 5);
       select(hit?.source ?? "", hit?.properties ?? {});
     });
     map.on("mousemove", (e) => {
-      map.getCanvas().style.cursor = hits(e.point, 3) ? "pointer" : "";
+      map.getCanvas().style.cursor =
+        solid?.current?.(e.point) || hits(e.point, 3) ? "pointer" : "";
     });
     loaded(map);
   });
