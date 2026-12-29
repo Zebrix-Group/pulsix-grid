@@ -32,6 +32,7 @@ export type Profile = {
     operator: boolean,
     share: Metric,
   ][];
+  territoryFile?: "mn";
   territory?: Polygon | MultiPolygon;
 };
 export type Directory = {
@@ -56,6 +57,7 @@ export const aliases: Record<number, string> = {
   54913: "Eversource",
   1009: "Austin Utilities",
   13781: "Xcel Energy",
+  12647: "Minnesota Power",
 };
 export const sourceMN = "https://mn.gov/puc/activities/maps/";
 export const programs: Record<string, string[][]> = {
@@ -92,6 +94,9 @@ export const programs: Record<string, string[][]> = {
       "Approved rates",
       "https://austinenergy.com/en/rates/approved-rates-schedules",
     ],
+  ],
+  "25177-MN": [
+    ["Dakota Electric rate schedules", "https://www.dakotaelectric.com/rates/"],
   ],
   "16181-MN": [
     [
@@ -184,6 +189,44 @@ export function searchUtilities(
         rank(data.profiles[a]) - rank(data.profiles[b]) ||
         data.profiles[a].name.localeCompare(data.profiles[b].name),
     );
+}
+export type Shapes = Record<string, Polygon | MultiPolygon>;
+export function checkAreas(
+  data: Directory,
+  state: string,
+  doc: { state: string; areas: Shapes },
+) {
+  const keys = Object.keys(data.profiles).filter(
+    (k) => data.profiles[k].territoryFile === state,
+  );
+  if (
+    !keys.length ||
+    doc.state !== state.toUpperCase() ||
+    Object.keys(doc.areas).length !== keys.length ||
+    keys.some(
+      (k) =>
+        !["Polygon", "MultiPolygon"].includes(doc.areas[k]?.type) ||
+        !doc.areas[k].coordinates?.length,
+    )
+  )
+    throw Error("Incomplete service areas");
+  return doc.areas;
+}
+
+export function publishedAreas(
+  keys: string[],
+  shapes: Shapes,
+): FeatureCollection<Polygon | MultiPolygon> {
+  return {
+    type: "FeatureCollection",
+    features: keys
+      .filter((k) => Object.hasOwn(shapes, k))
+      .map((k) => ({
+        type: "Feature",
+        properties: { id: k, territory: true, color: parseInt(k, 10) % 5 },
+        geometry: shapes[k],
+      })),
+  };
 }
 export function reportingAreas(
   data: Directory,

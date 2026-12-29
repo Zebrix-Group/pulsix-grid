@@ -109,6 +109,7 @@ def wires(cache, ids):
     SELECT code,respondent, CASE WHEN code='C001486' AND respondent='Oncor Electric Delivery Company LLC' THEN 44372 ELSE eia END AS uid
     FROM respondents LEFT JOIN one_eia USING(utility_id_pudl)
     QUALIFY count(*) OVER(PARTITION BY code)=1 AND count(*) OVER(PARTITION BY uid)=1
+    ORDER BY code
   """).fetchall()
         by_code = {code: uid for code, name, uid in pairs if uid in ids}
         for code, name, uid in pairs:

@@ -131,6 +131,20 @@ def build():
             if len(payload) > 4_200_000 or not json.loads(gzip.decompress(payload)).get("byId"):
                 raise ValueError(f"Check {name}")
             z.writestr(f"dist/data/{name}.json.gz", payload)
+        profiles = json.loads(gzip.decompress(utilities))["profiles"]
+        for state in ("mn",):
+            name = f"utility-areas-{state}.json.gz"
+            payload = Path(".cache", name).read_bytes()
+            doc = json.loads(gzip.decompress(payload))
+            expected = {k for k, p in profiles.items() if p.get("territoryFile") == state}
+            if (
+                not expected
+                or doc.get("state") != state.upper()
+                or set(doc["areas"]) != expected
+                or len(payload) > 4_200_000
+            ):
+                raise ValueError(f"Review {state} boundary file")
+            z.writestr("dist/data/" + name, payload)
         overview = Path(".cache/national.json.gz").read_bytes()
         if len(overview) > 4_200_000:
             raise ValueError("Reduce overview size")
