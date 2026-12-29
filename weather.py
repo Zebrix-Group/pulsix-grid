@@ -169,13 +169,16 @@ def observations(kind, now, profile=None):
     sensors = profile["solar"] if profile else SOLAR
     bounds = profile["bounds"] if profile else ((-107, 25), (-93, 37))
 
+    # Replay needs a full day. States without hourly reports only show the latest.
+    hours = 3 if profile in STATES.values() else 26
+
     def batch(ids, index):
         # Space the METAR requests while bounding the overall wait.
         time.sleep(index * 1.55)
         url = (
             "https://aviationweather.gov/api/data/metar?ids="
             + ",".join(ids)
-            + "&format=json&hours=26"
+            + f"&format=json&hours={hours}"
         )
         return reports(json.loads(read(url)), now, airports, bounds)
 

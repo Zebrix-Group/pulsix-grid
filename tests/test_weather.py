@@ -155,3 +155,14 @@ def test_states_without_reports_have_weather_but_no_forecast(monkeypatch):
     assert asked[2].endswith(",AK,HI")
     assert "api/weather/alaska/stations" in weather.paths
     assert "api/weather/alaska/forecast" not in weather.paths
+
+
+@pytest.mark.parametrize("region, hours", [("alaska", 3), ("miso", 26)])
+def test_only_replayed_maps_ask_for_a_day_of_stations(monkeypatch, region, hours):
+    asked = []
+    row = {"icaoId": "PANC", "lon": -150, "lat": 61.2, "obsTime": NOW - 60, "temp": -11}
+    body = json.dumps([row, {**row, "icaoId": "KMSP", "lon": -93.2, "lat": 44.9}]).encode()
+    monkeypatch.setattr(weather, "read", lambda url, **_: asked.append(url) or body)
+    monkeypatch.setattr(weather.time, "sleep", lambda _: None)
+    assert weather.load(f"{region}/stations", NOW)["stations"]
+    assert all(url.endswith(f"&hours={hours}") for url in asked)
