@@ -148,6 +148,7 @@ class Report:
         self.neighbors = neighbors
         self.lock = threading.Lock()
         self.next = 0
+        self.retry = 60
         self.cached = ({}, 0, True)
 
     def read(self):
@@ -156,10 +157,12 @@ class Report:
                 try:
                     data = fetch_neighbors() if self.neighbors else fetch(self.fuel)
                     self.cached = (data, int(time.time() * 1000), False)
+                    wait, self.retry = 900, 60
                 except ERRORS:
                     data, checked, _ = self.cached
                     self.cached = (data, checked, True)
-                self.next = time.monotonic() + 900
+                    wait, self.retry = self.retry, min(900, self.retry * 2)
+                self.next = time.monotonic() + wait
             return self.cached
 
 

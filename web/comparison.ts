@@ -6,6 +6,10 @@ export type Overview = {
   error: boolean;
   areas: Record<ISO | "national", Pair<number>[]>;
 };
+/** Milliseconds until the next request, sooner after a failure. */
+export const retryDelay = (failures: number) =>
+  failures ? Math.min(300000, 5000 * 3 ** (failures - 1)) : 300000;
+
 export function selection(query: string) {
   const raw = new URLSearchParams(query).get("isos");
   return raw === null ? ids : ids.filter((id) => raw.split(",").includes(id));
