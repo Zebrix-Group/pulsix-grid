@@ -398,7 +398,31 @@ const aep = [
   "Contractors earn incentives for qualifying upgrades such as a complete high-efficiency AC or heat pump replacement. Ask for an adjusted installation quote.",
   "https://aeptxsaves.com/residential-programs/residential-standard-offer/",
 ];
+const hawaiiOffers = [
+  [
+    "Hawaii Energy · home rebates",
+    "Residential electric customers on Oahu, Maui, Hawaii Island, Lanai and Molokai can check appliance, cooling and efficiency rebates. Kauai is outside this program.",
+    "https://hawaiienergy.com/for-homes/rebates/",
+  ],
+];
 export const offers: Record<string, string[][]> = {
+  "8287-HI": hawaiiOffers,
+  "19547-HI": hawaiiOffers,
+  "11843-HI": hawaiiOffers,
+  "12825-MT": [
+    [
+      "NorthWestern Energy · Efficiency Plus",
+      "Montana residential customers can check which efficiency upgrades qualify for electric or gas rebates before purchasing equipment.",
+      "https://rates.northwesternenergy.com/billing-payment/ways-to-save/rebates-incentives",
+    ],
+  ],
+  "13214-RI": [
+    [
+      "Rhode Island Energy · heat pump rebates",
+      "Check qualifying air-source systems and contractor requirements. Existing electric baseboard heat can qualify for enhanced incentives.",
+      "https://www.rienergy.com/site/ways-to-save/save-money-with-rebates-and-incentives/electric-heating-and-cooling",
+    ],
+  ],
   "554-IA": [
     [
       "City residential sustainability grants",

@@ -10,8 +10,11 @@ from pathlib import Path
 import duckdb
 import ijson
 
+import utility_ownership
+
 PUDL = "https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/stable/"
 SOURCES = {
+    **utility_ownership.SOURCES,
     "transmission_lines_sched422.parquet": (
         PUDL + "out_ferc1__yearly_transmission_lines_sched422.parquet",
         "7d2049158ea27648ddab456d1245a7b9639cb27a3d378610293d2a0336efcb0d",
@@ -30,6 +33,32 @@ SOURCES = {
     ),
 }
 AS_OF = "2026-12-28"
+
+
+def energy_periods(periods):
+    # Preserve source order. Never flatten a seasonal, time-of-use or block plan.
+    if not periods:
+        return None
+    result = []
+    for period in periods:
+        tiers = period.get("energyRateTiers")
+        if not tiers:
+            return None
+        values = []
+        for i, t in enumerate(tiers):
+            upper = t.get("max")
+            amount = t.get("rate")
+            if t.get("unit") != "kWh" or type(amount) not in (float, int):
+                return None
+            if upper is not None and (type(upper) not in (float, int) or upper <= 0):
+                return None
+            if (upper is None and i < len(tiers) - 1) or (
+                i and upper is not None and upper <= values[-1][0]
+            ):
+                return None
+            values.append([upper, amount])
+        result.append(values)
+    return result
 
 
 def schedule(r, ids):
@@ -74,6 +103,7 @@ def schedule(r, ids):
         "sector": r.get("sector"),
         "service": r.get("serviceType"),
         "fixed": fixed if unit == "$/month" and type(fixed) in (int, float) else None,
+        "periods": energy_periods(periods) if energy is None else None,
         "base": energy if type(energy) in (int, float) else None,
     }
 
@@ -141,6 +171,8 @@ def wires(cache, ids):
 def build_supplements(cache, directory):
     ids = {p["id"] for p in directory.values()}
     for key, rows in [("rates", rates(cache, ids)), ("wires", wires(cache, ids))]:
+        if key == "wires":
+            utility_ownership.attach(cache, directory, rows)
         data = {"asOf": AS_OF, "byId": rows}
         blob = gzip.compress(
             json.dumps(data, allow_nan=False, separators=(",", ":")).encode(), mtime=0

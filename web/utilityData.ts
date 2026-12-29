@@ -21,6 +21,12 @@ export type Profile = {
     sectors?: string[];
     incentives?: Metric;
     savings?: Metric;
+    bySector?: Metric[];
+    enrolled?: Metric;
+    peakMW?: Metric;
+    solarMW?: Metric;
+    basis?: string;
+    installations?: number;
   }[];
   reliability: [string, Metric, Metric, Metric, Metric][];
   assets: [
@@ -32,6 +38,12 @@ export type Profile = {
     operator: boolean,
     share: Metric,
   ][];
+  legacyAreas?: string[];
+  archiveName?: string;
+  referencePlace?: [string, number, number];
+  circuits?: [Metric, Metric];
+  connections?: [number, string, string, string, Metric][];
+  charging?: { id: number; topics: Record<string, string[]> };
   territoryFile?: string;
   territory?: Polygon | MultiPolygon;
 };
@@ -191,10 +203,74 @@ export function searchUtilities(
         data.profiles[a].name.localeCompare(data.profiles[b].name),
     );
 }
+export const archiveSource = {
+  name: "ORNL / DOE · HIFLD archive",
+  label: "Historical estimate · 2022",
+  url: "https://www.arcgis.com/home/item.html?id=597555ce8e4a4892a030784a7c657fdd",
+};
+const stateNames: Record<string, string> = {
+  ak: "Alaska",
+  al: "Alabama",
+  ar: "Arkansas",
+  az: "Arizona",
+  ca: "California",
+  co: "Colorado",
+  ct: "Connecticut",
+  dc: "District of Columbia",
+  de: "Delaware",
+  fl: "Florida",
+  ga: "Georgia",
+  hi: "Hawaii",
+  ia: "Iowa",
+  id: "Idaho",
+  il: "Illinois",
+  in: "Indiana",
+  ks: "Kansas",
+  ky: "Kentucky",
+  la: "Louisiana",
+  ma: "Massachusetts",
+  md: "Maryland",
+  me: "Maine",
+  mi: "Michigan",
+  mn: "Minnesota",
+  mo: "Missouri",
+  ms: "Mississippi",
+  mt: "Montana",
+  nc: "North Carolina",
+  nd: "North Dakota",
+  ne: "Nebraska",
+  nh: "New Hampshire",
+  nj: "New Jersey",
+  nm: "New Mexico",
+  nv: "Nevada",
+  ny: "New York",
+  oh: "Ohio",
+  ok: "Oklahoma",
+  or: "Oregon",
+  pa: "Pennsylvania",
+  ri: "Rhode Island",
+  sc: "South Carolina",
+  sd: "South Dakota",
+  tn: "Tennessee",
+  tx: "Texas",
+  ut: "Utah",
+  va: "Virginia",
+  vt: "Vermont",
+  wa: "Washington",
+  wi: "Wisconsin",
+  wv: "West Virginia",
+  wy: "Wyoming",
+};
 export const areaSources: Record<
   string,
   { state: string; name: string; label: string; url: string }
 > = {
+  ...Object.fromEntries(
+    Object.entries(stateNames).map(([k, state]) => [
+      k,
+      { state, ...archiveSource },
+    ]),
+  ),
   mn: {
     state: "Minnesota",
     name: "Minnesota Commerce",
@@ -265,9 +341,7 @@ export function checkAreas(
   doc: { state: string; areas: Shapes },
 ) {
   const keys = Object.keys(data.profiles).filter((k) =>
-    state === "us"
-      ? hasArea(data.profiles[k], state)
-      : data.profiles[k].territoryFile === state,
+    hasArea(data.profiles[k], state),
   );
   if (
     !keys.length ||

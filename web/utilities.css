@@ -315,3 +315,21 @@
   cursor: pointer;
   color: var(--accent);
 }
+
+.utility-jump {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 0.72fr 0.72fr;
+  gap: 4px;
+}
+.utility-jump button {
+  font-size: 11px;
+  padding: 6px 2px;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--accent);
+  border-radius: 5px;
+}
+.utility-jump button:hover,
+.utility-jump button:focus-visible {
+  border-color: var(--accent);
+}
