@@ -33,6 +33,7 @@
 }
 .utility-inner input,
 .utility-inner select {
+  max-width: 100%;
   background: var(--surf);
   padding: 7px 6px;
   color: var(--text);
@@ -296,4 +297,21 @@
 }
 .ud-catalog[open] summary::before {
   content: "− ";
+}
+
+.utility-geography {
+  display: grid;
+  gap: 5px;
+  color: var(--soft);
+  font-size: 11px;
+}
+.utility-credits {
+  color: var(--soft);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.utility-credits summary {
+  cursor: pointer;
+  color: var(--accent);
 }

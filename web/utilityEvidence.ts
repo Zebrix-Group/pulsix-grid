@@ -1,6 +1,6 @@
 export type Evidence = {
   utility?: string;
-  region?: "miso" | "texas";
+  region?: "miso" | "texas" | "isone";
   name: string;
   kind: "Line" | "Substation";
   owner: string;
@@ -36,6 +36,64 @@ export const serviceMaps: Record<string, [string, string]> = {
 const docket = "https://interchange.puc.texas.gov/Documents/";
 const filings = docket + "52933_31_1233203.PDF#page=4";
 export const evidence: Evidence[] = [
+  {
+    name: "Blackhawk – Hazleton · western 12 miles",
+    utility: "12341-IA",
+    kind: "Line",
+    owner:
+      "MidAmerican Energy and Cedar Falls municipal utility (joint project agreement)",
+    reference: "2014 ownership agreement",
+    source:
+      "https://pucstage.sd.gov/commission/dockets/electric/2014/informational/2014infoel24.pdf#page=7",
+    refs: [],
+    region: "miso",
+  },
+  {
+    name: "Hazleton",
+    kind: "Substation",
+    owner: "ITC Midwest",
+    reference: "2014 ownership agreement",
+    source:
+      "https://pucstage.sd.gov/commission/dockets/electric/2014/informational/2014infoel24.pdf#page=7",
+    refs: ["way/104480315"],
+    mapping: "Hazleton Substation",
+    voltage: 345,
+    region: "miso",
+  },
+  {
+    name: "Cayuga",
+    utility: "15470-IN",
+    kind: "Substation",
+    owner: "Duke Energy Indiana",
+    reference: "Indiana case 46193 · 2025",
+    source:
+      "https://iurc.portal.in.gov/_entity/sharepointdocumentlocation/9000b9c1-1f93-f011-b4cc-001dd80846ac/bb9c6bba-fd52-45ad-8e64-a444aef13c39?file=46193+Public+Exhibit+No.+6.pdf#page=16",
+    refs: [],
+    region: "miso",
+  },
+  {
+    name: "Cavendish hydro plant",
+    utility: "7601-VT",
+    kind: "Substation",
+    owner: "Green Mountain Power",
+    reference: "Cavendish draft town plan · 2024",
+    source:
+      "https://outside.vermont.gov/agency/ACCD/bylaws/Bylaws%20and%20Plans%20Approved/Cavendish_proposed_TownPlanAmendments_February_2024.pdf#page=3",
+    refs: [],
+    region: "isone",
+  },
+  {
+    name: "West Rutland",
+    kind: "Substation",
+    owner: "Vermont Electric Power Company",
+    reference: "West Rutland town plan · 2024",
+    source:
+      "https://outside.vermont.gov/agency/ACCD/bylaws/Bylaws%20and%20Plans%20Approved/WestRutland_Adopted_TownPlan_March_2024.pdf#page=42",
+    refs: ["way/138917420"],
+    mapping: "West Rutland Substation",
+    voltage: 345,
+    region: "isone",
+  },
   {
     name: "Wilmarth",
     utility: "13781-MN",
@@ -279,6 +337,41 @@ export const stateMaps: Record<string, [string, string]> = {
   ],
 };
 export const rateNotes: Record<string, [string, string, string]> = {
+  "554-IA": [
+    "Ames · standard residential",
+    "Monthly service is $14.82. Energy costs 9.29¢/kWh in winter and 11.46¢ in summer before adjustments.",
+    "https://www.cityofames.org/My-Government/Departments/Electric-Department/Electric-Rates",
+  ],
+  "9273-IN": [
+    "AES Indiana · May 2024 archive",
+    "Historical Rate RS lists $12.50 a month through 325 kWh and $17 above that usage, plus tiered energy charges. Check the latest tariff before budgeting.",
+    "https://www.aesindiana.com/sites/aesvault.com/files/2024-05/Residential%20Rates_Effective%2005-09-24.pdf#page=1",
+  ],
+  "11249-KY": [
+    "LG&E · residential time of day",
+    "The time-of-day energy option lists 9.177¢/kWh off peak and 19.172¢ on peak. Daily service costs extra.",
+    "https://lge-ku.com/residential/billing/time-of-day-rates",
+  ],
+  "10171-KY": [
+    "Kentucky Utilities · residential time of day",
+    "The time-of-day energy option lists 7.614¢/kWh off peak and 23.870¢ on peak. Daily service costs extra.",
+    "https://lge-ku.com/residential/billing/time-of-day-rates",
+  ],
+  "4254-MI": [
+    "Consumers Energy · summer rate",
+    "The posted summer peak is 24.5¢/kWh on weekdays from 2 to 7 p.m., June through September. Check other hours and plan eligibility with the utility.",
+    "https://www.consumersenergy.com/residential/account-and-billing/rates/summer-rate",
+  ],
+  "14354-UT": [
+    "Rocky Mountain Power · Schedule 1",
+    "September 25, 2026 base rates for a single-phase, single-family home. Monthly service is $12. The first 400 kWh and remaining kWh cost 9.8332¢ and 12.5263¢ each in June–September, or 8.7020¢ and 11.0852¢ in October–May. Riders are additional.",
+    "https://www.rockymountainpower.net/content/dam/pcorp/documents/en/rockymountainpower/rates-regulation/utah/Utah_Price_Summary.pdf#page=1",
+  ],
+  "7601-VT": [
+    "Green Mountain Power · Rate 1",
+    "Effective October 1, 2026. Standard residential service is $0.66 a day plus 22.639¢/kWh. Usage limits apply.",
+    "https://static.greenmountainpower.com/tariffs/rates/Rate-1-Residential.pdf#page=1",
+  ],
   "13781-MN": [
     "Xcel Energy · regular residential",
     "The utility summary lists a $6 monthly basic charge and rounded energy prices of 13¢/kWh June–September and 11¢ October–May. Electric space heating has separate winter terms.",
@@ -306,6 +399,62 @@ const aep = [
   "https://aeptxsaves.com/residential-programs/residential-standard-offer/",
 ];
 export const offers: Record<string, string[][]> = {
+  "554-IA": [
+    [
+      "City residential sustainability grants",
+      "Ames homeowners can check city funding of up to $4,000 for qualifying solar or whole-home heat pump installations. Confirm the application window and remaining funds.",
+      "https://www.cityofames.org/Resident-Services/Sustainability/Grants",
+    ],
+  ],
+  "12341-IA": [
+    [
+      "SummerSaver",
+      "Eligible homes can earn up to $40 per year for letting MidAmerican adjust cooling during peak demand from June through September.",
+      "https://www.midamericanenergy.com/summersaver",
+    ],
+  ],
+  "9273-IN": [
+    [
+      "Smart thermostat rebate",
+      "Check qualifying thermostat models and proof-of-purchase requirements for a $50 rebate.",
+      "https://www.aesindiana.com/smart-thermostat-rebates",
+    ],
+  ],
+  "10171-KY": [
+    [
+      "Residential equipment rebates",
+      "Eligible electric customers can check incentives for heat pumps, central cooling and heat pump water heaters. Review installation and equipment rules before purchasing.",
+      "https://lge-ku.com/residential-rebates",
+    ],
+  ],
+  "11249-KY": [
+    [
+      "Residential equipment rebates",
+      "Eligible electric customers can check incentives for heat pumps, central cooling and heat pump water heaters. Review installation and equipment rules before purchasing.",
+      "https://lge-ku.com/residential-rebates",
+    ],
+  ],
+  "4254-MI": [
+    [
+      "Appliance rebates",
+      "Check eligible ENERGY STAR appliances, fuel requirements and the purchase window before applying.",
+      "https://www.consumersenergy.com/residential/savings-and-clean-energy/rebates/appliance-rebates",
+    ],
+  ],
+  "14354-UT": [
+    [
+      "Wattsmart Batteries · commercial and industrial",
+      "Eligible customer-generation or net-billing accounts can receive an incentive for allowing battery dispatch. Meter, connectivity and equipment rules apply.",
+      "https://www.rockymountainpower.net/content/dam/pcorp/documents/en/rockymountainpower/savings-energy-choices/wattsmart-batteries/RMP_BatteryStorageProgram_Commercial.pdf#page=2",
+    ],
+  ],
+  "7601-VT": [
+    [
+      "Ductless heat pump rebate",
+      "Customers at or below 80% of the area median income may qualify for $2,000 per condenser. Confirm household income and equipment requirements.",
+      "https://greenmountainpower.com/rebates-programs/home-and-yard/heat-pump/",
+    ],
+  ],
   "13781-MN": [
     [
       "Saver’s Switch",
@@ -413,3 +562,24 @@ export const offers: Record<string, string[][]> = {
     ],
   ],
 };
+
+// The filing and the community owner tag have separate provenance.
+const byRef = new Map(
+  evidence.flatMap((e) => e.refs.map((ref) => [ref, e] as const)),
+);
+export function ownershipMatch(
+  layer: string,
+  p: Record<string, any>,
+  key: string,
+) {
+  if (layer !== "stations" && layer !== "lines") return "";
+  if (byRef.has(p.ref)) {
+    const filing = filedOwner(layer, p.ref, p.name, p.kv);
+    if (filing?.owner.toLowerCase().includes(key))
+      return "Filing · " + filing.owner;
+  }
+  if (p.owner?.toLowerCase().includes(key)) return "OSM owner · " + p.owner;
+  if (p.operator?.toLowerCase().includes(key))
+    return "Operator · " + p.operator;
+  return "";
+}

@@ -10,12 +10,12 @@ The December 28, 2026 build adds the following sources to the Lower 48 and DC di
 
 | Evidence | Coverage | How to use it |
 | --- | --- | --- |
-| Publisher service areas | Austin Energy in Texas and 158 of 170 Minnesota profiles | Select a profile to see its outline. Unmatched profiles show reporting counties. |
+| Publisher service areas | 595 of 3,026 utility-state profiles across eight states | Select a profile to see its outline. Unmatched profiles show reporting counties. |
 | Rate schedules | 27,298 records for 2,410 IDs across 2,580 profiles, including 118 of 150 Texas profiles | Filter by sector and open a schedule for full terms. An ID match can include other states, historical plans and third-party rates. |
-| Local residential examples | Seven Texas and four Minnesota residential examples | Check the date, service type, adjustments and territory on each card. |
-| Incentive terms | 11 Texas and five Minnesota profiles with provider sources | Confirm enrollment, contractor rules and funding. Annual EIA incentive totals describe program spending. |
+| Local residential examples | 18 residential examples and archived schedules | Check the date, service type, adjustments and territory on each card. |
+| Incentive terms | 24 profiles with provider or city sources | Confirm enrollment, contractor rules and funding. Annual EIA incentive totals describe program spending. |
 | FERC Form 1 | 17,598 line and 35,397 substation rows for 101 matched IDs, six in Texas | Search reported endpoints or station labels. Equipment can repeat within a facility. |
-| Ownership filings | Five Texas, three Minnesota and one South Dakota station plus three Texas corridors | Open a source for the nature and date of the interest. Nine stations and five ways on one corridor have map matches. |
+| Ownership filings | 13 substations and four corridors with dated evidence | Open a source for the nature and date of the interest. Eleven stations and five ways on one corridor have map matches. |
 
 ### Boundaries
 
@@ -23,9 +23,32 @@ The [City of Austin service area](https://datahub.austintexas.gov/Locations-and-
 
 All Texas profiles link to the [Texas commission](https://gis.puc.texas.gov/). Its digital viewer is approximate. Consult the commission's scanned county maps and subsequent orders for approved boundaries. This build excludes the statewide layers carrying third-party terms. Profile links let users open additional utility maps directly without sharing a search address.
 
-### Minnesota and other states
+### Browse service areas
 
-In **Utilities**, choose **Explore Minnesota service areas** or open the map with `?region=national&utilities=1&areas=mn`. Select a colored polygon to open its utility. Colors distinguish adjacent areas where possible and carry no quantitative meaning. Return to reporting counties to see the full directory.
+Select **Utilities → Map coverage → All published service areas** or use `?region=national&utilities=1&areas=us`. Replace `us` with a state code below to open a state view. Choose **Reporting counties** to restore the full directory. The profile counts below describe matched utility-state records. They say nothing about the fraction of land, customers or load served.
+
+| State | Profiles with polygons | Source and scope |
+| --- | ---: | --- |
+| ia | 175 / 182 | [Iowa Utilities Board](https://www.arcgis.com/home/item.html?id=8352a5af1f854f0ab6138e2c6d26b2f3), CC BY. One source row with no geometry (1170) contributes no area. |
+| mn | 158 / 170 | [Minnesota Commerce](https://mn.gov/puc/activities/maps/), January 2026. See below. |
+| in | 106 / 119 | [Indiana Utility Regulatory Commission](https://www.arcgis.com/home/item.html?id=9573d22f7d544b6d82e4c4c483868d52). Visual guide only. See [Indiana GIS law](https://www.in.gov/gis/indiana-gis-law/) and the [AES Indiana name change](https://www.aesindiana.com/aes-indiana-history). |
+| ky | 57 / 59 | [Kentucky Public Service Commission](https://www.arcgis.com/home/item.html?id=4b3dabc379344a39bd4a4c320a00c506), CC0. Verify critical information independently. |
+| mi | 52 / 58 | [State of Michigan](https://www.arcgis.com/home/item.html?id=0e5d879b789d496f96d7dba37259b9bd), public record provided as is. |
+| ut | 32 / 51 | [UGRC, UDPU, Rocky Mountain Power, Murray City, City of Hurricane, Heber Light and Power](https://www.arcgis.com/home/item.html?id=92916071272248d48dcd546dd2ec72ec), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [PacifiCorp](https://www.pacificorp.com/about.html) uses Rocky Mountain Power in Utah. |
+| vt | 14 / 17 | [Vermont Department of Public Service](https://www.arcgis.com/home/item.html?id=3c32cb858027401a8505fc4b04848544). Generalized open geodata. Consult PUC paper maps and legal records for actual boundaries. |
+| tx | 1 / 150 | City of Austin only. Other providers retain reporting counties and source links. |
+
+The six additional state files were retrieved on December 28, 2026. This is a retrieval date. Publishers update their records independently. No publisher warrants accuracy or endorses this adaptation. State links include terms, credits and limitations. For an address, verify the provider and eligibility directly.
+
+- `service_areas.py` pins the public queries, hashes and row counts. It groups disconnected parts by trimmed provider name and keys reviewed associations by the lowest publisher object ID in each group. A source change requires rechecking all names and EIA IDs. The build never picks the closest spelling or polygon.
+- Validate positive polygon area, unique destinations and at least 95% planar overlap with reporting counties. Twelve city reference points cover the six new states. Unassigned records, uncertain associations and failed county matches remain outside the published view.
+- Some sources encode interior rings as nested shells. Repair invalid input with GEOS and compare the result against signed ring area within 0.01% plus a small numerical floor. Combine disconnected pieces. Kentucky detail uses topology-preserving simplification at 0.00007 degrees with a 1% area limit.
+- The national preview simplifies each outline at 0.002 degrees with a finer fallback and a 3% area limit. Generalization can introduce small gaps or overlaps between neighbors. Select a utility to load state detail. State files are separate so browsing one state does not download every polygon.
+- For a new state, add a reviewed source, attribution, regression points and explicit profile associations. Update `eia.AREA_FILES`, `web/utilityData.ts`, route tests and this coverage table. Confirm the full compressed response fits the hosting limit.
+
+### Minnesota
+
+In **Utilities**, choose **Map coverage → Minnesota** or open the map with `?region=national&utilities=1&areas=mn`. Select a colored polygon to open its utility. Colors distinguish adjacent areas where possible and carry no quantitative meaning. Return to reporting counties to see the full directory.
 
 [Minnesota Commerce published 181 areas on January 6, 2026](https://www.arcgis.com/sharing/rest/content/items/f1b545bcc02f42fcb9b9eada85c32494/info/metadata/metadata.xml?format=default&output=html). The map relates 158 of those features to 158 Minnesota EIA profiles, including the original two pilot areas. The state outlines are geographic references and can change. Review the [state maps](https://mn.gov/puc/activities/maps/) and [MnGeo disclaimer](https://mn.gov/mngeo/gis-data-and-maps/disclaimer.jsp). The state and its agencies do not warrant accuracy, completeness or fitness for a particular use.
 
@@ -33,7 +56,7 @@ In **Utilities**, choose **Explore Minnesota service areas** or open the map wit
 - Review `MN_MATCHES` against both publisher names and EIA names whenever either source changes. The table maps a state object ID to exactly one utility ID. Check supplier class, polygon validity, at least 95% planar overlap with reported counties and reference points for Rochester, Austin, Minneapolis and Duluth. [Minnesota utility names](https://www.house.mn.gov/hrd/pubs/ss/ssegutil.pdf#page=2) explain the Northern States Power / Xcel and ALLETE / Minnesota Power matches.
 - Leave gaps for joint areas, unmatched identities, partial areas and failed checks. For example, both City of Staples features are held back, and the City of Kandiyohi is separate from the cooperative. A blank area does not imply lack of electricity service.
 - The directory indicates a separate state file through `territoryFile`. The browser downloads it only for a relevant map selection. Packaging and the viewer check its profile keys before use. A failed download offers a retry. Keep the state file within the public response limit.
-- Iowa, Wisconsin, New York, Florida, Massachusetts and Oregon have external state references on 502 profiles. Their maps and provider searches have different scopes. No third-party polygons from those links are bundled.
+- Iowa profiles without a match retain an external state reference. Wisconsin, New York, Florida, Massachusetts and Oregon offer external state lookups only.
 
 ### Rates and incentives
 
@@ -43,7 +66,11 @@ The [PUCT reports](https://ftp.puc.texas.gov/public/puct-info/industry/electric/
 
 The Minnesota examples use [Xcel’s regular plan](https://mn.my.xcelenergy.com/s/billing-payment/residential-rates/residential-plan), [Connexus residential charges](https://www.connexusenergy.com/residential/billing-and-rates/rates-and-conditions), [Minnesota Power’s residential rate](https://www.mnpower.com/ResidentialRates) and [Otter Tail Rate 101](https://www.otpco.com/pricing/minnesota-pricing/residential-rate-summary-mn/). Each card identifies the specific components shown. Check current adjustments before estimating bills. Utility profiles link to program rules, including Dakota Electric’s solar incentive.
 
+The additional examples include Ames, AES Indiana, Consumers Energy, LG&E, Kentucky Utilities, Rocky Mountain Power and Green Mountain Power. AES is a dated 2024 example. The Ames sustainability grant is municipal and the Utah battery program is for commercial and industrial customers. Use each provider link to check the tariff edition, eligibility, enrollment windows and available funding.
+
 ### Infrastructure
+
+Regional asset search checks filed owners, OpenStreetMap owner tags and operators, with separate labels. The 2014 Blackhawk–Hazleton agreement covers joint ownership on the western portion. It does not justify assigning every mapped segment to one party. The Cavendish record comes from a draft plan. Profile-only records have no location link until a map reference can be verified.
 
 The 2025 [FERC Form 1](https://www.ferc.gov/sites/default/files/2020-04/form-1.pdf) inventory uses [Catalyst Cooperative PUDL](https://docs.catalyst.coop/pudl/en/v2026.10.0/data_dictionaries/pudl_db.html). Start with schedule 422 respondents, require unambiguous PUDL and EIA associations and use the latest annual schedule 426 filing for each matched respondent. The explicit Oncor exception requires both XBRL code C001486 and the exact respondent name for EIA 44372. Respondents may report leased and shared assets. Coverage excludes utilities without a matched transmission respondent.
 
@@ -51,7 +78,7 @@ OpenStreetMap operator and owner tags describe separate community reports. Dated
 
 ## Reproduce the snapshot
 
-Run `uv run --locked --group build python utilities.py` from the project root before local exploration or packaging. The build verifies source checksums, keeps raw files in the ignored cache and writes `.cache/utilities.json.gz`. The map fetches this file on demand. The same command also writes `.cache/utility-areas-mn.json.gz` for the Minnesota view. Only profile pages request the two additional snapshots, `.cache/utility-rates.json.gz` and `.cache/utility-wires.json.gz`. Use `--core-only` for local map development to skip both supplemental builds and leave any existing supplements untouched. Hosted packaging requires the full build. Some URLs track the latest release. If a checksum changes, review the new data, terms, date and coverage before updating pins in `utilities.py` or `utility_supplements.py`. A directory failure leaves the rest of the grid available. No private records, utility credentials or address lookups are required.
+Run `uv run --locked --group build python utilities.py` from the project root before local exploration or packaging. The build verifies source checksums, keeps raw files in the ignored cache and writes `.cache/utilities.json.gz`. The map fetches this file on demand. The same command writes `.cache/utility-areas-<code>.json.gz` for the national preview and seven state files. Austin stays in the directory. Only profile pages request the two additional snapshots, `.cache/utility-rates.json.gz` and `.cache/utility-wires.json.gz`. Use `--core-only` for local map development to skip both supplemental builds and leave any existing supplements untouched. Hosted packaging requires the full build. Some URLs track the latest release. If a checksum changes, review the new data, terms, date and coverage before updating pins in `utilities.py` or `utility_supplements.py`. A directory failure leaves the rest of the grid available. No private records, utility credentials or address lookups are required.
 
 - [EIA-861](https://www.eia.gov/electricity/data/eia861/) from [PUDL archive 23241340](https://zenodo.org/records/23241340). Use 2025 Service Territory as the membership table and join utility ID plus state. The 2,834 IDs have 3,026 state profiles across the Lower 48 and DC. The 11,713 mapped county associations use [Census cartographic files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) from 2024 and 2021 in Connecticut for legacy reporting counties. Preserve independent city suffixes. Omit the duplicate legacy Bedford City entry where the same utility already reports Bedford County. A filled county indicates distribution equipment somewhere in the county.
 - Keep bundled sales (A), delivery (C) and short-form totals separate. Preserve each balancing authority and imputation flag where available. Calculate cents per kWh as 100 times revenue in thousands of dollars divided by positive MWh. A delivery figure omits competitive supply charges. Never use these annual averages as quotes. Reliability figures separate event definitions and standards.

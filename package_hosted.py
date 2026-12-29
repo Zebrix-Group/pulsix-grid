@@ -132,11 +132,16 @@ def build():
                 raise ValueError(f"Check {name}")
             z.writestr(f"dist/data/{name}.json.gz", payload)
         profiles = json.loads(gzip.decompress(utilities))["profiles"]
-        for state in ("mn",):
+        for state in eia.AREA_FILES:
             name = f"utility-areas-{state}.json.gz"
             payload = Path(".cache", name).read_bytes()
             doc = json.loads(gzip.decompress(payload))
-            expected = {k for k, p in profiles.items() if p.get("territoryFile") == state}
+            expected = {
+                k
+                for k, p in profiles.items()
+                if p.get("territoryFile") == state
+                or (state == "us" and (p.get("territoryFile") or p.get("territory")))
+            }
             if (
                 not expected
                 or doc.get("state") != state.upper()
