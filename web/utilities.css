@@ -231,3 +231,69 @@
     font-size: 16px;
   }
 }
+
+.ud-bills,
+.ud-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ud-bills div {
+  flex: 1;
+  background: var(--surface);
+  padding: 10px;
+  border-radius: 8px;
+  min-width: 76px;
+  font-size: 12px;
+}
+.ud-bills b {
+  display: block;
+  color: var(--accent);
+  font-size: 16px;
+  margin-top: 5px;
+}
+.ud-tabs button,
+.utility-page input,
+.utility-page select {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px;
+  color: var(--text);
+  max-width: 100%;
+}
+.ud-tabs button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.ud-wires {
+  margin-top: 16px;
+}
+.ud-wires input {
+  width: 100%;
+}
+.ud-scroll {
+  overflow: auto;
+  max-height: 300px;
+  margin-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ud-scroll > div {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.ud-catalog {
+  margin: 14px 0;
+  padding: 8px 10px;
+  background: var(--surface);
+  border-radius: 8px;
+}
+.ud-catalog summary::before {
+  content: "+ ";
+  font-weight: 700;
+}
+.ud-catalog[open] summary::before {
+  content: "− ";
+}

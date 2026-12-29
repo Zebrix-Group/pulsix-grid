@@ -205,7 +205,10 @@ class Hourly:
 
 ADAPTERS = {k: Hourly(k) for k in HOURLY}
 EXAMPLES = {f"api/{k}/examples": k for k in HOURLY}
-MAPS = {f"data/{region}.json" for region in (*MARKETS, "national", "utilities")}
+MAPS = {
+    f"data/{region}.json"
+    for region in (*MARKETS, "national", "utilities", "utility-rates", "utility-wires")
+}
 ROUTES = {
     "api/national": overview,
     "api/carbon": carbon,
