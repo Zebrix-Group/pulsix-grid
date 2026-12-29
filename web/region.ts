@@ -52,6 +52,13 @@ export function gridHref(
   return params.size ? base + "?" + params.toString() : base;
 }
 
+/** The national page opens on the globe. Embedded frames stay light unless asked. */
+export function opensGlobe(search: string) {
+  const params = new URLSearchParams(search),
+    view = params.get("view");
+  return view === "3d" || (view !== "flat" && params.get("embed") !== "1");
+}
+
 export function switchRegion(value: string, carbonEnd?: number) {
   const url = new URL(location.href);
   if (carbonEnd !== undefined)

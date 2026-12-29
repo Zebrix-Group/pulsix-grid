@@ -9,7 +9,7 @@
 3. Select the arrow beside a market or a market label on the map to explore its regional layers. Choose **National** in the header to return. Region changes reload the page and clear local imports.
 4. **National** in the market list restores all market and other plants, the high-voltage layer and the map extent. **Latest** returns the slider to the most recent report.
 
-Press **3D** to put the same map on a [globe](README.md#see-the-grid-in-3d). The market, radar, weather and utility controls keep working there.
+The map opens on a [globe](README.md#see-the-grid-in-3d). Press **3D** to switch to the [flat map](http://127.0.0.1:4178/?region=national&view=flat) and back. The market, radar, weather and utility controls work on both. Pages embedded with `embed=1` open flat unless the link has `view=3d`.
 
 ## Radar and weather
 

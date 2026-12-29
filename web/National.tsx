@@ -16,6 +16,7 @@ import { ForecastMarket } from "./AIForecast.tsx";
 import {
   gridHref,
   ids,
+  opensGlobe,
   markets,
   switchRegion,
   carbonView,
@@ -220,9 +221,7 @@ export function National() {
     [light, setLight] = useState(false);
   const [plant, inspect] = useState<Plant>(),
     [expanded, setExpanded] = useState(!!carbonView);
-  const [globe, setGlobe] = useState(
-    () => new URLSearchParams(location.search).get("view") === "3d",
-  );
+  const [globe, setGlobe] = useState(() => opensGlobe(location.search));
   const solid = useRef<Solid["current"]>(null);
   const utilities = useUtilities(
     map,
@@ -363,8 +362,7 @@ export function National() {
   }, [map, active, other, lines, radar, focusSolar]);
   useEffect(() => {
     const url = new URL(location.href);
-    if (globe) url.searchParams.set("view", "3d");
-    else url.searchParams.delete("view");
+    url.searchParams.set("view", globe ? "3d" : "flat");
     history.replaceState(history.state, "", url);
   }, [globe]);
   // Leaving the globe returns to the flat national map.

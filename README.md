@@ -64,7 +64,7 @@ Choose **National** to compare markets or select one of seven individual markets
 
 ## See the grid in 3D
 
-Press **3D** on the national map or open the [globe](http://127.0.0.1:4178/?region=national&view=3d). Every mapped plant stands on it, colored by market, with lines of 230 kV and above. Night falls where it is dark at the selected hour. Choose a market to fly into its own 3D view.
+The national page opens on a [globe](http://127.0.0.1:4178/?region=national). Press **3D** for the [flat map](http://127.0.0.1:4178/?region=national&view=flat), which skips the 3D download. Every mapped plant stands on it, colored by market, with lines of 230 kV and above. Night falls where it is dark at the selected hour. Choose a market to fly into its own 3D view.
 
 - **Radar:** scans rise off the globe and off each market. Height shows echo strength, not storm altitude.
 - **Utilities:** open **Utilities** for a column per company. Height is electricity sold or delivered in 2025. Each stands at the middle of the counties it reports, which is not an office or a plant. Select one to raise its area and turn its associated plants gold.

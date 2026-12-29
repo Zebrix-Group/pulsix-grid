@@ -34,7 +34,7 @@
 ## Third round, December 29: national
 
 - **One settings file.** `scenes.json` holds the terrain frame, imagery zoom and close-up budget of each market. The builders and the viewer read the same numbers.
-- **Globe.** MapLibre's globe projection carries the national map. `web/globe/projection.ts` places columns, radar and night on it, and keeps heights continuous while the globe flattens near zoom 12. It is opt-in, like the market views.
+- **Globe.** MapLibre's globe projection carries the national map. `web/globe/projection.ts` places columns, radar and night on it, and keeps heights continuous while the globe flattens near zoom 12. It is the default national view. `view=flat` and embedded frames open the flat map.
 - **Plants** are one instanced draw. Heights are proportional to MW, so small plants stay dots.
 - **Utilities** stand at the middle of their reporting counties because EIA-861 gives counties, not addresses. Those without reported MWh get no column. No arcs join a utility to its plants, since ownership is not power flow.
 - **Radar** lifts by echo strength in pixels, not metres, because reflectivity has no single altitude. Market views show only the latest scan and fade it near the ground.
