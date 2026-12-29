@@ -15,6 +15,7 @@ import openpyxl
 import shapefile
 import shapely as sh
 
+import publishers
 import service_areas
 import utility_incentives
 from utility_supplements import SOURCES, build_supplements
@@ -312,6 +313,7 @@ def city_area(directory, counties):
 # Do not infer a provider by nearest name, polygon or reported county.
 # fmt: off
 MN_MATCHES = {
+    121: 20639, 127: 13488, 32: 13731, 39: 4346, 69: 20134, 179: 5574,
     1: 16181, 4: 11910, 5: 11332, 6: 7732, 7: 155, 8: 14107,
     9: 19157, 10: 15845, 11: 8459, 12: 10179, 13: 6151, 14: 14232,
     15: 887, 16: 9991, 17: 13700, 18: 20136, 19: 20430, 21: 6627,
@@ -360,7 +362,9 @@ def match_areas(features, directory, counties, matches, state, checks):
         key = f"{remaining.pop(oid)}-{state}"
         p = directory[key]
         g = sh.geometry.shape(f["geometry"])
-        area = sh.union_all([sh.geometry.shape(counties[i]["geometry"]) for i in p["counties"]])
+        area = sh.union_all(
+            [sh.geometry.shape(counties[i]["geometry"]) for i in publishers.review_counties(key, p)]
+        )
         if (
             key in result
             or p["state"] != state

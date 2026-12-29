@@ -18,27 +18,27 @@ On the [globe](README.md#see-the-grid-in-3d) each utility gets a column at the m
 
 The December 28, 2026 build adds the following sources to the 50-state and DC directory. A profile belongs to one state. An EIA utility ID can appear in several states.
 
-| Evidence                   | Coverage                                                                                        | How to use it                                                                                                                      |
-| -------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Publisher service areas    | 2,898 of 3,096 profiles, including 595 state or city outlines and 2,303 archival estimates      | Select a profile to see its outline. Unmatched profiles show reporting counties or Census community points.                        |
-| Rate schedules             | 27,709 records for 2,469 IDs across 2,639 profiles, including 118 of 150 Texas profiles         | Filter by sector and open a schedule for full terms. An ID match can include other states, historical plans and third-party rates. |
-| Local residential examples | 18 residential examples and archived schedules                                                  | Check the date, service type, adjustments and territory on each card.                                                              |
-| Incentive terms            | 29 profiles with specific program summaries and 207 with DOE charging topics, with some overlap | Confirm enrollment, contractor rules and funding. Annual EIA incentive totals describe program spending.                           |
-| FERC Form 1                | 17,672 line and 35,494 substation rows for 103 matched IDs, six in Texas                        | Search reported endpoints or station labels. Equipment can repeat within a facility.                                               |
-| Ownership filings          | 13 substations and four corridors with dated evidence                                           | Open a source for the nature and date of the interest. Eleven stations and five ways on one corridor have map matches.             |
+| Evidence | Coverage | How to use it |
+| --- | --- | --- |
+| Publisher service areas | 2,963 of 3,096 profiles, including 1,249 agency or utility maps and 1,714 archival estimates | Select a profile to see its outline. Unmatched profiles show reporting counties or Census community points. |
+| Rate schedules | 27,709 records for 2,469 IDs across 2,639 profiles, including 118 of 150 Texas profiles | Filter by sector and open a schedule for full terms. An ID match can include other states, historical plans and third-party rates. |
+| Local residential examples | 18 residential examples and archived schedules | Check the date, service type, adjustments and territory on each card. |
+| Incentive terms | 29 profiles with specific program summaries and 207 with DOE charging topics, with some overlap | Confirm enrollment, contractor rules and funding. Annual EIA incentive totals describe program spending. |
+| FERC Form 1 | 17,672 line and 35,494 substation rows for 103 matched IDs, six in Texas | Search reported endpoints or station labels. Equipment can repeat within a facility. |
+| Ownership filings | 13 substations and four corridors with dated evidence | Open a source for the nature and date of the interest. Eleven stations and five ways on one corridor have map matches. |
 
 ### Federal reference layer
 
 The [national map](https://pulsixenergy.ai/grid/map/?region=national&utilities=1&areas=us) includes Alaska, Hawaii and DC. Switch between the full US, Lower 48, Alaska and Hawaii or pick a state from Map coverage. Demand, generation and market data retain their own footprints. An outline gives no assurance of current service at a particular address.
 
-Use **Boundary source** to isolate the eight state and city sources below. Other outlines come from the [archived HIFLD retail territories](https://www.arcgis.com/home/item.html?id=597555ce8e4a4892a030784a7c657fdd) credited to Oak Ridge National Laboratory and DOE CESER. This public-use copy was archived in 2025. We use rows marked 2022. Source maps may rely on Census places or urban areas and can predate mergers. Original labels appear on profiles. This is an independent geographic reference, without a claim of accuracy or present-day franchise rights.
+Use **Boundary source** to isolate agency and utility maps. The narrower **Certificate maps** filter shows 250 profiles from Alaska, Kansas and Mississippi. It covers those three sources only. A certificate map can be generalized and is not a legal determination of service. Other outlines come from the [archived HIFLD retail territories](https://www.arcgis.com/home/item.html?id=597555ce8e4a4892a030784a7c657fdd) credited to Oak Ridge National Laboratory and DOE CESER. This public-use copy was archived in 2025. We use rows marked 2022. Source maps may rely on Census places or urban areas and can predate mergers. Original labels appear on profiles. This is an independent geographic reference, without a claim of accuracy or present-day franchise rights.
 
 1. Verify SHA-256, pagination and unique identifiers for the 2,931 source features. Match exact numeric utility IDs only. Retain state and city shapes in preference to historical estimates.
-2. Clip each historic polygon to its profile state. Require 95% planar overlap with the union of its reporting counties. Validate seven city points across the country. State files simplify the archival additions with at most 1% area drift.
-3. Keep 17 legacy or missing Alaska county labels separate. Twelve profiles have no current county match. Use [Census place reference points](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) to check these. Require the archived shape to contain the reference point and cover at most one square degree. Seven fail and show a community dot. A dot is neither a customer location nor a service polygon.
-4. Of 198 profiles without a usable outline, 191 retain reporting counties and seven have a reference point only. No nearest-provider assignment is made.
+2. Clip each historic polygon to its profile state. Require 95% planar overlap with the union of its reporting counties. Validate selected city and service area points across the country. State files simplify the archival additions with at most 1% area drift.
+3. Keep 17 legacy or missing Alaska county labels separate. Twelve profiles have no current county match. Use [Census place reference points](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) to check these. Require the archived shape to contain the reference point and cover at most one square degree. The RCA series supplies certificate maps for the previously unmatched Alaska communities. Interior Census points can fall outside a small village's certificated service area.
+4. All 133 unmatched profiles still have county references. For 112, the archived shape fails the county overlap check. Eleven have no usable state intersection and ten have no matching numeric ID in the archive. Do not infer service by proximity. The current release replaces 589 historical estimates and adds 65 previously missing outlines.
 
-### State and city sources
+### Agency and utility sources
 
 The [City of Austin service area](https://datahub.austintexas.gov/Locations-and-Maps/UTILITIESCOMMUNICATION_austin_energy_service_area/w5fd-ctq4) is a public-domain geographic reference with a December 2023 geometry vintage. The build checks the utility name, shape, coverage of downtown Austin, exclusion of central Georgetown and overlap of at least 95% with reporting counties. Check exceptions with [Austin Energy](https://austinenergy.com/about/company-profile/electric-system/service-area-map). A point inside the service territory can be outside city limits.
 
@@ -48,22 +48,44 @@ All Texas profiles link to the [Texas commission](https://gis.puc.texas.gov/). I
 
 Select **Utilities → Map coverage → All published service areas** or use `?region=national&utilities=1&areas=us`. Replace `us` with any two-letter state code or dc to open a state view. Choose **Reporting counties** to restore the full directory. The profile counts below describe matched utility-state records. They say nothing about the fraction of land, customers or load served.
 
-| State | State or city sources only | Source and scope                                                                                                                                                                                                                                                                                                        |
-| ----- | -------------------------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ia    |                  175 / 182 | [Iowa Utilities Board](https://www.arcgis.com/home/item.html?id=8352a5af1f854f0ab6138e2c6d26b2f3), CC BY. One source row with no geometry (1170) contributes no area.                                                                                                                                                   |
-| mn    |                  158 / 170 | [Minnesota Commerce](https://mn.gov/puc/activities/maps/), January 2026. See below.                                                                                                                                                                                                                                     |
-| in    |                  106 / 119 | [Indiana Utility Regulatory Commission](https://www.arcgis.com/home/item.html?id=9573d22f7d544b6d82e4c4c483868d52). Visual guide only. See [Indiana GIS law](https://www.in.gov/gis/indiana-gis-law/) and the [AES Indiana name change](https://www.aesindiana.com/aes-indiana-history).                                |
-| ky    |                    57 / 59 | [Kentucky Public Service Commission](https://www.arcgis.com/home/item.html?id=4b3dabc379344a39bd4a4c320a00c506), CC0. Verify critical information independently.                                                                                                                                                        |
-| mi    |                    52 / 58 | [State of Michigan](https://www.arcgis.com/home/item.html?id=0e5d879b789d496f96d7dba37259b9bd), public record provided as is.                                                                                                                                                                                           |
-| ut    |                    32 / 51 | [UGRC, UDPU, Rocky Mountain Power, Murray City, City of Hurricane, Heber Light and Power](https://www.arcgis.com/home/item.html?id=92916071272248d48dcd546dd2ec72ec), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [PacifiCorp](https://www.pacificorp.com/about.html) uses Rocky Mountain Power in Utah. |
-| vt    |                    14 / 17 | [Vermont Department of Public Service](https://www.arcgis.com/home/item.html?id=3c32cb858027401a8505fc4b04848544). Generalized open geodata. Consult PUC paper maps and legal records for actual boundaries.                                                                                                            |
-| tx    |                    1 / 150 | City of Austin. The federal archive supplies 141 additional Texas estimates.                                                                                                                                                                                                                                            |
+| State | Agency and utility maps | Source and scope |
+| --- | ---: | --- |
+| ak | 62 / 66 | [Regulatory Commission of Alaska · DCCED](https://maps.commerce.alaska.gov/server/rest/services/Services/CDO_Utilities/MapServer/90) · AK · Certificate area |
+| al | 1 / 61 | [Alabama Power](https://www.arcgis.com/home/item.html?id=c3b82f947d0247fcb22313f432d58c57) · AL · Distribution territory |
+| ar | 26 / 36 | [Arkansas Geographic Information Office](https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Utilities/FeatureServer/12) · AR · Service area reference |
+| az | 21 / 42 | [Maricopa County GIS · AZCC providers](https://www.arcgis.com/home/item.html?id=5f5df33815d64c10a5a8e87cd5fe91c6) · AZ · Jurisdictional providers |
+| ca | 52 / 61 | [California Energy Commission · IOU & POU](https://www.arcgis.com/home/item.html?id=30410214d637434ba1003cbdcc32cf55) · CA · Approximate planning area · [California Energy Commission · Other](https://www.arcgis.com/home/item.html?id=07224640a2fe42f89399be796e7b8810) · CA · Approximate planning area |
+| fl | 1 / 52 | [Orlando Utilities Commission](https://www.arcgis.com/home/item.html?id=eff19c07db894db8800e61a3e9b29b53) · FL · Orlando electric area only |
+| ga | 1 / 97 | [Blue Ridge Mountain EMC](https://www.arcgis.com/home/item.html?id=419cf664610b4a21b7a15f6bb69b86aa) · GA & NC · Service area |
+| ia | 181 / 182 | [Iowa Utilities Board](https://www.arcgis.com/home/item.html?id=8352a5af1f854f0ab6138e2c6d26b2f3), CC BY. One source row with no geometry (1170) contributes no area. |
+| id | 5 / 32 | [State of Idaho · Provider GIS files](https://www.arcgis.com/home/item.html?id=88b876b91ca14dc6b94d7794522c7373) · ID · Geographic reference |
+| in | 113 / 119 | [Indiana Utility Regulatory Commission](https://www.arcgis.com/home/item.html?id=9573d22f7d544b6d82e4c4c483868d52). Visual guide only. See [Indiana GIS law](https://www.in.gov/gis/indiana-gis-law/) and the [AES Indiana name change](https://www.aesindiana.com/aes-indiana-history). |
+| ks | 145 / 150 | [Kansas Corporation Commission · DASC](https://www.arcgis.com/home/item.html?id=ae6d07b64df14fd3874d8823afbcfde2) · KS · Certified areas · 2025 |
+| ky | 58 / 59 | [Kentucky Public Service Commission](https://www.arcgis.com/home/item.html?id=4b3dabc379344a39bd4a4c320a00c506), CC0. Verify critical information independently. |
+| ma | 44 / 46 | [MassGIS · Massachusetts DPU](https://www.arcgis.com/home/item.html?id=1710ebf6cf614b5fa97c0a269cece375) · MA · Town reference · Oct 2025 |
+| me | 9 / 9 | [Maine PUC](https://www.arcgis.com/home/item.html?id=03cb7df975ef488f8a248ef55e6c6470) · ME · Reference map · 2020 |
+| mi | 57 / 58 | [State of Michigan](https://www.arcgis.com/home/item.html?id=0e5d879b789d496f96d7dba37259b9bd), public record provided as is. |
+| mn | 164 / 170 | [Minnesota Commerce](https://mn.gov/puc/activities/maps/), January 2026. See below. |
+| ms | 43 / 50 | [Mississippi Public Utilities Staff · CAMIS / MARIS](https://www.arcgis.com/home/item.html?id=5a08ea9c3f6140479260f1f15e115bd1) · MS · Certificated areas |
+| nc | 1 / 109 | [Blue Ridge Mountain EMC](https://www.arcgis.com/home/item.html?id=419cf664610b4a21b7a15f6bb69b86aa) · GA & NC · Service area |
+| nm | 19 / 32 | [NM DoIT · Rural Electric Cooperative Association](https://www.arcgis.com/home/item.html?id=0220614f61d64382af9aa2e7dfa84233) · NM · Cooperative reference |
+| oh | 31 / 117 | [Public Utilities Commission of Ohio · ODOT](https://tims.dot.state.oh.us/ags/rest/services/Boundaries/PUCO_Electric_Service_Areas/MapServer/0) · OH · Service area reference |
+| ok | 1 / 95 | [Ozarks Electric Cooperative](https://www.arcgis.com/home/item.html?id=335ef3a66ed847b6a91b3f7bef23f80c) · OK · Distribution territory |
+| or | 41 / 43 | [Oregon Department of Energy](https://www.arcgis.com/home/item.html?id=ad388a7d1456473da7d6a3b2baec7039) · OR · Overlaps possible |
+| tx | 3 / 150 | City of Austin · [New Braunfels Utilities](https://maps.nbutexas.com/arcgis/rest/services/AGO/Service_Boundaries/MapServer/2) · TX · Electric service boundary · [Bryan Texas Utilities](https://maps.bryantx.gov/server/rest/services/Service_Territory/BTU_Service_Territory/MapServer/3) · TX · BTU service area |
+| ut | 33 / 51 | [UGRC, UDPU, Rocky Mountain Power, Murray City, City of Hurricane, Heber Light and Power](https://www.arcgis.com/home/item.html?id=92916071272248d48dcd546dd2ec72ec), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [PacifiCorp](https://www.pacificorp.com/about.html) uses Rocky Mountain Power in Utah. |
+| vt | 17 / 17 | [Vermont Department of Public Service](https://www.arcgis.com/home/item.html?id=3c32cb858027401a8505fc4b04848544). Generalized open geodata. Consult PUC paper maps and legal records for actual boundaries. |
+| wa | 3 / 63 | [Washington UTC](https://www.arcgis.com/home/item.html?id=ef94dd5f2fa747f3ba3e70ba7413add7) · WA · Display only |
+| wi | 117 / 118 | [Public Service Commission of Wisconsin](https://www.arcgis.com/home/item.html?id=a5015cdc6c03438e839b55473d45fa6f) · WI · Electric service territory |
 
-The six additional state files were retrieved on December 28, 2026. This is a retrieval date. Publishers update their records independently. No publisher warrants accuracy or endorses this adaptation. State links include terms, credits and limitations. For an address, verify the provider and eligibility directly.
+The additional sources were retrieved on December 28, 2026. This is a retrieval date. Publishers update their records independently. No publisher warrants accuracy or endorses this adaptation. State links include terms, credits and limitations. For an address, verify the provider and eligibility directly.
 
-- `service_areas.py` pins the public queries, hashes and row counts. It groups disconnected parts by trimmed provider name and keys reviewed associations by the lowest publisher object ID in each group. A source change requires rechecking all names and EIA IDs. The build never picks the closest spelling or polygon.
-- Validate positive polygon area, unique destinations and at least 95% planar overlap with reporting counties. Twelve city reference points cover the six new states. Unassigned records, uncertain associations and failed county matches remain outside the published view.
-- Some sources encode interior rings as nested shells. Repair invalid input with GEOS and compare the result against signed ring area within 0.01% plus a small numerical floor. Combine disconnected pieces. Kentucky detail uses topology-preserving simplification at 0.00007 degrees with a 1% area limit.
+- The build in `service_areas.py`, `publishers.py` and `publisher_ids.py` pins the public queries, hashes and row counts. It groups disconnected parts by trimmed provider name and keys reviewed associations by the lowest publisher object ID in each group. A source change requires rechecking all names and EIA IDs. The build never picks the closest spelling or polygon.
+- Keep reporting counties separate from a provider's drawn area. Check provider identities, positive polygon area, source counts, duplicate IDs, pagination, state splits and selected locations. Earlier state integrations normally require 95% planar overlap with reporting counties. Additional publisher maps use 90% outside Alaska, with source-specific exceptions for shorelines and mismatched reporting. Alaska certificates use separate shoreline, town and proximity checks. Review exceptions in `MINIMUM`, `PLACE_DISTANCE`, `COVERAGE_FLOORS` and `EXTRA_COUNTIES`. The historical fallback retains the 95% rule without exceptions for county matches.
+- For example, [Heartland REMC](https://www.heartlandremc.com/about/) serves Wells County. [Pennyrile](https://www.precc.com/pennyrile-electric-glance/) includes Caldwell and Lyon. [Blue Ridge Mountain EMC](https://www.brmemc.com/) serves both Clay and Cherokee counties in North Carolina. The expanded validation area never changes the EIA records.
+- Census masks split cross-state source polygons in Idaho, New Mexico, Oklahoma and the Blue Ridge Mountain EMC area. Kansas and Mississippi include zero-width slivers. Discard only zero-area fragments that still have no area after repair. Reject an empty provider. Additional maps simplify to 0.00022 degrees or finer with a 1% area tolerance.
+- Treat Massachusetts as town-level presence. Shared towns are omitted. The California layers are approximate planning aids and omit community choice aggregators. Oregon combines provider files and online maps and can have overlaps. The Washington UTC layer is for display only. Confirm boundaries directly before any site, regulatory or operational decision. The Orlando layer excludes the separate St. Cloud service area.
+- Some original state sources encode interior rings as nested shells. Repair invalid input with GEOS and compare the result against signed ring area within 0.01% plus a small numerical floor. Combine disconnected pieces. Kentucky detail uses topology-preserving simplification at 0.00007 degrees with a 1% area limit.
 - The national preview simplifies each outline at 0.012 degrees with finer fallbacks and an 8% area limit. Generalization can introduce small gaps or overlaps between neighbors. Select a utility to load state detail. State files are separate so browsing one state does not download every polygon.
 - For a new state-published source, add a reviewed source, attribution, regression points and explicit profile associations. Update `eia.AREA_FILES`, `web/utilityData.ts`, route tests and this coverage table. Confirm the full compressed response fits the hosting limit.
 
@@ -71,10 +93,10 @@ The six additional state files were retrieved on December 28, 2026. This is a re
 
 In **Utilities**, choose **Map coverage → Minnesota** or open the map with `?region=national&utilities=1&areas=mn`. Select a colored polygon to open its utility. Colors distinguish adjacent areas where possible and carry no quantitative meaning. Return to reporting counties to see the full directory.
 
-[Minnesota Commerce published 181 areas on January 6, 2026](https://www.arcgis.com/sharing/rest/content/items/f1b545bcc02f42fcb9b9eada85c32494/info/metadata/metadata.xml?format=default&output=html). The map relates 158 of those features to 158 Minnesota EIA profiles, including the original two pilot areas. The state outlines are geographic references and can change. Review the [state maps](https://mn.gov/puc/activities/maps/) and [MnGeo disclaimer](https://mn.gov/mngeo/gis-data-and-maps/disclaimer.jsp). The state and its agencies do not warrant accuracy, completeness or fitness for a particular use.
+[Minnesota Commerce published 181 areas on January 6, 2026](https://www.arcgis.com/sharing/rest/content/items/f1b545bcc02f42fcb9b9eada85c32494/info/metadata/metadata.xml?format=default&output=html). The map relates 164 of those features to 164 Minnesota EIA profiles, including the original two pilot areas. The state outlines are geographic references and can change. Review the [state maps](https://mn.gov/puc/activities/maps/) and [MnGeo disclaimer](https://mn.gov/mngeo/gis-data-and-maps/disclaimer.jsp). The state and its agencies do not warrant accuracy, completeness or fitness for a particular use.
 
 - Read the full-resolution service response. Reducing decimal precision before validation damaged small rings in seven features. Both the state source and EIA files are checksum pinned.
-- Review `MN_MATCHES` against both publisher names and EIA names whenever either source changes. The table maps a state object ID to exactly one utility ID. Check supplier class, polygon validity, at least 95% planar overlap with reported counties and reference points for Rochester, Austin, Minneapolis and Duluth. [Minnesota utility names](https://www.house.mn.gov/hrd/pubs/ss/ssegutil.pdf#page=2) explain the Northern States Power / Xcel and ALLETE / Minnesota Power matches.
+- Review `MN_MATCHES` against both publisher names and EIA names whenever either source changes. The table maps a state object ID to exactly one utility ID. Check supplier class, polygon validity, 95% planar overlap with the reviewed county set and reference points for Rochester, Austin, Minneapolis and Duluth. [Minnesota utility names](https://www.house.mn.gov/hrd/pubs/ss/ssegutil.pdf#page=2) explain the Northern States Power / Xcel and ALLETE / Minnesota Power matches.
 - Exclude joint areas, unmatched identities, partial areas and failed checks from the state source. The historical filter can show an independent estimate for some of those utilities. For example, both City of Staples features are held back, and the City of Kandiyohi is separate from the cooperative. A blank area does not imply lack of electricity service.
 - The directory indicates a separate state file through `territoryFile`. The browser downloads it only for a relevant map selection. Packaging and the viewer check its profile keys before use. A failed download offers a retry. Keep the state file within the public response limit.
 - Iowa profiles without a match retain an external state reference. Wisconsin, New York, Florida, Massachusetts and Oregon offer external state lookups only.
@@ -117,63 +139,65 @@ Run `uv run --locked --group build python utilities.py` from the project root be
 
 After a full build, run `uv run --locked --group build python utility_coverage.py`. Add `--state TX --gaps outline` to list Texas profiles without polygons. Use `--gaps local` to include profiles with only historical estimates. Other filters include schedules, programs, charging, connections, lines and ferc. A gap means the dataset has no matching record. It cannot establish that a program or asset does not exist.
 
-The table counts profiles with evidence by source, including cross-state records for schedules, historical owner labels and FERC filings. Local means state or city geometry, archive means federal estimates, and missing means neither. Programs are EIA activity reports and charging refers to the DOE index.
+The table counts profiles with evidence by source, including cross-state records for schedules, historical owner labels and FERC filings. Local means agency or utility geometry, archive means federal estimates, and missing means neither. Programs are EIA activity reports and charging refers to the DOE index.
 
 | State | profiles | local | archive | missing | schedules | programs | charging | connections | lines | ferc |
-| ----- | -------: | ----: | ------: | ------: | --------: | -------: | -------: | ----------: | ----: | ---: |
-| AK    |       66 |     0 |      56 |      10 |        55 |        6 |        3 |          32 |     2 |    2 |
-| AL    |       61 |     0 |      58 |       3 |        51 |       34 |        1 |           5 |     1 |    1 |
-| AR    |       36 |     0 |      32 |       4 |        32 |       23 |        2 |          24 |     4 |    4 |
-| AZ    |       42 |     0 |      39 |       3 |        30 |       15 |        4 |          13 |     5 |    4 |
-| CA    |       61 |     0 |      56 |       5 |        45 |       32 |       19 |          31 |     9 |    4 |
-| CO    |       59 |     0 |      56 |       3 |        56 |       30 |        7 |          26 |    11 |    3 |
-| CT    |       11 |     0 |      10 |       1 |         9 |        6 |        3 |           8 |     1 |    2 |
-| DC    |        1 |     0 |       1 |       0 |         1 |        1 |        1 |           1 |     0 |    1 |
-| DE    |       11 |     0 |      10 |       1 |        11 |        6 |        2 |           5 |     1 |    1 |
-| FL    |       52 |     0 |      50 |       2 |        46 |       37 |        6 |          21 |     2 |    3 |
-| GA    |       97 |     0 |      93 |       4 |        91 |       53 |        8 |          15 |     2 |    1 |
-| HI    |        4 |     0 |       4 |       0 |         4 |        4 |        0 |           4 |     0 |    0 |
-| IA    |      182 |   175 |       5 |       2 |       152 |       20 |        1 |          64 |     5 |    2 |
-| ID    |       32 |     0 |      28 |       4 |        27 |       11 |        1 |           9 |     7 |    3 |
-| IL    |       72 |     0 |      69 |       3 |        63 |       23 |        6 |          35 |     3 |    2 |
-| IN    |      119 |   106 |      11 |       2 |        93 |       37 |        6 |          45 |     3 |    3 |
-| KS    |      150 |     0 |     145 |       5 |       118 |       14 |        1 |          51 |     3 |    3 |
-| KY    |       59 |    57 |       1 |       1 |        55 |       39 |        1 |          10 |     5 |    3 |
-| LA    |       38 |     0 |      28 |      10 |        31 |       19 |        4 |          10 |     2 |    4 |
-| MA    |       46 |     0 |      45 |       1 |        41 |       20 |       12 |          29 |     1 |    3 |
-| MD    |       12 |     0 |      11 |       1 |        11 |        8 |        4 |           9 |     4 |    4 |
-| ME    |        9 |     0 |       9 |       0 |         6 |        5 |        1 |           5 |     1 |    2 |
-| MI    |       58 |    52 |       5 |       1 |        53 |       30 |        7 |          30 |     8 |    3 |
-| MN    |      170 |   158 |       9 |       3 |       158 |       43 |       12 |          66 |     5 |    3 |
-| MO    |      132 |     0 |     127 |       5 |       112 |       43 |        6 |          32 |     5 |    4 |
-| MS    |       50 |     0 |      33 |      17 |        41 |       34 |        2 |          11 |     1 |    2 |
-| MT    |       37 |     0 |      30 |       7 |        31 |        9 |        0 |           9 |     8 |    3 |
-| NC    |      109 |     0 |     102 |       7 |        98 |       38 |        5 |          56 |     5 |    2 |
-| ND    |       38 |     0 |      34 |       4 |        25 |       11 |        1 |          12 |     5 |    3 |
-| NE    |      150 |     0 |     149 |       1 |       134 |       26 |        2 |          49 |    14 |    0 |
-| NH    |        9 |     0 |       8 |       1 |         8 |        4 |        1 |           5 |     1 |    1 |
-| NJ    |       14 |     0 |      14 |       0 |        13 |        5 |        3 |           6 |     2 |    4 |
-| NM    |       32 |     0 |      28 |       4 |        28 |       16 |        2 |          19 |     5 |    3 |
-| NV    |       19 |     0 |      17 |       2 |        16 |        6 |        2 |           7 |     6 |    3 |
-| NY    |       61 |     0 |      57 |       4 |        47 |       10 |        7 |          15 |     5 |    5 |
-| OH    |      117 |     0 |     108 |       9 |        92 |       22 |        8 |          44 |     4 |    7 |
-| OK    |       95 |     0 |      81 |      14 |        73 |       27 |        5 |          12 |     5 |    3 |
-| OR    |       43 |     0 |      38 |       5 |        40 |       22 |        5 |          16 |     9 |    3 |
-| PA    |       57 |     0 |      52 |       5 |        49 |       18 |        2 |          17 |     2 |    3 |
-| RI    |        3 |     0 |       3 |       0 |         3 |        3 |        0 |           3 |     0 |    1 |
-| SC    |       46 |     0 |      42 |       4 |        34 |       24 |        2 |          18 |     2 |    3 |
-| SD    |       72 |     0 |      67 |       5 |        61 |       14 |        1 |           9 |     9 |    4 |
-| TN    |       87 |     0 |      77 |      10 |        76 |       73 |        3 |          21 |     1 |    2 |
-| TX    |      150 |     1 |     141 |       8 |       118 |       69 |       10 |          34 |    74 |    6 |
-| UT    |       51 |    32 |      19 |       0 |        43 |       15 |        1 |          20 |    11 |    1 |
-| VA    |       32 |     0 |      31 |       1 |        30 |       18 |        4 |          22 |     5 |    3 |
-| VT    |       17 |    14 |       3 |       0 |        16 |        3 |        4 |          11 |     0 |    1 |
-| WA    |       63 |     0 |      58 |       5 |        54 |       36 |        7 |          24 |    14 |    3 |
-| WI    |      118 |     0 |     111 |       7 |       117 |       66 |       10 |          38 |     3 |    3 |
-| WV    |       10 |     0 |       9 |       1 |         9 |        4 |        1 |           4 |     5 |    5 |
-| WY    |       36 |     0 |      33 |       3 |        32 |        9 |        1 |           9 |     6 |    3 |
-| US    |     3096 |   595 |    2303 |     198 |      2639 |     1141 |      207 |        1071 |   292 |  142 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| AK | 66 | 62 | 4 | 0 | 55 | 6 | 3 | 32 | 2 | 2 |
+| AL | 61 | 1 | 57 | 3 | 51 | 34 | 1 | 5 | 1 | 1 |
+| AR | 36 | 26 | 10 | 0 | 32 | 23 | 2 | 24 | 4 | 4 |
+| AZ | 42 | 21 | 20 | 1 | 30 | 15 | 4 | 13 | 5 | 4 |
+| CA | 61 | 52 | 6 | 3 | 45 | 32 | 19 | 31 | 9 | 4 |
+| CO | 59 | 0 | 56 | 3 | 56 | 30 | 7 | 26 | 11 | 3 |
+| CT | 11 | 0 | 10 | 1 | 9 | 6 | 3 | 8 | 1 | 2 |
+| DC | 1 | 0 | 1 | 0 | 1 | 1 | 1 | 1 | 0 | 1 |
+| DE | 11 | 0 | 10 | 1 | 11 | 6 | 2 | 5 | 1 | 1 |
+| FL | 52 | 1 | 49 | 2 | 46 | 37 | 6 | 21 | 2 | 3 |
+| GA | 97 | 1 | 92 | 4 | 91 | 53 | 8 | 15 | 2 | 1 |
+| HI | 4 | 0 | 4 | 0 | 4 | 4 | 0 | 4 | 0 | 0 |
+| IA | 182 | 181 | 1 | 0 | 152 | 20 | 1 | 64 | 5 | 2 |
+| ID | 32 | 5 | 23 | 4 | 27 | 11 | 1 | 9 | 7 | 3 |
+| IL | 72 | 0 | 69 | 3 | 63 | 23 | 6 | 35 | 3 | 2 |
+| IN | 119 | 113 | 6 | 0 | 93 | 37 | 6 | 45 | 3 | 3 |
+| KS | 150 | 145 | 4 | 1 | 118 | 14 | 1 | 51 | 3 | 3 |
+| KY | 59 | 58 | 1 | 0 | 55 | 39 | 1 | 10 | 5 | 3 |
+| LA | 38 | 0 | 28 | 10 | 31 | 19 | 4 | 10 | 2 | 4 |
+| MA | 46 | 44 | 1 | 1 | 41 | 20 | 12 | 29 | 1 | 3 |
+| MD | 12 | 0 | 11 | 1 | 11 | 8 | 4 | 9 | 4 | 4 |
+| ME | 9 | 9 | 0 | 0 | 6 | 5 | 1 | 5 | 1 | 2 |
+| MI | 58 | 57 | 0 | 1 | 53 | 30 | 7 | 30 | 8 | 3 |
+| MN | 170 | 164 | 5 | 1 | 158 | 43 | 12 | 66 | 5 | 3 |
+| MO | 132 | 0 | 127 | 5 | 112 | 43 | 6 | 32 | 5 | 4 |
+| MS | 50 | 43 | 7 | 0 | 41 | 34 | 2 | 11 | 1 | 2 |
+| MT | 37 | 0 | 30 | 7 | 31 | 9 | 0 | 9 | 8 | 3 |
+| NC | 109 | 1 | 102 | 6 | 98 | 38 | 5 | 56 | 5 | 2 |
+| ND | 38 | 0 | 34 | 4 | 25 | 11 | 1 | 12 | 5 | 3 |
+| NE | 150 | 0 | 149 | 1 | 134 | 26 | 2 | 49 | 14 | 0 |
+| NH | 9 | 0 | 8 | 1 | 8 | 4 | 1 | 5 | 1 | 1 |
+| NJ | 14 | 0 | 14 | 0 | 13 | 5 | 3 | 6 | 2 | 4 |
+| NM | 32 | 19 | 11 | 2 | 28 | 16 | 2 | 19 | 5 | 3 |
+| NV | 19 | 0 | 17 | 2 | 16 | 6 | 2 | 7 | 6 | 3 |
+| NY | 61 | 0 | 57 | 4 | 47 | 10 | 7 | 15 | 5 | 5 |
+| OH | 117 | 31 | 78 | 8 | 92 | 22 | 8 | 44 | 4 | 7 |
+| OK | 95 | 1 | 81 | 13 | 73 | 27 | 5 | 12 | 5 | 3 |
+| OR | 43 | 41 | 1 | 1 | 40 | 22 | 5 | 16 | 9 | 3 |
+| PA | 57 | 0 | 52 | 5 | 49 | 18 | 2 | 17 | 2 | 3 |
+| RI | 3 | 0 | 3 | 0 | 3 | 3 | 0 | 3 | 0 | 1 |
+| SC | 46 | 0 | 42 | 4 | 34 | 24 | 2 | 18 | 2 | 3 |
+| SD | 72 | 0 | 67 | 5 | 61 | 14 | 1 | 9 | 9 | 4 |
+| TN | 87 | 0 | 77 | 10 | 76 | 73 | 3 | 21 | 1 | 2 |
+| TX | 150 | 3 | 141 | 6 | 118 | 69 | 10 | 34 | 74 | 6 |
+| UT | 51 | 33 | 18 | 0 | 43 | 15 | 1 | 20 | 11 | 1 |
+| VA | 32 | 0 | 31 | 1 | 30 | 18 | 4 | 22 | 5 | 3 |
+| VT | 17 | 17 | 0 | 0 | 16 | 3 | 4 | 11 | 0 | 1 |
+| WA | 63 | 3 | 56 | 4 | 54 | 36 | 7 | 24 | 14 | 3 |
+| WI | 118 | 117 | 1 | 0 | 117 | 66 | 10 | 38 | 3 | 3 |
+| WV | 10 | 0 | 9 | 1 | 9 | 4 | 1 | 4 | 5 | 5 |
+| WY | 36 | 0 | 33 | 3 | 32 | 9 | 1 | 9 | 6 | 3 |
+| US | 3096 | 1249 | 1714 | 133 | 2639 | 1141 | 207 | 1071 | 292 | 142 |
 
 ## Contribute
+
+See the [utility public data integration spec](UTILITY_DATA.md) for live and historical sources, access limits, adapter requirements and test cases.
 
 For each new boundary, document publisher, redistribution terms, effective date, matching EIA IDs, exception policy and regression points. Fail closed when the upstream geometry changes. For tariffs and incentives, include the provider URL, eligible sectors, dates and review evidence. Keep restricted data, personal account records and generated assets out of git. The MIT license covers code. Upstream data retains its own terms.

@@ -6,6 +6,8 @@ from collections import defaultdict
 
 import shapely as sh
 
+import publishers
+
 # Each tuple pins the exact publisher query, digest, provider field and row count.
 STATES = {
     "ia": (
@@ -83,6 +85,7 @@ PROVIDERS = {
         1321: 10265, 1323: 4375, 1325: 14166, 1326: 6501, 1327: 7626, 1328: 20846,
         1332: 18014, 1334: 182, 1336: 309, 1338: 1172, 1339: 17783, 1344: 20025,
         1345: 9230,
+        1184: 3029, 1330: 14127, 1180: 6210, 1190: 5518, 1220: 8214, 1226: 13143,
     },
     "in": {
         1: 157, 2: 636, 3: 994, 4: 1028, 5: 1119, 6: 1283,
@@ -103,6 +106,8 @@ PROVIDERS = {
         100: 6735, 101: 13423, 102: 14435, 103: 14659, 104: 15116, 105: 20122,
         106: 20730, 107: 19227, 108: 19667, 110: 19771, 112: 20111, 113: 20139,
         114: 20226, 116: 20216, 117: 25295, 118: 20792,
+        38: 59505, 111: 20021, 12: 2964, 39: 8447, 66: 12840, 72: 13756,
+        75: 14599,
     },
     "ut": {
         1: 11135, 2: 9163, 3: 2220, 4: 12928, 5: 10063, 6: 2010,
@@ -111,6 +116,7 @@ PROVIDERS = {
         20: 40433, 21: 16648, 22: 2215, 23: 66058, 24: 15444, 26: 13137,
         27: 8366, 28: 14354, 30: 13073, 31: 12866, 34: 17732, 37: 17845,
         45: 17874, 46: 9128,
+        29: 22814,
     },
     "ky": {
         1: 6840, 2: 8548, 4: 10171, 6: 7174, 7: 13138, 9: 17564,
@@ -123,6 +129,7 @@ PROVIDERS = {
         184: 49998, 218: 9292, 223: 14268, 235: 690, 243: 13577, 252: 14459,
         256: 14103, 271: 6442, 274: 14251, 276: 19716, 277: 20731, 279: 6178,
         283: 7558, 313: 8449, 314: 19446,
+        106: 14724,
     },
     "mi": {
         1: 3436, 2: 9324, 3: 19578, 4: 305, 5: 1367, 7: 12377,
@@ -134,11 +141,13 @@ PROVIDERS = {
         40: 16873, 41: 1196, 42: 1366, 43: 17886, 44: 8205, 45: 3915,
         47: 14581, 48: 14867, 49: 15340, 51: 15246, 52: 21158, 53: 11713,
         54: 8631, 55: 5343, 56: 4254, 58: 60631,
+        6: 3828, 12: 24558, 39: 19432, 46: 3813, 50: 13604,
     },
     "vt": {
         1: 2548, 3: 18371, 5: 5915, 6: 8104, 7: 9144, 8: 9610,
         9: 9806, 11: 12989, 12: 13789, 13: 14261, 14: 27316, 15: 19791,
         16: 20151, 17: 7601,
+        2: 11305, 4: 1299, 10: 11359,
     },
 }
 # fmt: on
@@ -213,6 +222,17 @@ def geometry(rows, state):
     return g
 
 
+# Small shorelines and municipal edges differ from generalized Census masks.
+COVERAGE_FLOORS = {
+    "14127-IA": 0.91,
+    "2964-IN": 0.92,
+    "13756-IN": 0.91,
+    "3828-MI": 0.94,
+    "24558-MI": 0.94,
+    "3813-MI": 0.88,
+}
+
+
 def build(state, cache, directory, counties):
     _, _, field, count = STATES[state]
     doc = json.loads((cache / f"{state}-electric-areas.geojson").read_bytes())
@@ -228,12 +248,12 @@ def build(state, cache, directory, counties):
         if key in CHECKS and not g.covers(sh.Point(*CHECKS[key])):
             raise ValueError(f"Review {name} reference point")
         footprint = sh.union_all(
-            [sh.geometry.shape(counties[i]["geometry"]) for i in p["counties"]]
+            [sh.geometry.shape(counties[i]["geometry"]) for i in publishers.review_counties(key, p)]
         )
         if (
             key in areas
             or p["state"] != state.upper()
-            or g.intersection(footprint).area < 0.95 * g.area
+            or g.intersection(footprint).area < COVERAGE_FLOORS.get(key, 0.95) * g.area
         ):
             raise ValueError(f"Review {state} territory {oid}")
         areas[key] = sh.geometry.mapping(g)
@@ -418,6 +438,15 @@ FILES["ak-places.txt"] = (
 )
 
 CITY_CHECKS = {
+    "13418-TX": (-98.125, 29.703),
+    "2442-TX": (-96.37, 30.67),
+    "3029-IA": (-93.4786, 41.5103),
+    "14127-IA": (-95.9187, 41.2883),
+    "14724-KY": (-87.5153, 36.9523),
+    "59505-IN": (-85.5741, 40.8321),
+    "20021-IN": (-86.4957, 41.4551),
+    "20639-MN": (-95.9686, 47.2437),
+    "13488-MN": (-94.4772, 44.3150),
     "3522-AK": (-149.90, 61.218),
     "19547-HI": (-157.86, 21.31),
     "15270-DC": (-77.03, 38.90),
@@ -441,6 +470,9 @@ def place_references(cache, directory):
         p["referencePlace"] = places[code]
 
 
+FILES.update(publishers.FILES)
+
+
 def national(cache, directory, counties):
     place_references(cache, directory)
     # Only supplement uncovered profiles, using the reported numeric utility
@@ -462,12 +494,15 @@ def national(cache, directory, counties):
         st: sh.union_all([shapes[k] for k, c in counties.items() if c["state"] == st])
         for st in {p["state"] for p in directory.values()}
     }
+    publishers.attach(cache, directory, shapes, masks, outlines, reduced, within_state)
     for uid, name, raw in historical(cache):
         if uid not in pending:
             continue
         shape = sh.geometry.shape(raw)
         for key in pending[uid]:
             p = directory[key]
+            if p.get("territoryFile"):
+                continue
             state = p["state"]
             clipped = within_state(shape, masks[state])
             if clipped is None:
