@@ -16,6 +16,47 @@
   margin-right: 6px;
   border-radius: 50%;
 }
+.globe-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.globe-row button {
+  margin-left: 4px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.globe-row [aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--accent);
+}
+.globe-measure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin-left: 4px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.globe-panel p {
+  max-width: none;
+}
+.globe-measure select {
+  min-width: 158px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--tint);
+  color: inherit;
+  font: inherit;
+}
 .globe-panel {
   max-width: min(860px, calc(100% - 24px));
 }
@@ -27,4 +68,7 @@
   .with-radar .globe-panel {
     bottom: 154px;
   }
+}
+.globe ~ .controls [aria-pressed="true"] {
+  background: linear-gradient(var(--tint), var(--tint)), var(--bg);
 }

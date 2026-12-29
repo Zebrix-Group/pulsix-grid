@@ -5,6 +5,8 @@ import {
   ArrowUpRight,
   Maximize,
   Minus,
+  Pause,
+  Play,
   Plus,
   Sun,
   Moon,
@@ -27,6 +29,8 @@ import { display, type Grid } from "./model.ts";
 import { Trend } from "./HourlyPanel.tsx";
 import { Carbon } from "./Carbon.tsx";
 import { Globe, country, enter } from "./globe/Globe.tsx";
+import { useClock, useOutput } from "./useOutput.ts";
+import { rough } from "./output.ts";
 import { RadarBar, Watch, useRadar, when } from "./Radar.tsx";
 import { WeatherPanel, WeatherDetails, useWeather } from "./WeatherPanel.tsx";
 import type { WeatherFeature } from "./weather.ts";
@@ -218,7 +222,7 @@ export function National() {
     );
   const [lines, setLines] = useState(true),
     [stamp, setStamp] = useState<number>(),
-    [light, setLight] = useState(false);
+    [pale, setPale] = useState(false);
   const [plant, inspect] = useState<Plant>(),
     [expanded, setExpanded] = useState(!!carbonView);
   const [globe, setGlobe] = useState(() => opensGlobe(location.search));
@@ -229,16 +233,56 @@ export function National() {
     () => setExpanded(false),
     globe,
   );
-  const rows = comparison(report, active);
+  const [radar, setRadar] = useState(
+    () => new URLSearchParams(location.search).get("radar") === "1",
+  );
+  const [output, setOutput] = useState(
+    () => !radar && new URLSearchParams(location.search).get("output") === "1",
+  );
+  // Utility columns replace the plants until one utility is chosen.
+  const estimating =
+    globe && output && !radar && !(utilities.enabled && !utilities.picked);
+  const made = useOutput(base, estimating);
+  // EIA publishes generation later than demand, so its own day is shown.
+  const hours = estimating ? made.hours : undefined;
+  const rows = comparison(report, active, hours);
   const row = rows.find((r) => r.t === stamp) ?? rows.at(-1);
   const all = active.length === ids.length && other;
   const visible = useMemo(
     () => [...active, ...(other ? ["other"] : [])],
     [active, other],
   );
-  const [radar, setRadar] = useState(
-    () => new URLSearchParams(location.search).get("radar") === "1",
+  const outputs = useMemo(
+    () => (hours && row ? made.at(row.t) : undefined),
+    [hours, row?.t],
   );
+  const [playing, play] = useState(false);
+  useEffect(() => {
+    if (!playing || !hours || !row) return;
+    const next = hours[hours.indexOf(row.t) + 1];
+    if (!next) return play(false);
+    const timer = window.setTimeout(() => setStamp(next), 900);
+    return () => clearTimeout(timer);
+  }, [playing, hours, row?.t]);
+  function toggleOutput() {
+    play(false);
+    setStamp(undefined);
+    if (radar) toggleRadar();
+    setOutput(!output);
+  }
+  function toggleRadar() {
+    play(false);
+    setOutput(false);
+    setRadar(!radar);
+    setStamp(undefined);
+    setExpanded(false);
+    setReading(undefined);
+    document.querySelector(".us-list")?.scrollTo(0, 0);
+    const url = new URL(location.href);
+    if (radar) url.searchParams.delete("radar");
+    else url.searchParams.set("radar", "1");
+    history.replaceState(null, "", url);
+  }
   const [solar, setSolar] = useState(true);
   const focusSolar = radar && solar;
   const r = useRadar(radar, map, grid, visible, focusSolar, globe);
@@ -363,8 +407,10 @@ export function National() {
   useEffect(() => {
     const url = new URL(location.href);
     url.searchParams.set("view", globe ? "3d" : "flat");
+    if (output && globe) url.searchParams.set("output", "1");
+    else url.searchParams.delete("output");
     history.replaceState(history.state, "", url);
-  }, [globe]);
+  }, [globe, output]);
   // Leaving the globe returns to the flat national map.
   const was = useRef(false);
   useEffect(() => {
@@ -412,11 +458,26 @@ export function National() {
   }
   const prev = rows.at(-2);
   const stale =
-    failed || (!!rows.length && Date.now() - rows.at(-1)!.t > 10800000);
+    failed ||
+    (!hours && !!rows.length && Date.now() - rows.at(-1)!.t > 10800000);
+  // The sun keeps real time until an hour is chosen.
+  const live = !radar && !hours && stamp === undefined;
+  const now = useClock(globe && live);
+  const scan = radar ? r.frame?.at : undefined;
+  const sunAt = scan ?? (live || !row ? now : row.t);
+  const light =
+    scan != null
+      ? `Sunlight at the radar scan, ${time.format(scan)} UTC.`
+      : live
+        ? `Sunlight is live, ${time.format(now)} UTC.${row ? ` Demand is for the hour ending ${time.format(row.t)}.` : ""}`
+        : row
+          ? `Sunlight at the hour shown, ${time.format(row.t)} UTC.`
+          : "";
+  const share = plant && outputs?.get(String(plant.ref));
   return (
     <div
       className={"grid national" + (radar ? " with-radar" : "")}
-      data-theme={light ? "light" : "dark"}
+      data-theme={pale ? "light" : "dark"}
     >
       <header>
         <div className="brand">
@@ -442,26 +503,16 @@ export function National() {
         <button
           className="radar-switch"
           aria-pressed={radar}
-          onClick={() => {
-            setRadar(!radar);
-            setStamp(undefined);
-            setExpanded(false);
-            setReading(undefined);
-            document.querySelector(".us-list")?.scrollTo(0, 0);
-            const url = new URL(location.href);
-            if (radar) url.searchParams.delete("radar");
-            else url.searchParams.set("radar", "1");
-            history.replaceState(null, "", url);
-          }}
+          onClick={toggleRadar}
         >
           <Radar /> Radar
         </button>
         <button
           className="appearance"
           aria-label="Switch appearance"
-          onClick={() => setLight(!light)}
+          onClick={() => setPale(!pale)}
         >
-          {light ? <Moon /> : <Sun />}
+          {pale ? <Moon /> : <Sun />}
         </button>
         <a
           className="us-source"
@@ -638,7 +689,9 @@ export function National() {
             <Trend
               points={
                 all || !active.length
-                  ? rows.map((r) => [r.t, r.total])
+                  ? rows.flatMap((r) =>
+                      r.total == null ? [] : [[r.t, r.total]],
+                    )
                   : rows.flatMap((r) => (r.sum == null ? [] : [[r.t, r.sum]]))
               }
               at={row?.t ?? 0}
@@ -690,6 +743,14 @@ export function National() {
               <p>
                 {display(plant.mw)} MW nameplate · EIA {plant.ref}
               </p>
+              {share && (
+                <p>
+                  About {rough(share.mw)} MW estimated for this hour, from its
+                  area’s total by fuel.
+                  {share.unknown > 0 &&
+                    ` Leaves out ${rough(share.unknown)} MW with no report.`}
+                </p>
+              )}
               {plant.region === "other" ? (
                 <small>{plant.area || "Unassigned"}</small>
               ) : (
@@ -742,7 +803,18 @@ export function National() {
             <Globe
               map={map}
               grid={grid}
-              at={(radar ? r.frame?.at : row?.t) ?? 0}
+              at={sunAt}
+              light={light}
+              output={outputs}
+              estimating={{
+                on: output,
+                status: outputs
+                  ? `Output is estimated for ${display(outputs.size)} plants. EIA reports generation about a day late.`
+                  : made.failed
+                    ? "Hourly generation is unavailable, so columns show nameplate."
+                    : "Loading hourly generation…",
+              }}
+              toggleOutput={toggleOutput}
               visible={visible}
               solar={focusSolar}
               utilities={utilities}
@@ -754,6 +826,17 @@ export function National() {
             <RadarBar r={r} />
           ) : (
             <div className="us-slider panel">
+              {hours && (
+                <button
+                  aria-label={playing ? "Pause" : "Play the day"}
+                  onClick={() => {
+                    if (!playing && row?.t === hours.at(-1)) setStamp(hours[0]);
+                    play(!playing);
+                  }}
+                >
+                  {playing ? <Pause size={16} /> : <Play size={16} />}
+                </button>
+              )}
               <time>
                 {row
                   ? time.format(row.t) + " UTC"
@@ -769,9 +852,19 @@ export function National() {
                 max={Math.max(0, rows.length - 1)}
                 disabled={!prev}
                 value={row ? rows.indexOf(row) : 0}
-                onChange={(e) => setStamp(rows[e.target.valueAsNumber]?.t)}
+                onChange={(e) => {
+                  play(false);
+                  setStamp(rows[e.target.valueAsNumber]?.t);
+                }}
               />
-              <button onClick={() => setStamp(undefined)}>Latest</button>
+              <button
+                onClick={() => {
+                  play(false);
+                  setStamp(undefined);
+                }}
+              >
+                Latest
+              </button>
             </div>
           )}
           <div className="credit">

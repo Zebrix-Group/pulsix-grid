@@ -21,16 +21,71 @@ RESEARCH = {
 RESEARCH["api/research/caiso-5m"] = "CAISO"
 HOURLY = ("pjm", "nyiso", "caiso", "isone")
 CODES = [code for group in AREAS.values() for code in group]
+# Balancing authorities outside the seven markets that report generation by fuel.
+NEIGHBORS = [
+    "AECI",
+    "AVA",
+    "AVRN",
+    "AZPS",
+    "BANC",
+    "BHBA",
+    "BPAT",
+    "CHPD",
+    "CPLE",
+    "CPLW",
+    "DEAA",
+    "DOPD",
+    "DUK",
+    "EPE",
+    "FMPP",
+    "FPC",
+    "FPL",
+    "GCPD",
+    "GRID",
+    "GVL",
+    "GWA",
+    "HST",
+    "IID",
+    "IPCO",
+    "JEA",
+    "LDWP",
+    "LGEE",
+    "NEVP",
+    "NWMT",
+    "PACE",
+    "PACW",
+    "PGE",
+    "PNM",
+    "PSCO",
+    "PSEI",
+    "SC",
+    "SCEG",
+    "SCL",
+    "SEC",
+    "SEPA",
+    "SIKE",
+    "SOCO",
+    "SPA",
+    "SRP",
+    "TAL",
+    "TEC",
+    "TEPC",
+    "TIDC",
+    "TPWR",
+    "TVA",
+    "WALC",
+    "YAD",
+]
 
 
-def parse(rows, fuel=False):
+def parse(rows, fuel=False, codes=CODES):
     # EIA publishes MWh for the hour ending at the UTC period. The average
     # MW for this one-hour interval has the same numerical value.
     data = defaultdict(dict)
     for row in rows:
         code = row["respondent"]
         metric = row["fueltype" if fuel else "type"]
-        if code not in CODES or row["value"] is None:
+        if code not in codes or row["value"] is None:
             continue
         if row["value-units"] != "megawatthours":
             raise ValueError("Unexpected EIA units")
@@ -57,9 +112,38 @@ def fetch(fuel):
     return parse(json.loads(download(url, 3_000_000, timeout=8))["response"]["data"], fuel)
 
 
+def fetch_neighbors():
+    """Hourly generation by fuel in the other balancing authorities."""
+    params = {
+        "api_key": os.environ.get("EIA_API_KEY") or "DEMO_KEY",
+        "frequency": "hourly",
+        "data[0]": "value",
+        "start": datetime.fromtimestamp(time.time() - 52 * 3600, UTC).strftime("%Y-%m-%dT%H"),
+        "sort[0][column]": "period",
+        "sort[0][direction]": "desc",
+        "sort[1][column]": "respondent",
+        "sort[1][direction]": "asc",
+        "sort[2][column]": "fueltype",
+        "sort[2][direction]": "asc",
+        "length": 5000,
+        "facets[respondent][]": NEIGHBORS,
+    }
+    rows = []
+    # A day of reports with its usual lag takes two or three pages.
+    for page in range(4):
+        query = urlencode(params | {"offset": 5000 * page}, doseq=True)
+        url = "https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/?" + query
+        body = json.loads(download(url, 3_000_000, timeout=8))["response"]
+        rows += body["data"]
+        if len(rows) >= int(body["total"]) or not body["data"]:
+            break
+    return parse(rows, True, NEIGHBORS)
+
+
 class Report:
-    def __init__(self, fuel):
+    def __init__(self, fuel, neighbors=False):
         self.fuel = fuel
+        self.neighbors = neighbors
         self.lock = threading.Lock()
         self.next = 0
         self.cached = ({}, 0, True)
@@ -68,7 +152,8 @@ class Report:
         with self.lock:
             if time.monotonic() >= self.next:
                 try:
-                    self.cached = (fetch(self.fuel), int(time.time() * 1000), False)
+                    data = fetch_neighbors() if self.neighbors else fetch(self.fuel)
+                    self.cached = (data, int(time.time() * 1000), False)
                 except ERRORS:
                     data, checked, _ = self.cached
                     self.cached = (data, checked, True)
@@ -78,6 +163,7 @@ class Report:
 
 balance = Report(False)
 generation = Report(True)
+neighbors = Report(True, neighbors=True)
 
 
 # 2023 US utility-scale lb CO2/kWh from EIA FAQ 74. Convert to g CO2/kWh.
@@ -162,6 +248,44 @@ def overview():
         "checked": checked,
         "error": error,
         "areas": {k: list(series(data, k, "D", now).items()) for k in AREAS},
+    }
+
+
+def output():
+    """Reported generation by fuel in each balancing authority, over one day."""
+    with ThreadPoolExecutor(2) as pool:
+        task = pool.submit(neighbors.read)
+        data, checked, error = generation.read()
+        rest, _, failed = task.result()
+    now = int(time.time() * 1000)
+    areas = defaultdict(lambda: defaultdict(dict))
+    for (code, fuel), readings in (data | rest).items():
+        if code == "US48":
+            continue
+        # Some areas report solar and wind with their batteries.
+        fuel = {"SNB": "SUN", "WNB": "WND"}.get(fuel, fuel)
+        known = areas[code][fuel]
+        for t, mw in readings.items():
+            if now - 52 * HOUR < t <= now:
+                known[t] = known.get(t, 0) + max(0, mw)
+    ends = defaultdict(int)
+    for fuels in areas.values():
+        for t in set().union(*fuels.values()):
+            ends[t] += 1
+    # Areas report on different schedules. End the day where most have reported.
+    hours = sorted(t for t, n in ends.items() if n >= 0.8 * len(areas))[-24:]
+    return {
+        "checked": checked,
+        "error": error or failed,
+        "hours": hours,
+        "areas": {
+            code: {
+                fuel: [None if t not in v else round(v[t]) for t in hours]
+                for fuel, v in sorted(fuels.items())
+                if any(t in v for t in hours)
+            }
+            for code, fuels in sorted(areas.items())
+        },
     }
 
 
@@ -267,11 +391,13 @@ MAPS = {
         "utilities",
         "utility-rates",
         "utility-wires",
+        "plant-fuels",
         *(f"utility-areas-{slug}" for slug in AREA_FILES),
     )
 }
 ROUTES = {
     "api/national": overview,
+    "api/output": output,
     "api/carbon": carbon,
     **{"api/" + k: a.snapshot for k, a in ADAPTERS.items()},
 }

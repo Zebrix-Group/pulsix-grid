@@ -468,11 +468,16 @@ export class World {
     map.triggerRepaint();
   }
 
+  /** Moves the sun to where it stands at a time. */
+  shine(at: number) {
+    const { lng, lat } = this.map.getCenter();
+    this.target = sun(at, lng, lat);
+    if (this.still || this.lit === undefined) this.sun = { ...this.target };
+    this.map.triggerRepaint();
+  }
+
   update(state: State) {
     this.state = state;
-    const { lng, lat } = this.map.getCenter();
-    this.target = sun(state.at, lng, lat);
-    if (this.still || this.lit === undefined) this.sun = { ...this.target };
     const wind = share(state.feeds.fuel?.series, state.at, 0, this.oldest),
       solar = share(state.feeds.fuel?.series, state.at, 1, this.oldest);
     this.columns.forEach((c, i) => {

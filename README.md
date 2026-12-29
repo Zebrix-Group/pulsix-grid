@@ -43,6 +43,7 @@ uv run --locked --group build python prepare.py --region nyiso
 uv run --locked --group build python prepare.py --region isone
 uv run --locked --group build python prepare.py --region national
 uv run --locked --group build python utilities.py
+uv run --locked --group build python plant_fuels.py
 npm run build
 uv run --locked --no-dev python server.py
 ```
@@ -64,12 +65,13 @@ Choose **National** to compare markets or select one of seven individual markets
 
 ## See the grid in 3D
 
-The national page opens on a [globe](http://127.0.0.1:4178/?region=national). Press **3D** for the [flat map](http://127.0.0.1:4178/?region=national&view=flat), which skips the 3D download. Every mapped plant stands on it, colored by market, with lines of 230 kV and above. Night falls where it is dark at the selected hour. Choose a market to fly into its own 3D view. The stars and shooting stars behind it are decoration, and they hold still if your device asks for reduced motion.
+The national page opens on a [globe](http://127.0.0.1:4178/?region=national). Press **3D** for the [flat map](http://127.0.0.1:4178/?region=national&view=flat), which skips the 3D download. Every mapped plant stands on it, colored by market, with lines of 230 kV and above. On **Latest** the sun keeps real time, so night creeps across the globe. Demand keeps its own label because reports arrive an hour or more later. Choose an earlier hour and the sun moves to it. Choose a market to fly into its own 3D view. The stars and shooting stars behind it are decoration, and they hold still if your device asks for reduced motion.
 
+- **Estimated output:** press it to see columns rise and fall by fuel, then press play to run the day. It is [an estimate](NATIONAL.md#estimated-plant-output), not a reading of any plant.
 - **Radar:** scans rise off the globe and off each market. Height shows echo strength, not storm altitude.
-- **Utilities:** open **Utilities** for a column per company. Height is electricity sold or delivered in 2025. Each stands at the middle of the counties it reports, which is not an office or a plant. Select one to raise its area and turn its associated plants gold.
+- **Utilities:** open **Utilities** for a column per company. Choose what height shows: electricity, customers, home price, time without power or customer solar. Each stands at the middle of its reporting counties, or of its service area when **Map coverage** shows one. That is not an office or a plant. Select one to raise its area and turn its associated plants gold.
 
-All seven markets have a 3D view, such as [Texas](http://127.0.0.1:4178/?view=3d) or [California](http://127.0.0.1:4178/?region=caiso&view=3d). The land rises with real terrain under a sun set by the selected interval. Column height is a plant's nameplate MW. Where a market publishes prices for the map's zones, beams show them, blue when negative and absent when missing. Zoom in for structures, wires, plants and substations.
+All seven markets have a 3D view, such as [Texas](http://127.0.0.1:4178/?view=3d) or [California](http://127.0.0.1:4178/?region=caiso&view=3d). The land rises with real terrain under a sun that keeps real time, or follows the interval you replay. Column height is a plant's nameplate MW. Where a market publishes prices for the map's zones, beams show them, blue when negative and absent when missing. Zoom in for structures, wires, plants and substations.
 
 Up close, the ground is real satellite imagery. Towers, wind turbines, solar rows, substation yards and the buildings of large power plants stand where they are mapped. Shadows follow the sun, trackers turn with it and turbine beacons flash after dark.
 
@@ -78,7 +80,7 @@ What is real and what is typical:
 - **Mapped:** positions, yard outlines and building footprints. Tower shape, turbine size and building height also come from the map where someone recorded them.
 - **Typical:** untagged shapes and heights, wires, yard equipment, stacks and reactor domes. Where nothing is mapped, a plant gets an illustrative layout.
 - **Imagery:** 2021 composite. It is 10 m around the largest plants. Elsewhere it is about 130 m, or 260 m in MISO, SPP and PJM and 500 m on the globe, so newer sites can look empty.
-- **Not shown:** line flow and the output of individual plants. Wind and solar brightness follows market-wide output. Terrain is raised 3× in the market views. The globe is smooth.
+- **Not shown:** line flow and measured output of individual plants. In the market views, wind and solar brightness follows market-wide output. Terrain is raised 3× in the market views. The globe is smooth.
 
 Existing checkouts need the terrain and scenery once. Add `--region pjm` to the first command, and `pjm` to the second, for any other market. The second command reads public buckets, needs no account and takes several minutes per market. Without a name it builds all seven and the globe. Anything not prepared falls back to plain ground and typical models.
 

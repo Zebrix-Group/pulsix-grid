@@ -11,6 +11,22 @@
 
 The map opens on a [globe](README.md#see-the-grid-in-3d). Press **3D** to switch to the [flat map](http://127.0.0.1:4178/?region=national&view=flat) and back. The market, radar, weather and utility controls work on both. Pages embedded with `embed=1` open flat unless the link has `view=3d`.
 
+## Estimated plant output
+
+Press **Estimated output** on the globe or open it [directly](http://127.0.0.1:4178/?region=national&view=3d&output=1). Columns take the color of each plant's main fuel. Their height is an estimated average MW for the hour and their width still shows size. EIA publishes generation by fuel about a day after demand, so the timeline moves to the latest full day of reports. Demand, sunlight and output then share the same hour.
+
+No public source reports each plant every hour. The estimate shares what is reported:
+
+1. Read hourly generation by fuel for about 60 balancing authorities from [EIA-930](https://www.eia.gov/electricity/930-content/about.html). This covers the seven markets and most of the Southeast and West.
+2. Add up nameplate MW by fuel for the plants in each authority, using [EIA-860M](https://www.eia.gov/electricity/data/eia860m/) units in service or on standby. `plant_fuels.py` builds this from the [PUDL](https://docs.catalyst.coop/pudl/) copy, which can be a month older than the map's inventory.
+3. Give each plant its share by size, never above nameplate. Every gas plant in an authority therefore runs at the same percentage. Real plants differ widely, and one may be off while its neighbor is full.
+
+- A plant with no report for its fuel has no column. It is never drawn at zero. On December 28, 2026 the estimate covered 96% of mapped MW. Most of the rest is in the new western SPP area, whose plants still carry older authority codes.
+- Storage sits flat while its authority's storage is charging as a whole. Solar and wind reported with their batteries count as solar and wind.
+- Where an authority has no pumped storage report, those plants share its hydro report.
+- A category that reports over 1.2 times its plants' nameplate covers something else and is left out. In California, "other" includes batteries.
+- `GET /api/output` returns `hours` and MW by authority and fuel, with `null` for a missing report. The day ends at the last hour that 80% of authorities have reported. Areas outside the seven markets are cached for 15 minutes and take two or three EIA requests, so set `EIA_API_KEY` for regular use.
+
 ## Radar and weather
 
 Select **Radar** to switch the timeline from hourly demand to five-minute radar scans. Choose **All plants** for geographic context or **Solar exposure** to explore sites near strong returns and possible arrivals through 30 minutes after the latest scan. See [weather sources, playback and limitations](WEATHER.md). The national **Weather** controls can also show station measurements and NWS alerts with either timeline.

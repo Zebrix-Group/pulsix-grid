@@ -14,7 +14,15 @@ import {
 } from "../scene/pack.ts";
 import type { Utilities } from "../Utilities.tsx";
 import { ColumnLayer, NightLayer } from "./layers.ts";
-import { energy, owners, plantColumns, utilityColumns } from "./columns.ts";
+import {
+  measures,
+  owners,
+  plantColumns,
+  utilityColumns,
+  type MeasureId,
+} from "./columns.ts";
+import { kinds } from "../scene/plants.ts";
+import { rough, type Estimate } from "../output.ts";
 import { openSpace } from "./space.ts";
 import { sun } from "../scene/sun.ts";
 import scenes from "../../scenes.json" with { type: "json" };
@@ -89,18 +97,28 @@ export function Globe({
   map,
   grid,
   at,
+  light,
   visible,
   solar,
   utilities,
+  output,
+  estimating,
+  toggleOutput,
   solid,
   color,
 }: {
   map: MapView;
   grid: Grid;
+  /** The time the sun stands for, and what that time is. */
   at: number;
+  light: string;
   visible: string[];
   solar: boolean;
   utilities: Utilities;
+  output?: Map<string, Estimate>;
+  /** Whether the estimate is on, and why it is not drawn yet. */
+  estimating: { on: boolean; status: string };
+  toggleOutput: () => void;
   solid: {
     current: ((p: { x: number; y: number }) => string | undefined) | null;
   };
@@ -113,7 +131,8 @@ export function Globe({
   const [ground, setGround] = useState<"loading" | "ready" | "none">("loading");
   const [open, setOpen] = useState(false);
   const label = useRef<HTMLDivElement>(null);
-  const { data, enabled, picked, results } = utilities;
+  const { data, enabled, picked, results, areas } = utilities;
+  const [measure, setMeasure] = useState<MeasureId>("energy");
   // Utility columns stand until one is chosen. Then its own plants do.
   const companies = enabled && !!data && !picked;
 
@@ -132,9 +151,12 @@ export function Globe({
         ["linear"],
         ["zoom"],
         0,
-        1,
+        0.9,
+        // The rim keeps its glow, but haze must not bleach the columns.
+        3,
+        0.3,
         5,
-        0.7,
+        0.15,
         7,
         0,
       ],
@@ -181,19 +203,17 @@ export function Globe({
     };
   }, [map]);
 
-  const [fallback] = useState(Date.now);
-  const time = at || fallback;
   useEffect(() => {
     if (!layers) return;
-    layers.night.set(time);
-    const { azimuth, elevation } = sun(time, 0, 0);
+    layers.night.set(at);
+    const { azimuth, elevation } = sun(at, 0, 0);
     map.setLight({
       anchor: "map",
       // MapLibre reads this direction inward, from the far side of the globe.
       position: [1.5, (540 - azimuth) % 360, 90 + elevation],
       intensity: 0.35,
     });
-  }, [layers, map, time]);
+  }, [layers, map, at]);
 
   const owned = useMemo(
     () =>
@@ -203,13 +223,26 @@ export function Globe({
   const columns = useMemo(
     () =>
       companies
-        ? utilityColumns(data!, results)
+        ? utilityColumns(data!, results, measure, areas)
         : plantColumns(grid.layers.plants, (r) => color[r] ?? "#aab9c5", {
             visible,
             solar,
             owned,
+            output,
           }),
-    [companies, data, results, grid, visible, solar, owned, color],
+    [
+      companies,
+      data,
+      results,
+      measure,
+      areas,
+      grid,
+      visible,
+      solar,
+      owned,
+      output,
+      color,
+    ],
   );
   useEffect(() => layers?.columns.set(columns), [layers, columns]);
   useEffect(() => {
@@ -238,10 +271,14 @@ export function Globe({
         if (!ref) return;
         if (companies) {
           const p = data!.profiles[ref];
-          el.textContent = `${p.name} · ${(energy(p)! / 1e6).toFixed(1)} TWh a year`;
+          const { value, text } = measures[measure];
+          el.textContent = `${p.name}, ${p.state} · ${text(value(p)!)}`;
         } else {
           const p = names.get(ref)!.properties!;
-          el.textContent = `${p.name} · ${display(solar ? p.solarMW : p.mw)} MW${solar ? " solar" : ""}`;
+          const made = output?.get(ref);
+          el.textContent = made
+            ? `${p.name} · about ${rough(made.mw)} of ${rough(made.of)} MW, estimated`
+            : `${p.name} · ${display(solar ? p.solarMW : p.mw)} MW${solar ? " solar" : ""}`;
         }
         el.style.transform = `translate(${e.point.x + 14}px, ${e.point.y - 30}px)`;
       });
@@ -254,7 +291,18 @@ export function Globe({
       map.off("click", click);
       map.off("mousemove", move);
     };
-  }, [layers, companies, data, grid, map, solar, solid, utilities.choose]);
+  }, [
+    layers,
+    companies,
+    data,
+    grid,
+    map,
+    measure,
+    output,
+    solar,
+    solid,
+    utilities.choose,
+  ]);
 
   return (
     <>
@@ -280,6 +328,41 @@ export function Globe({
             Key
           </button>
         </div>
+        <div className="globe-row">
+          <p>{light}</p>
+          {companies ? (
+            <label className="globe-measure">
+              Column height
+              <select
+                value={measure}
+                onChange={(e) => setMeasure(e.target.value as MeasureId)}
+              >
+                {Object.entries(measures).map(([id, m]) => (
+                  <option key={id} value={id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <button aria-pressed={estimating.on} onClick={toggleOutput}>
+              Estimated output
+            </button>
+          )}
+        </div>
+        {!companies && estimating.on && (
+          <p role="status">{estimating.status}</p>
+        )}
+        {output && !picked && !companies && (
+          <ul>
+            {Object.values(kinds).map((k) => (
+              <li key={k.name}>
+                <i style={{ background: k.color }} />
+                {k.name}
+              </li>
+            ))}
+          </ul>
+        )}
         {ground === "loading" && <p role="status">Loading satellite ground…</p>}
         {ground === "none" && (
           <p role="status">Satellite ground is not prepared here.</p>
@@ -298,10 +381,12 @@ export function Globe({
             )}
             <p>
               {companies
-                ? "Column height is electricity sold or delivered in 2025. Each stands at the middle of the counties a utility reports, which is not an office or a plant. Utilities that reported none have no column."
+                ? `Column height is ${measures[measure].note}. Each stands at the middle of the ${areas ? "service area" : "counties"} a utility reports, which is not an office or a plant. Utilities that reported none have no column.`
                 : picked
                   ? "Gold columns are plants associated with this utility. The raised area shows its reporting counties or service area. Height there has no meaning."
-                  : `Column height is ${solar ? "solar " : ""}nameplate MW, colored by market.`}{" "}
+                  : output
+                    ? "Column height is an estimate, not a reading of any plant. Each grid operator reports hourly generation by fuel. That total is shared across its plants of the same fuel by size, and never above nameplate. Width shows size. Plants whose fuel was not reported have no column, and storage sits flat while it charges."
+                    : `Column height is ${solar ? "solar " : ""}nameplate MW, colored by market.`}{" "}
               Lines are 230 kV and above, with no live flow shown. The dark side
               is in night. Raised radar shows echo strength, not storm altitude.
               Stars and shooting stars are decoration.

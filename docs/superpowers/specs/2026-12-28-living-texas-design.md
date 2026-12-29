@@ -42,24 +42,29 @@
 - **Imagery** is coarser in the large markets to keep each download reasonable.
 - **Buildings** come from one pass over the source blocks that hold any large plant. One query per plant read many times more.
 
+- **Sunlight** keeps real time on Latest and follows the hour, interval or radar scan otherwise. The label always names the time, since demand is older than the sun.
+- **Estimated output** shares each balancing authority's hourly fuel report by nameplate. It has its own day because generation arrives about a day after demand, and it turns radar off because the two are never from the same hour. Missing reports remove a column.
+
 ## Files
 
-| File                          | Responsibility                                          |
-| ----------------------------- | ------------------------------------------------------- |
-| `prepare.py`, `elevation.mjs` | Fetch elevation tiles, pack one PNG per region          |
-| `scenes.json`                 | Terrain frame and imagery detail per market             |
-| `web/globe/projection.ts`     | Shader and screen placement on the globe                |
-| `web/globe/layers.ts`         | Column and night layers                                 |
-| `web/globe/columns.ts`        | Column sizes and utility positions (pure)               |
-| `web/globe/space.ts`          | Decorative animated sky                                 |
-| `web/globe/Globe.tsx`         | Enable and disable the globe, stops, key                |
-| `web/scene/sun.ts`            | Sun position and daylight (pure)                        |
-| `web/scene/terrain.ts`        | Elevation grid, sampling, MapLibre protocol             |
-| `web/scene/structures.ts`     | Tower specs, nearby vertex index, wire sag (pure)       |
-| `web/scene/plants.ts`         | Technology classes, column sizes, screen picking (pure) |
-| `web/scene/models.ts`         | three.js geometry for towers and plants                 |
-| `web/scene/world.ts`          | The custom map layer: columns, beams, near scene        |
-| `web/scene/Scene.tsx`         | Enable and disable 3D, scenes, legend                   |
+| File                              | Responsibility                                          |
+| --------------------------------- | ------------------------------------------------------- |
+| `prepare.py`, `elevation.mjs`     | Fetch elevation tiles, pack one PNG per region          |
+| `scenes.json`                     | Terrain frame and imagery detail per market             |
+| `web/globe/projection.ts`         | Shader and screen placement on the globe                |
+| `web/globe/layers.ts`             | Column and night layers                                 |
+| `web/globe/columns.ts`            | Column sizes and utility positions (pure)               |
+| `plant_fuels.py`, `web/output.ts` | Plant MW by fuel, and the output estimate (pure)        |
+| `web/useOutput.ts`                | Loads the estimate and keeps the clock                  |
+| `web/globe/space.ts`              | Decorative animated sky                                 |
+| `web/globe/Globe.tsx`             | Enable and disable the globe, stops, key                |
+| `web/scene/sun.ts`                | Sun position and daylight (pure)                        |
+| `web/scene/terrain.ts`            | Elevation grid, sampling, MapLibre protocol             |
+| `web/scene/structures.ts`         | Tower specs, nearby vertex index, wire sag (pure)       |
+| `web/scene/plants.ts`             | Technology classes, column sizes, screen picking (pure) |
+| `web/scene/models.ts`             | three.js geometry for towers and plants                 |
+| `web/scene/world.ts`              | The custom map layer: columns, beams, near scene        |
+| `web/scene/Scene.tsx`             | Enable and disable 3D, scenes, legend                   |
 
 ## Tasks
 

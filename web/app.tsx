@@ -1595,6 +1595,7 @@ function GridApp() {
             grid={g}
             solid={solid}
             at={t}
+            live={!replay}
             feeds={readings}
             view={v}
             kv={kv}

@@ -15,7 +15,7 @@ import {
   stride,
   turn,
 } from "../web/globe/space.ts";
-import { prism, sunward } from "../web/globe/layers.ts";
+import { capped, prism, sunward } from "../web/globe/layers.ts";
 import {
   energy,
   middle,
@@ -193,4 +193,16 @@ test("shooting stars are brief, fall, and loop", () => {
     assert.equal(!!meteor(t + loop * 3 + 1e-9), true);
   }
   assert.ok(seen * 0.05 > 10 && seen * 0.05 < loop / 4);
+});
+
+test("night closes over both poles", () => {
+  const { corners, faces } = capped(4);
+  const ys = [...faces].map((i) => corners[2 * i + 1]);
+  assert.equal(Math.min(...ys), -1);
+  assert.equal(Math.max(...ys), 2);
+  // Each cap triangle joins its pole to one step of the nearest edge.
+  for (let i = faces.length - 24; i < faces.length; i += 6) {
+    const at = [...faces.slice(i, i + 6)].map((v) => corners[2 * v + 1]);
+    assert.deepEqual(at, [-1, 0, 0, 2, 1, 1]);
+  }
 });

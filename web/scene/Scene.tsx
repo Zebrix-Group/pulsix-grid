@@ -3,6 +3,7 @@ import type { Map as MapView, MapMouseEvent } from "maplibre-gl";
 import type { Feature } from "geojson";
 import { fit, type Layers, type Solid } from "../map.ts";
 import { ct, display, type Feeds, type Grid } from "../model.ts";
+import { useClock } from "../useOutput.ts";
 import scenes from "../../scenes.json" with { type: "json" };
 import { hourly, market, profile, region } from "../region.ts";
 import { kind, kinds, share, type Kind } from "./plants.ts";
@@ -163,6 +164,7 @@ export function Scene({
   grid,
   solid,
   at,
+  live,
   feeds,
   view,
   kv,
@@ -174,6 +176,8 @@ export function Scene({
   grid: Grid;
   solid: { current: Solid["current"] };
   at: number;
+  /** Showing the latest readings rather than a replay. */
+  live: boolean;
   feeds: Feeds;
   view: Layers;
   kv: number;
@@ -261,9 +265,11 @@ export function Scene({
     };
   }, [map, grid, solid]);
 
-  // Before market data arrives, light the scene for the present moment.
-  const [fallback] = useState(Date.now);
-  const time = at || fallback;
+  // The sun keeps real time until an earlier interval is chosen.
+  const now = useClock(live);
+  const time = at || now;
+  const daylight = live ? now : time;
+  useEffect(() => world?.shine(daylight), [world, daylight]);
   useEffect(() => {
     world?.update({ at: time, feeds, view, kv, tech, ref: picked });
   }, [world, time, feeds, view, kv, tech, picked]);
@@ -411,8 +417,9 @@ export function Scene({
                 Column height is nameplate MW.{" "}
                 {hourly ? "" : "Beam height is the RT price. "}
                 Brightness follows {market}-wide output, not each plant: wind{" "}
-                {percent(0)}, solar {percent(1)}. Sun at {ct(time)}. Terrain is
-                raised 3×.
+                {percent(0)}, solar {percent(1)}.{" "}
+                {live ? "The sun is where it is now, " : "Sun at "}
+                {ct(daylight)}. Terrain is raised 3×.
               </p>
             </>
           ))}

@@ -134,6 +134,10 @@ def build():
             if len(payload) > 4_200_000 or not json.loads(gzip.decompress(payload)).get("byId"):
                 raise ValueError(f"Check {name}")
             z.writestr(f"dist/data/{name}.json.gz", payload)
+        fuels = Path(".cache/plant-fuels.json.gz").read_bytes()
+        if len(fuels) > 4_200_000 or not json.loads(gzip.decompress(fuels)).get("plants"):
+            raise ValueError("Run plant_fuels.py")
+        z.writestr("dist/data/plant-fuels.json.gz", fuels)
         profiles = json.loads(gzip.decompress(utilities))["profiles"]
         for state in eia.AREA_FILES:
             name = f"utility-areas-{state}.json.gz"

@@ -11,9 +11,16 @@ export function selection(query: string) {
   return raw === null ? ids : ids.filter((id) => raw.split(",").includes(id));
 }
 
-export function comparison(data: Overview | undefined, selected: ISO[]) {
+export function comparison(
+  data: Overview | undefined,
+  selected: ISO[],
+  hours?: number[],
+) {
   const us = data?.areas.national ?? [];
-  const rows = us.map(([t, total]) => {
+  const ends: [number, number | null][] = hours
+    ? hours.map((t) => [t, us.find((p) => p[0] === t)?.[1] ?? null])
+    : us;
+  const rows = ends.map(([t, total]) => {
     const readings = Object.fromEntries(
       ids.map((k) => [k, data?.areas[k]?.find((p) => p[0] === t)?.[1] ?? null]),
     ) as Record<ISO, number | null>;

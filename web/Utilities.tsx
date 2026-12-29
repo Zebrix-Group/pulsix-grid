@@ -282,7 +282,8 @@ export function useUtilities(
         type: "fill-extrusion",
         source,
         paint: {
-          "fill-extrusion-color": picked.territory ? "#55ccff" : "#22ff88",
+          "fill-extrusion-color":
+            picked.territory || picked.territoryFile ? "#55ccff" : "#22ff88",
           "fill-extrusion-opacity": 0.3,
           "fill-extrusion-height": [
             "interpolate",
@@ -366,7 +367,10 @@ export function useUtilities(
           {
             padding: {
               top: 42,
-              bottom: Math.min(120, map.getContainer().clientHeight / 4),
+              // The globe's panel stands over the lower part of the map.
+              bottom: raised
+                ? map.getContainer().clientHeight * 0.4
+                : Math.min(120, map.getContainer().clientHeight / 4),
               left: Math.min(78, map.getContainer().clientWidth / 6),
               right: Math.min(78, map.getContainer().clientWidth / 6),
             },
@@ -730,7 +734,16 @@ export function useUtilities(
         ))}
     </div>
   );
-  return { controls, data, enabled, picked, results, choose };
+  return {
+    controls,
+    data,
+    enabled,
+    picked,
+    results,
+    choose,
+    /** Outlines of every listed utility, when the service areas are shown. */
+    areas: overview ? shapes : undefined,
+  };
 }
 export type Utilities = ReturnType<typeof useUtilities>;
 function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
