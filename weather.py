@@ -180,7 +180,13 @@ def observations(kind, now, profile=None):
             + ",".join(ids)
             + f"&format=json&hours={hours}"
         )
-        return reports(json.loads(read(url)), now, airports, bounds)
+        try:
+            data = read(url)
+        except ERRORS:
+            # The station service drops occasional requests. Ask once more.
+            time.sleep(0.5)
+            data = read(url)
+        return reports(json.loads(data), now, airports, bounds)
 
     def radiation(site):
         year = datetime.fromtimestamp(now, UTC).year

@@ -166,3 +166,19 @@ def test_only_replayed_maps_ask_for_a_day_of_stations(monkeypatch, region, hours
     monkeypatch.setattr(weather.time, "sleep", lambda _: None)
     assert weather.load(f"{region}/stations", NOW)["stations"]
     assert all(url.endswith(f"&hours={hours}") for url in asked)
+
+
+def test_a_dropped_station_request_is_tried_once_more(monkeypatch):
+    row = {"icaoId": "PHNL", "lon": -157.9, "lat": 21.3, "obsTime": NOW - 60, "temp": 26}
+    asked = []
+
+    def read(url, **_):
+        asked.append(url)
+        if len(asked) == 1:
+            raise OSError("502")
+        return json.dumps([row]).encode()
+
+    monkeypatch.setattr(weather, "read", read)
+    monkeypatch.setattr(weather.time, "sleep", lambda _: None)
+    assert len(weather.load("hawaii/stations", NOW)["stations"]) == 1
+    assert len(asked) == 2

@@ -387,7 +387,7 @@ export function Scene({
           <p role="status">
             {radar.latest
               ? `Radar · ${ct(radar.latest.at)}. ${
-                  Math.abs(time - radar.latest.at) > 2 * oldest
+                  !unreported && Math.abs(time - radar.latest.at) > 2 * oldest
                     ? "It shows the latest scan, not the replay time. "
                     : ""
                 }Height shows echo strength, not storm altitude.${close ? " Zoom out to see it." : ""}`
