@@ -1,0 +1,217 @@
+import type { MultiPolygon, Polygon, FeatureCollection } from "geojson";
+type Metric = number | null;
+export type Profile = {
+  id: number;
+  name: string;
+  state: string;
+  type: string;
+  counties: string[];
+  markets: string[];
+  sales: {
+    service: string;
+    ba: string;
+    customers: Metric;
+    mwh: Metric;
+    imputed?: boolean;
+    rates: Metric[];
+  }[];
+  programs: {
+    kind: string;
+    ba: string;
+    sectors?: string[];
+    incentives?: Metric;
+    savings?: Metric;
+  }[];
+  reliability: [string, Metric, Metric, Metric, Metric][];
+  assets: [
+    plant: number,
+    name: string,
+    state: string,
+    unit: string,
+    mw: Metric,
+    operator: boolean,
+    share: Metric,
+  ][];
+  territory?: Polygon | MultiPolygon;
+};
+export type Directory = {
+  year: number;
+  profiles: Record<string, Profile>;
+  counties: Record<
+    string,
+    { state: string; name: string; geometry: Polygon | MultiPolygon }
+  >;
+};
+export const aliases: Record<number, string> = {
+  16604: "CPS Energy",
+  5078: "CoServ",
+  4262: "PenTex",
+  14328: "PG&E",
+  11292: "Lubbock Power Light",
+  40051: "TNMP",
+  17698: "SWEPCO",
+  4110: "ComEd",
+  4226: "Con Edison",
+  13511: "NYSEG",
+  54913: "Eversource",
+  1009: "Austin Utilities",
+  13781: "Xcel Energy",
+};
+export const sourceMN = "https://mn.gov/puc/activities/maps/";
+export const programs: Record<string, string[][]> = {
+  "44372-TX": [
+    [
+      "Energy efficiency incentives",
+      "https://www.oncor.com/content/oncorwww/talot/en/home/faq.html",
+    ],
+    [
+      "Delivery tariffs",
+      "https://www.oncor.com/us/en/home/about-us/regulatory/tariffs-rate-schedules.html",
+    ],
+  ],
+  "8901-TX": [
+    [
+      "Electric efficiency programs",
+      "https://www.centerpointenergy.com/en-us/SaveEnergyandMoney/Pages/electric-efficiency-programs-we-offer.aspx?au=res&sa=HO",
+    ],
+    [
+      "Houston delivery rates",
+      "https://www.centerpointenergy.com/en-us/Services/Pages/Houston-Electric-Residential-Rates.aspx?au=bus&sa=ho",
+    ],
+  ],
+  "1015-TX": [
+    [
+      "Air conditioning rebates",
+      "https://austinenergy.com/energy-efficiency/rebates-incentives/residential/cooling-heating/ac",
+    ],
+    [
+      "Weatherization assistance",
+      "https://austinenergy.com/energy-efficiency/rebates-incentives/residential/home-improvements/weatherization-assistance",
+    ],
+    [
+      "Approved rates",
+      "https://austinenergy.com/en/rates/approved-rates-schedules",
+    ],
+  ],
+  "16181-MN": [
+    [
+      "Conserve & Save rebates",
+      "https://www.rpu.org/rebates-programs/conserve-save-rebates/residential-rebates/",
+    ],
+  ],
+  "1009-MN": [
+    [
+      "2026 home energy rebates",
+      "https://www.austinutilities.com/assetmanager/downloads/Rebate%20Forms/ResidentialEnergy2026_SinglePage.pdf",
+    ],
+    [
+      "2026 residential rates",
+      "https://www.austinutilities.com/assetmanager/downloads/ResidentialRateReport_SinglePage_Web.pdf",
+    ],
+  ],
+  "14328-CA": [
+    [
+      "Ways to lower your bill",
+      "https://www.pge.com/en/save-energy-and-money/ways-to-lower-your-bill.html",
+    ],
+    [
+      "Time-of-use plans",
+      "https://www.pge.com/en/account/rate-plans/time-of-use-rate-plans.html",
+    ],
+  ],
+  "4226-NY": [
+    [
+      "Clean energy programs",
+      "https://www.coned.com/en/save-money/explore-clean-energy-programs",
+    ],
+    [
+      "Electric rate FAQs",
+      "https://www.coned.com/en/rates-tariffs/rates/electric-rates-schedule/faqs",
+    ],
+  ],
+  "13511-NY": [
+    [
+      "Residential rebates",
+      "https://www.nyseg.com/en/residential-rebates-and-programs",
+    ],
+  ],
+  "54913-MA": [
+    ["Home energy assessment", "https://page.eversource.com/assessment?pp=1"],
+  ],
+  "10000-MO": [
+    ["Find an efficiency contractor", "https://findprovider.evergy.com/"],
+  ],
+  "4110-IL": [
+    [
+      "2026 efficiency program update",
+      "https://www.comed.com/news/news-releases/2026-04-23",
+    ],
+  ],
+};
+export function searchUtilities(
+  data: Directory,
+  query: string,
+  state: string,
+  market: string,
+  county: string,
+) {
+  const term = query.trim().toLowerCase();
+  function rank(p: Profile) {
+    if (String(p.id) === term) return 0;
+    if ([p.name, aliases[p.id]].some((v) => v?.toLowerCase().startsWith(term)))
+      return 1;
+    return p.name.toLowerCase().includes(term) ? 2 : 3;
+  }
+  return Object.keys(data.profiles)
+    .filter((k) => {
+      const p = data.profiles[k];
+      return (
+        (!state || p.state === state) &&
+        (!market || p.markets.includes(market)) &&
+        (!county || p.counties.includes(county)) &&
+        (!term ||
+          [p.name, p.id, aliases[p.id]]
+            .join(" ")
+            .toLowerCase()
+            .includes(term) ||
+          p.counties.some((c) =>
+            data.counties[c].name.toLowerCase().includes(term),
+          ))
+      );
+    })
+    .sort(
+      (a, b) =>
+        rank(data.profiles[a]) - rank(data.profiles[b]) ||
+        data.profiles[a].name.localeCompare(data.profiles[b].name),
+    );
+}
+export function reportingAreas(
+  data: Directory,
+  keys: string[],
+  selected: string,
+): FeatureCollection<Polygon | MultiPolygon> {
+  const p = data.profiles[selected];
+  if (p?.territory)
+    return {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: { count: 1, territory: true },
+          geometry: p.territory,
+        },
+      ],
+    };
+  const counts = new Map<string, number>();
+  for (const key of p ? [selected] : keys)
+    for (const id of data.profiles[key].counties)
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+  return {
+    type: "FeatureCollection",
+    features: Array.from(counts, ([id, count]) => ({
+      type: "Feature",
+      properties: { id, count },
+      geometry: data.counties[id].geometry,
+    })),
+  };
+}

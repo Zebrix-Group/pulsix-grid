@@ -1,3 +1,4 @@
+import { useUtilities } from "./Utilities.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { type Map as MapView } from "maplibre-gl";
 import {
@@ -207,6 +208,11 @@ export function National() {
     [light, setLight] = useState(false);
   const [plant, inspect] = useState<Plant>(),
     [expanded, setExpanded] = useState(!!carbonView);
+  const utilityControls = useUtilities(
+    map,
+    () => setExpanded(true),
+    () => setExpanded(false),
+  );
   const rows = comparison(report, active);
   const row = rows.find((r) => r.t === stamp) ?? rows.at(-1);
   const all = active.length === ids.length && other;
@@ -497,6 +503,7 @@ export function National() {
             <button onClick={() => choose([])}>Clear</button>
           </div>
           <div className="us-options">
+            {utilityControls}
             {radar && (
               <div
                 className="radar-view"
