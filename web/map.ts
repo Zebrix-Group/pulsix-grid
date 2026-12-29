@@ -5,6 +5,7 @@ import maplibregl, {
 } from "maplibre-gl";
 import type { Feature, FeatureCollection, Position } from "geojson";
 import { type Grid, type Twin } from "./model.ts";
+import { profile, region, regional, isSpp } from "./region.ts";
 export const visibility = {
   lines: true,
   stations: true,
@@ -14,7 +15,18 @@ export const visibility = {
   prices: true,
 };
 export type Layers = typeof visibility;
-import { profile, regional, isSpp } from "./region.ts";
+/** Shaded relief and its frame. See relief.mjs. */
+const reliefs: Record<string, [string, number, number, number, number]> = {
+  alaska: ["relief-alaska", -180, 45, -100, 75],
+  hawaii: ["relief-hawaii", -164, 16, -151, 25],
+};
+const [shading, west, south, east, north] = reliefs[region] ?? [
+  "relief",
+  -130,
+  20,
+  -63,
+  55,
+];
 function points(
   data: Record<string, number[]>,
 ): Record<string, [number, number]> {
@@ -68,12 +80,17 @@ export function locate(f: Feature): Position {
   if (g.type === "Point") return g.coordinates;
   throw Error("No anchor");
 }
+/** Lets the 3D view answer clicks on shapes the map itself cannot see. */
+export type Solid = {
+  current: ((p: maplibregl.Point) => Feature | undefined) | null;
+};
 export function setup(
   container: HTMLElement,
   g: Grid,
   loaded: (m: MapView) => void,
   select: (layer: string, props: Record<string, any>) => void,
   activeLayers: ReadonlyMap<string, unknown>,
+  solid?: Solid,
 ) {
   const map = new maplibregl.Map({
     container,
@@ -93,19 +110,20 @@ export function setup(
     zoom: 5,
     minZoom: regional ? 1 : 3,
     maxZoom: 20,
-    renderWorldCopies: false,
+    // Alaska sits against the edge of the map, so let the view cross it.
+    renderWorldCopies: region === "alaska",
     canvasContextAttributes: { antialias: true },
   });
   fit(map, 0);
   map.once("load", () => {
     map.addSource("relief", {
       type: "image",
-      url: import.meta.env.BASE_URL + "assets/relief.png",
+      url: import.meta.env.BASE_URL + `assets/${shading}.png`,
       coordinates: [
-        [-130, 55],
-        [-63, 55],
-        [-63, 18],
-        [-130, 18],
+        [west, north],
+        [east, north],
+        [east, south],
+        [west, south],
       ],
     });
     const source = (key: string, data: Feature[]) =>
@@ -348,11 +366,14 @@ export function setup(
       )[0];
     }
     map.on("click", (e) => {
+      const column = solid?.current?.(e.point);
+      if (column) return select("plants", column.properties ?? {});
       const hit = hits(e.point, 1) ?? hits(e.point, 5);
       select(hit?.source ?? "", hit?.properties ?? {});
     });
     map.on("mousemove", (e) => {
-      map.getCanvas().style.cursor = hits(e.point, 3) ? "pointer" : "";
+      map.getCanvas().style.cursor =
+        solid?.current?.(e.point) || hits(e.point, 3) ? "pointer" : "";
     });
     loaded(map);
   });

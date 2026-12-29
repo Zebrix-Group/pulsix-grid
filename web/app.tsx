@@ -1,3 +1,5 @@
+import { filedOwner, ownershipMatch } from "./utilityEvidence.ts";
+import { useUtilities, UtilityPage } from "./Utilities.tsx";
 import {
   ForecastPanel,
   ForecastDetails,
@@ -40,8 +42,7 @@ import {
 } from "lucide-react";
 import {
   profile,
-  ids,
-  markets,
+  unreported,
   hourly,
   regional,
   isSpp,
@@ -49,6 +50,7 @@ import {
   stateCount,
   market,
   region,
+  gridHref,
   switchRegion,
   carbonView,
 } from "./region.ts";
@@ -63,7 +65,9 @@ import {
   setup,
   visibility,
   type Layers,
+  type Solid,
 } from "./map.ts";
+import { Scene, overview } from "./scene/Scene.tsx";
 import {
   ct,
   display,
@@ -91,10 +95,14 @@ import { featuresOf, type Layer } from "./layers/sdk.ts";
 import { catalog, initialCatalog } from "./layers/catalog.ts";
 import { layerId, syncLayers } from "./layers/render.ts";
 import "./theme.css";
+import { Models } from "./Models.tsx";
 import { AIForecast, deepForecast } from "./AIForecast.tsx";
 import { National } from "./National.tsx";
 import { Carbon } from "./Carbon.tsx";
 import { HourlyPanel } from "./HourlyPanel.tsx";
+import { StatePanel } from "./StatePanel.tsx";
+import { RegionOptions } from "./RegionOptions.tsx";
+import { installed, kinds } from "./scene/plants.ts";
 import mark from "./pulsix-grid.svg?inline";
 document.title =
   region === "national"
@@ -156,36 +164,38 @@ const url = hourly
     : isMiso
       ? "https://public-api.misoenergy.org/api/"
       : "https://www.ercot.com/gridmktinfo/dashboards/";
-const links = hourly
-  ? {
-      demand: "about.html",
-      netGeneration: "about.html",
-      interchange: "about.html",
-      fuel: "about.html",
-    }
-  : isSpp
+const links = unreported
+  ? {}
+  : hourly
     ? {
-        demand: "stlf-vs-actual",
-        reserves: "operating-reserves",
-        fuel: "generation-mix-historical",
-        storage: "generation-mix-historical",
-        prices: "rtbm-lmp-by-location",
+        demand: "about.html",
+        netGeneration: "about.html",
+        interchange: "about.html",
+        fuel: "about.html",
       }
-    : isMiso
+    : isSpp
       ? {
-          demand: "RealTimeTotalLoad",
-          reserves: "CsatRealTimeReserveMargin",
-          fuel: "FuelMix/Today",
-          storage: "FuelMix/Today",
-          prices: "MarketPricing/GetLmpConsolidatedTable",
+          demand: "stlf-vs-actual",
+          reserves: "operating-reserves",
+          fuel: "generation-mix-historical",
+          storage: "generation-mix-historical",
+          prices: "rtbm-lmp-by-location",
         }
-      : {
-          demand: "supplyanddemand",
-          reserves: "gridconditions",
-          fuel: "fuelmix",
-          storage: "energystorageresources",
-          prices: "systemwideprices",
-        };
+      : isMiso
+        ? {
+            demand: "RealTimeTotalLoad",
+            reserves: "CsatRealTimeReserveMargin",
+            fuel: "FuelMix/Today",
+            storage: "FuelMix/Today",
+            prices: "MarketPricing/GetLmpConsolidatedTable",
+          }
+        : {
+            demand: "supplyanddemand",
+            reserves: "gridconditions",
+            fuel: "fuelmix",
+            storage: "energystorageresources",
+            prices: "systemwideprices",
+          };
 function Chart({ prices, z, t }: { prices: Prices; z: string; t: number }) {
   const data = prices.rt.map(([end]) => priceAt(prices, end, z));
   const vals = data.flatMap((a) => a).filter((n): n is number => n != null);
@@ -383,6 +393,7 @@ function TwinInfo({
 function Asset({ asset, close }: { asset: Picked; close: () => void }) {
   const { layer, p } = asset;
   const plant = layer === "plants";
+  const ownership = filedOwner(layer, p.ref, p.name, p.kv);
   return (
     <>
       <h3>{assetName(layer, p)}</h3>
@@ -393,7 +404,26 @@ function Asset({ asset, close }: { asset: Picked; close: () => void }) {
             ? "Mapped line"
             : "Mapped substation"}
       </p>
-      {p.operator && <p>{p.operator}</p>}
+      {p.operator && <p>Operator · {p.operator}</p>}
+      {!plant && (
+        <>
+          {p.owner && <p>OSM owner tag · {p.owner} (community report)</p>}
+          {ownership ? (
+            <>
+              <p>Owner in filing · {ownership.owner}</p>
+              <a target="_blank" rel="noreferrer" href={ownership.source}>
+                {ownership.reference} ↗
+              </a>
+              <p>
+                Historical {ownership.kind === "Line" ? "corridor" : "station"}{" "}
+                evidence. Current ownership may differ.
+              </p>
+            </>
+          ) : (
+            <p>Ownership unconfirmed</p>
+          )}
+        </>
+      )}
       {plant ? (
         <>
           <strong>{p.mw} MW nameplate</strong>
@@ -421,7 +451,7 @@ function Asset({ asset, close }: { asset: Picked; close: () => void }) {
       )}
       <p>Inventory only. Flow, loading and operating status are unavailable.</p>
       <button className="outline" onClick={close}>
-        Return to {hourly ? "reports" : "prices"}
+        Return to {unreported ? "plants" : hourly ? "reports" : "prices"}
       </button>
     </>
   );
@@ -433,8 +463,11 @@ function GridApp() {
   const [tech, filterTech] = useState("");
   const [v, setV] = useState<Layers>(visibility),
     [kv, setKV] = useState(0),
-    [zone, setZone] = useState(zones[0]),
-    [pitch, setPitch] = useState(false);
+    [zone, setZone] = useState(zones[0]);
+  const [scene, setScene] = useState(
+    () => new URLSearchParams(location.search).get("view") === "3d",
+  );
+  const solid = useRef<Solid["current"]>(null);
   const [feeds, setFeeds] = useState<Feeds>({}),
     [online, setOnline] = useState(true),
     [clock, setClock] = useState(Date.now());
@@ -466,6 +499,17 @@ function GridApp() {
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
+  const { controls: utilityControls } = useUtilities(
+    map,
+    () => {
+      L(true);
+      if (innerWidth <= 1050) R(false);
+    },
+    () => {
+      if (innerWidth <= 1050) L(false);
+    },
+    scene,
+  );
   const readings = frozen ?? feeds;
   const prices = readings.prices?.series;
   const timeline = hourly ? readings.demand?.series : prices?.rt;
@@ -621,7 +665,7 @@ function GridApp() {
         );
       first = false;
     }
-    poll();
+    if (!unreported) poll();
     return () => {
       stopped = true;
       clearTimeout(privateTimer);
@@ -636,10 +680,10 @@ function GridApp() {
         g,
         (m) => {
           setMap(m);
-          m.on("pitchend", () => setPitch(m.getPitch() > 0));
         },
         show,
         activeLayers.current,
+        solid,
       );
       m.on("error", (e) => fail("Map error · " + e.error.message.slice(0, 95)));
       return () => {
@@ -907,7 +951,9 @@ function GridApp() {
     for (const layer of ["places", "plants", "stations", "lines"]) {
       for (const f of g.layers[layer]) {
         const p = f.properties!;
-        if ((p.name && p.name.toLowerCase().includes(key)) || p.ref === key)
+        const match = ownershipMatch(layer, p, key);
+        const byName = p.name?.toLowerCase().includes(key);
+        if (match || byName || p.ref === key)
           list.push({
             layer,
             p,
@@ -918,7 +964,13 @@ function GridApp() {
                 p.name?.toLowerCase().split(", ")[0] === key) ||
               p.ref === key
                 ? 0
-                : 1,
+                : match.startsWith("Filing")
+                  ? 1
+                  : byName
+                    ? 2
+                    : match.startsWith("OSM")
+                      ? 3
+                      : 4,
           });
       }
     }
@@ -938,6 +990,28 @@ function GridApp() {
       show(layer, p);
     } else pick(undefined);
   }
+  useEffect(() => {
+    if (
+      !map ||
+      !g ||
+      (region !== "texas" && region !== "miso" && region !== "isone")
+    )
+      return;
+    const ref = new URLSearchParams(location.search).get("filing");
+    if (!ref) return;
+    for (const layer of ["stations", "lines"] as const) {
+      const feature = g.layers[layer].find(
+        ({ properties: p }) =>
+          p?.ref === ref && filedOwner(layer, ref, p.name, p.kv),
+      );
+      if (!feature) continue;
+      setV((current) => ({ ...current, [layer]: true }));
+      focus(map, locate(feature), 13);
+      show(layer, feature.properties!);
+      return;
+    }
+    fail("Filing reference not matched in this map edition.");
+  }, [map, g]);
   async function load(files: FileList | null) {
     if (!files?.length) return;
     try {
@@ -961,6 +1035,8 @@ function GridApp() {
     }
     if (input.current) input.current.value = "";
   }
+  const fuels = useMemo(() => (g ? installed(g.layers.plants) : []), [g]);
+  const total = g ? fuels.reduce((sum, f) => sum + f.mw, 0) : undefined;
   const now = replay ? t : Infinity;
   const fuel = sample(readings.fuel?.series, now, replay ? 0 : Infinity);
   const stats = hourly
@@ -1044,16 +1120,12 @@ function GridApp() {
           }}
         >
           <option value="national">National</option>
-          {ids.map((id) => (
-            <option key={id} value={id}>
-              {markets[id].label}
-            </option>
-          ))}
+          <RegionOptions />
         </select>
         <div className="search">
           <Search size={18} />
           <input
-            placeholder="Search places and assets"
+            placeholder="Places, assets, owners"
             aria-label="Search places and assets"
             value={q}
             onChange={(e) => search(e.target.value)}
@@ -1077,6 +1149,11 @@ function GridApp() {
                             ? "Place"
                             : layers[layer as keyof Layers]}{" "}
                           · {p.ref}
+                          {ownershipMatch(layer, p, q.trim().toLowerCase()) && (
+                            <span style={{ display: "block" }}>
+                              {ownershipMatch(layer, p, q.trim().toLowerCase())}
+                            </span>
+                          )}
                         </small>
                       </button>
                     ))
@@ -1091,17 +1168,19 @@ function GridApp() {
           <span>
             {replay
               ? "Replay"
-              : !online
-                ? "Offline"
-                : anyDelay
-                  ? "Check feeds"
-                  : ct(
-                      hourly
-                        ? feeds.demand?.updated
-                        : regional
-                          ? feeds.prices?.updated
-                          : feeds.reserves?.updated,
-                    )}
+              : unreported
+                ? "Mapped grid"
+                : !online
+                  ? "Offline"
+                  : anyDelay
+                    ? "Check feeds"
+                    : ct(
+                        hourly
+                          ? feeds.demand?.updated
+                          : regional
+                            ? feeds.prices?.updated
+                            : feeds.reserves?.updated,
+                      )}
           </span>
         </div>
         <button
@@ -1149,7 +1228,21 @@ function GridApp() {
         </button>
       </header>
       <div className={"stats " + (replay ? "replaying" : "")}>
-        {stats.map(([name, key, value]) => (
+        {unreported &&
+          [
+            { name: "Installed", mw: total },
+            ...fuels.slice(0, 4).map(({ kind, mw }) => ({
+              name: kinds[kind].name,
+              mw,
+            })),
+          ].map(({ name, mw }) => (
+            <div key={name} title="Nameplate capacity, not output">
+              <label>{name}</label>
+              <strong>{display(mw)}</strong> MW
+              <small className="hour-asof">nameplate</small>
+            </div>
+          ))}
+        {(unreported ? [] : stats).map(([name, key, value]) => (
           <div key={name} title={ct(replay ? t : feeds[key]?.updated, true)}>
             <label>
               {name}
@@ -1186,7 +1279,8 @@ function GridApp() {
             if (innerWidth <= 1050) R(false);
           }}
         >
-          {!replay && (
+          {utilityControls}
+          {!replay && !unreported && (
             <AIForecast
               focus={(value) => {
                 filterTech(value);
@@ -1203,21 +1297,19 @@ function GridApp() {
                 : stateCount === 1
                   ? "State map"
                   : `${stateCount}-state map`}{" "}
-              · Lines and substations include neighboring grids. Plants use{" "}
-              {market} balancing authority codes.
+              ·{" "}
+              {unreported
+                ? "Lines, substations and plants on public record. No hourly reports."
+                : `Lines and substations include neighboring grids. Plants use ${market} balancing authority codes.`}
             </small>
           )}
-          {(hosted || regional) && (
+          {(hosted || regional) && !unreported && (
             <a
               className="tryDemo"
-              href={
-                base +
-                (regional
-                  ? "?region=" + region + (exampleMode ? "" : "&demo=1")
-                  : exampleMode
-                    ? ""
-                    : "?demo=1")
-              }
+              href={gridHref({
+                ...(regional && { region }),
+                ...(!exampleMode && { demo: "1" }),
+              })}
             >
               {exampleMode
                 ? "Synthetic twins · Exit demo"
@@ -1318,7 +1410,9 @@ function GridApp() {
             ))}
           </div>
           <WeatherPanel weather={weather} inspect={inspectLayer} />
-          <ForecastPanel view={outlook} inspect={inspectLayer} />
+          {!unreported && (
+            <ForecastPanel view={outlook} inspect={inspectLayer} />
+          )}
           <LayerControls
             state={community}
             dispatch={(action) => {
@@ -1370,7 +1464,8 @@ function GridApp() {
                   : selected
                     ? "Building twin"
                     : "Asset details"
-                : market + (hourly ? " reports" : " prices")
+                : market +
+                  (unreported ? " plants" : hourly ? " reports" : " prices")
           }
           icon={picked ? <Box /> : <Bolt />}
           open={right}
@@ -1380,11 +1475,12 @@ function GridApp() {
             if (innerWidth <= 1050) L(false);
           }}
         >
-          {!picked && <Carbon />}
+          {!picked && !unreported && <Carbon />}
           {picked ? (
             <>
               <button className="back" onClick={() => pick(undefined)}>
-                ← {market} {hourly ? "reports" : "prices"}
+                ← {market}{" "}
+                {unreported ? "plants" : hourly ? "reports" : "prices"}
               </button>
               {selectedEntry &&
               communityFeature &&
@@ -1445,6 +1541,8 @@ function GridApp() {
                 <Asset asset={picked} close={() => pick(undefined)} />
               )}
             </>
+          ) : unreported ? (
+            <StatePanel grid={g} />
           ) : hourly ? (
             <HourlyPanel readings={readings} t={t} replay={replay} />
           ) : (
@@ -1502,7 +1600,7 @@ function GridApp() {
             className="panel"
             aria-label={"Fit " + profile.name}
             onClick={() => {
-              if (map) fit(map);
+              if (map) (scene ? overview : fit)(map);
               pick(undefined);
             }}
           >
@@ -1510,59 +1608,75 @@ function GridApp() {
           </button>
           <button
             className="panel"
-            aria-pressed={pitch}
-            onClick={() =>
-              map?.easeTo({ pitch: pitch ? 0 : 50, bearing: pitch ? 0 : -16 })
-            }
+            aria-label="3D view"
+            aria-pressed={scene}
+            onClick={() => setScene(!scene)}
           >
             3D
           </button>
         </div>
-        <div className="timeline panel">
-          <button
-            aria-label={playing ? "Pause" : "Play intervals"}
-            disabled={!timeline?.length}
-            onClick={() => {
-              if (!timeline?.length) return;
-              if (!playing) {
+        {scene && map && g && (
+          <Scene
+            map={map}
+            grid={g}
+            solid={solid}
+            at={t}
+            live={!replay}
+            feeds={readings}
+            view={v}
+            kv={kv}
+            tech={tech}
+            picked={picked?.layer === "plants" ? picked.p.ref : undefined}
+            select={(f) => show("plants", f.properties ?? {})}
+          />
+        )}
+        {!unreported && (
+          <div className="timeline panel">
+            <button
+              aria-label={playing ? "Pause" : "Play intervals"}
+              disabled={!timeline?.length}
+              onClick={() => {
+                if (!timeline?.length) return;
+                if (!playing) {
+                  freeze(readings);
+
+                  if (idx === last) setIndex(0);
+                }
+                play(!playing);
+              }}
+            >
+              {playing ? <Pause /> : <Play />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={last}
+              value={idx}
+              aria-label="Interval ending"
+              disabled={!timeline?.length}
+              onChange={(e) => {
                 freeze(readings);
 
-                if (idx === last) setIndex(0);
-              }
-              play(!playing);
-            }}
-          >
-            {playing ? <Pause /> : <Play />}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={last}
-            value={idx}
-            aria-label="Interval ending"
-            disabled={!timeline?.length}
-            onChange={(e) => {
-              freeze(readings);
-
-              setIndex(+e.target.value);
-              play(false);
-            }}
-          />
-          <time>
-            {replay ? "Replay · " : ""}
-            {ct(t, true)}
-          </time>
-          <button
-            className="live"
-            aria-pressed={!replay}
-            onClick={() => {
-              play(false);
-              freeze(undefined);
-            }}
-          >
-            {hourly || anyDelay ? "Latest" : "Live"}
-          </button>
-        </div>
+                setIndex(+e.target.value);
+                play(false);
+              }}
+            />
+            <time>
+              {replay ? "Replay · " : ""}
+              {ct(t, true)}
+            </time>
+            <button
+              className="live"
+              aria-pressed={!replay}
+              onClick={() => {
+                play(false);
+                freeze(undefined);
+              }}
+            >
+              {hourly || anyDelay ? "Latest" : "Live"}
+            </button>
+          </div>
+        )}
         <div className="credit">
           <a
             href="https://www.openstreetmap.org/copyright"
@@ -1571,7 +1685,9 @@ function GridApp() {
           >
             © OpenStreetMap contributors · ODbL
           </a>{" "}
-          · EIA · Census · Natural Earth {regional && `· ${stateCount} states`}
+          · EIA · Census · Natural Earth{" "}
+          {scene && "· AWS Terrain Tiles · Overture Maps · ESA WorldCover"}{" "}
+          {regional && !unreported && `· ${stateCount} states`}
         </div>
       </main>
       <dialog ref={dialog}>
@@ -1630,7 +1746,10 @@ function GridApp() {
           {hosted && (
             <>
               {" "}
-              · <a href={base + "notices.txt"}>Notices</a>
+              ·{" "}
+              <a href={base + "notices.txt"} target="_blank" rel="noreferrer">
+                Notices
+              </a>
             </>
           )}
         </p>
@@ -1639,7 +1758,16 @@ function GridApp() {
           #help with a link to your public issue or pull request. You can also
           contribute directly on GitHub.
         </p>
-        {hourly ? (
+        {unreported ? (
+          <p>
+            {profile.name} has no wholesale market and is outside the{" "}
+            <a href={url + "about.html"}>EIA Hourly Electric Grid Monitor</a>,
+            so this view has no demand, prices or forecasts. Lines and
+            substations are community records in OpenStreetMap and can be
+            incomplete. Plants are all operating EIA-860M sites in the state. A
+            nearby line does not establish a service connection.
+          </p>
+        ) : hourly ? (
           <p>
             Source{" "}
             <a href={url + "about.html"}>EIA Hourly Electric Grid Monitor</a>.
@@ -1705,7 +1833,7 @@ function GridApp() {
             </small>
           </div>
         ))}
-        {hourly ? (
+        {unreported ? null : hourly ? (
           <p>
             Hourly averages use the end of each reporting hour. Wind and solar
             can lag demand. Day-ahead demand forecasts cover available hours
@@ -1759,7 +1887,8 @@ function GridApp() {
           {g?.eia} operating inventory, including standby units. Generator
           nameplate ratings summed by plant. Boundaries and places from US
           Census 2024. Primary and secondary roads from TIGER 2025 appear on
-          zoom. Land and shaded relief from Natural Earth.
+          zoom. Land and shaded relief from Natural Earth. 3D terrain from AWS
+          Terrain Tiles.
         </p>
         <p>
           Import a local campus scene.json for building footprints and optional
@@ -1773,5 +1902,13 @@ function GridApp() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  region === "national" ? <National /> : <GridApp />,
+  new URLSearchParams(location.search).has("utility") ? (
+    <UtilityPage />
+  ) : new URLSearchParams(location.search).get("models") === "1" ? (
+    <Models />
+  ) : region === "national" ? (
+    <National />
+  ) : (
+    <GridApp />
+  ),
 );

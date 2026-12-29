@@ -1,0 +1,60 @@
+{
+  "name": "Alaska",
+  "market": "Alaska",
+  "timezone": "America/Anchorage",
+  "bounds": [
+    [-170, 52.5],
+    [-129.9, 71.5]
+  ],
+  "cities": {
+    "Anchorage": [-149.9, 61.22],
+    "Fairbanks": [-147.72, 64.84],
+    "Juneau": [-134.42, 58.3],
+    "Bethel": [-161.76, 60.79],
+    "Nome": [-165.41, 64.5],
+    "Utqiagvik": [-156.79, 71.29],
+    "Kodiak": [-152.41, 57.79],
+    "Ketchikan": [-131.65, 55.34],
+    "Valdez": [-146.35, 61.13],
+    "Homer": [-151.55, 59.64],
+    "Unalaska": [-166.53, 53.87]
+  },
+  "airports": [
+    "PANC",
+    "PAFA",
+    "PAJN",
+    "PABE",
+    "PAOM",
+    "PABR",
+    "PADQ",
+    "PAKT",
+    "PAHO",
+    "PAEN",
+    "PADU",
+    "PACD",
+    "PASI",
+    "PAYA",
+    "PACV",
+    "PAKN",
+    "PAOT",
+    "PAMC"
+  ],
+  "states": {
+    "AK": "02"
+  },
+  "region": "Alaska",
+  "anchors": {},
+  "corridor": 138,
+  "solar": [
+    "AK_Fairbanks_11_NE",
+    "AK_Kenai_29_ENE",
+    "AK_Sitka_1_NE",
+    "AK_Port_Alsworth_1_SW",
+    "AK_Tok_70_SE",
+    "AK_King_Salmon_42_SE",
+    "AK_Glennallen_64_N",
+    "AK_Deadhorse_3_S",
+    "AK_Bethel_87_WNW",
+    "AK_Yakutat_3_SSE"
+  ]
+}

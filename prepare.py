@@ -18,6 +18,8 @@ PROFILE = json.loads(Path(__file__).with_name("texas.json").read_bytes())
 REGION = PROFILE["region"]
 FIPS = PROFILE["fips"]
 FRAME = box(-117, 18, -82, 44)
+# Alaska ends at 180° here. The few islands beyond it have no mapped lines.
+FRAMES = {"alaska": box(-180, 50, -125, 72.5), "hawaii": box(-164, 16, -151, 25)}
 QUERY = '[out:json][timeout:150];area["ISO3166-2"="US-TX"][admin_level=4]->.tx;way["power"="line"](area.tx);out geom; nwr["power"="substation"](area.tx);out center;'
 URLS = {
     "osm.json": "https://overpass-api.de/api/interpreter?data=" + quote(QUERY),
@@ -28,6 +30,27 @@ URLS = {
     "terrain.zip": "https://naturalearth.s3.amazonaws.com/50m_raster/SR_50M.zip",
     "land.zip": "https://naturalearth.s3.amazonaws.com/50m_physical/ne_50m_land.zip",
 }
+
+
+def terrain_tiles(region):
+    """Fixed map tiles covering a market."""
+    f = json.loads(Path("scenes.json").read_text())[region]
+    return [
+        (f["z"], x, y)
+        for x in range(f["x"], f["x"] + f["width"])
+        for y in range(f["y"], f["y"] + f["height"])
+    ]
+
+
+def elevation(region, refresh=False):
+    """Fetch the fixed set of AWS Terrain Tiles behind a market's 3D view."""
+    CACHE.mkdir(exist_ok=True)
+    for z, x, y in terrain_tiles(region):
+        ensure(
+            f"elevation-{z}-{x}-{y}.png",
+            f"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+            refresh,
+        )
 
 
 def ensure(file, url, refresh):
@@ -71,6 +94,7 @@ def osm_features(rows):
         props = {
             "name": tags.get("name") or tags.get("ref") or "",
             "operator": tags.get("operator", ""),
+            "owner": tags.get("owner", ""),
             "kv": max(kv, default=None),
             "volts": volts,
             "ref": f"{row['type']}/{row['id']}",
@@ -186,6 +210,7 @@ def build(refresh):
     for name, url in URLS.items():
         if name not in ("place.zip", "road.zip"):
             ensure(name, url, refresh)
+    elevation("texas", refresh)
     osm = json.loads((CACHE / "osm.json").read_bytes())
     lines, subs = osm_features(osm["elements"])
     data = dict(lines=lines, stations=subs, plants=inventory(state=REGION), **geography())
@@ -199,10 +224,11 @@ def regional_build(region, refresh):
     """Map state context separately from EIA balancing authority membership."""
     profile = json.loads(Path(__file__).with_name(f"{region}.json").read_bytes())
     states = profile["states"]
-    frame = box(-130, 18, -63, 55)
+    frame = FRAMES.get(region, box(-130, 18, -63, 55))
     CACHE.mkdir(exist_ok=True)
     for name in ["county.zip", "land.zip", "terrain.zip", "plants.xlsx"]:
         ensure(name, URLS[name], refresh)
+    elevation(region, refresh)
     data = geography(set(states.values()), frame)
     data.update(lines=[], stations=[])
     dates = []
@@ -231,7 +257,11 @@ def regional_build(region, refresh):
                     seen.add(ref)
         add_context(data, frame, state, fips, refresh)
         print("Prepared", state, flush=True)
-    data["plants"] = inventory(authority=profile.get("authorities", [profile["market"]]))
+    if region in FRAMES:
+        # These states have no balancing authority code to go by.
+        data["plants"] = inventory(state=next(iter(states)))
+    else:
+        data["plants"] = inventory(authority=profile.get("authorities", [profile["market"]]))
     if not all(data.values()) or {f["properties"]["ref"][:2] for f in data["counties"]} != set(
         states.values()
     ):
@@ -263,11 +293,27 @@ if __name__ == "__main__":
     parser.add_argument("--refresh", action="store_true", help="Replace cached source extracts")
     parser.add_argument(
         "--region",
-        choices=["texas", "miso", "spp", "pjm", "caiso", "nyiso", "isone", "national"],
+        choices=[
+            "texas",
+            "miso",
+            "spp",
+            "pjm",
+            "caiso",
+            "nyiso",
+            "isone",
+            "alaska",
+            "hawaii",
+            "national",
+        ],
         default="texas",
     )
+    parser.add_argument(
+        "--elevation", action="store_true", help="Only fetch terrain for the 3D view of a region"
+    )
     args = parser.parse_args()
-    if args.region == "national":
+    if args.elevation and args.region != "national":
+        elevation(args.region, args.refresh)
+    elif args.region == "national":
         from national import build_overview
 
         build_overview(args.refresh)

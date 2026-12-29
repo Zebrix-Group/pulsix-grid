@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 import direct
 import eia
 import radar
+import readings as interval_reports
 import spp
 from miso import market
 from weather import paths as weather_paths
@@ -147,7 +148,7 @@ def public_path(path):
         return CACHE / (path.split("/")[-1] + ".gz")
     if path == "/brand.png":
         return CACHE / "brand.png"
-    if re.fullmatch(r"/assets/[A-Za-z0-9_-]+[.](css|js|woff2|svg|png)", path):
+    if re.fullmatch(r"/assets/[A-Za-z0-9_-]+[.](css|js|woff2|svg|png|bin|json)", path):
         return ROOT / "dist" / path[1:]
     return None
 
@@ -165,6 +166,11 @@ class Handler(BaseHTTPRequestHandler):
             mime = "application/octet-stream"
         elif path[1:] in weather_paths:
             body = weather.get(weather_paths[path[1:]])
+            mime = "application/json"
+        elif path[1:] in interval_reports.ROUTES:
+            body = interval_reports.get(path[1:])
+            if not body:
+                return self.send_error(503)
             mime = "application/json"
         elif path[1:] in eia.RESEARCH:
             region = path.split("/")[-1]
@@ -234,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
-        if path[1:] in eia.MAPS or path[1:].startswith(radar.PREFIX):
+        if path[1:] in eia.MAPS:
             self.send_header("Content-Encoding", "gzip")
         self.send_header(
             "Content-Security-Policy",

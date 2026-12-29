@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { comparison, selection } from "../web/comparison.ts";
+import { comparison, retryDelay, selection } from "../web/comparison.ts";
 import { ids, parseRegion } from "../web/region.ts";
 
 test("individual ISO and national routes are allowlisted", () => {
@@ -32,4 +32,11 @@ test("selected demand uses common UTC hours independently of national reports", 
   assert.equal(comparison({ areas }, ["pjm"])[1].sum, 90);
   assert.equal(comparison({ areas }, [])[0].sum, null);
   assert.deepEqual(comparison(undefined, ids), []);
+});
+
+test("missing demand is requested again within seconds, then backs off", () => {
+  assert.equal(retryDelay(0), 300000);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 500].map(retryDelay), [
+    5000, 15000, 45000, 135000, 300000, 300000, 300000,
+  ]);
 });

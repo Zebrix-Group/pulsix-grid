@@ -1,9 +1,12 @@
+import { useUtilities } from "./Utilities.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { type Map as MapView } from "maplibre-gl";
 import {
   ArrowUpRight,
   Maximize,
   Minus,
+  Pause,
+  Play,
   Plus,
   Sun,
   Moon,
@@ -12,11 +15,22 @@ import {
   Radar,
 } from "lucide-react";
 import { ForecastMarket } from "./AIForecast.tsx";
-import { ids, markets, switchRegion, carbonView, type ISO } from "./region.ts";
-import { comparison, selection, type Overview } from "./comparison.ts";
+import {
+  gridHref,
+  ids,
+  opensGlobe,
+  markets,
+  switchRegion,
+  carbonView,
+  type ISO,
+} from "./region.ts";
+import { comparison, retryDelay, selection, type Overview } from "./comparison.ts";
 import { display, type Grid } from "./model.ts";
 import { Trend } from "./HourlyPanel.tsx";
 import { Carbon } from "./Carbon.tsx";
+import { Globe, country, enter } from "./globe/Globe.tsx";
+import { useClock, useOutput } from "./useOutput.ts";
+import { rough } from "./output.ts";
 import { RadarBar, Watch, useRadar, when } from "./Radar.tsx";
 import { WeatherPanel, WeatherDetails, useWeather } from "./WeatherPanel.tsx";
 import type { WeatherFeature } from "./weather.ts";
@@ -24,6 +38,7 @@ import type { Layer } from "./layers/sdk.ts";
 import { syncLayers, layerId } from "./layers/render.ts";
 import mark from "./pulsix-grid.svg?inline";
 import "./national.css";
+import { RegionOptions } from "./RegionOptions.tsx";
 import "./radar.css";
 
 const base = import.meta.env.BASE_URL;
@@ -45,6 +60,14 @@ type Plant = {
   ref: string;
   region: ISO | "other";
 };
+/** Finds the column under a point while the globe is on. */
+type Solid = {
+  current: ((p: { x: number; y: number }) => string | undefined) | null;
+};
+const standing = (grid: Grid, ref?: string) =>
+  ref === undefined
+    ? undefined
+    : grid.layers.plants.find((f) => String(f.properties?.ref) === ref);
 function fit(map: MapView) {
   const small = map.getContainer().clientWidth < 680;
   map.fitBounds(
@@ -68,6 +91,7 @@ function mapView(
   grid: Grid,
   inspect: (p: Plant | undefined) => void,
   onLoad: (map: MapView) => void,
+  solid: Solid,
 ) {
   const map = new maplibregl.Map({
     container,
@@ -169,7 +193,9 @@ function mapView(
         ? grid.layers.plants.find(
             (f) => f.properties?.ref === hit.properties.ref,
           )
-        : map.queryRenderedFeatures(e.point, { layers: ["plants"] })[0];
+        : solid.current
+          ? standing(grid, solid.current(e.point))
+          : map.queryRenderedFeatures(e.point, { layers: ["plants"] })[0];
       inspect(p?.properties as Plant | undefined);
     });
     map.on("mouseenter", "plants", () => {
@@ -197,22 +223,70 @@ export function National() {
     );
   const [lines, setLines] = useState(true),
     [stamp, setStamp] = useState<number>(),
-    [light, setLight] = useState(false);
+    [pale, setPale] = useState(false);
   const [plant, inspect] = useState<Plant>(),
     [expanded, setExpanded] = useState(!!carbonView);
-  const rows = comparison(report, active);
+  const [globe, setGlobe] = useState(() => opensGlobe(location.search));
+  const solid = useRef<Solid["current"]>(null);
+  const utilities = useUtilities(
+    map,
+    () => setExpanded(true),
+    () => setExpanded(false),
+    globe,
+  );
+  const [radar, setRadar] = useState(
+    () => new URLSearchParams(location.search).get("radar") === "1",
+  );
+  const [output, setOutput] = useState(
+    () => !radar && new URLSearchParams(location.search).get("output") === "1",
+  );
+  // Utility columns replace the plants until one utility is chosen.
+  const estimating =
+    globe && output && !radar && !(utilities.enabled && !utilities.picked);
+  const made = useOutput(base, estimating);
+  // EIA publishes generation later than demand, so its own day is shown.
+  const hours = estimating ? made.hours : undefined;
+  const rows = comparison(report, active, hours);
   const row = rows.find((r) => r.t === stamp) ?? rows.at(-1);
   const all = active.length === ids.length && other;
   const visible = useMemo(
     () => [...active, ...(other ? ["other"] : [])],
     [active, other],
   );
-  const [radar, setRadar] = useState(
-    () => new URLSearchParams(location.search).get("radar") === "1",
+  const outputs = useMemo(
+    () => (hours && row ? made.at(row.t) : undefined),
+    [hours, row?.t],
   );
+  const [playing, play] = useState(false);
+  useEffect(() => {
+    if (!playing || !hours || !row) return;
+    const next = hours[hours.indexOf(row.t) + 1];
+    if (!next) return play(false);
+    const timer = window.setTimeout(() => setStamp(next), 900);
+    return () => clearTimeout(timer);
+  }, [playing, hours, row?.t]);
+  function toggleOutput() {
+    play(false);
+    setStamp(undefined);
+    if (radar) toggleRadar();
+    setOutput(!output);
+  }
+  function toggleRadar() {
+    play(false);
+    setOutput(false);
+    setRadar(!radar);
+    setStamp(undefined);
+    setExpanded(false);
+    setReading(undefined);
+    document.querySelector(".us-list")?.scrollTo(0, 0);
+    const url = new URL(location.href);
+    if (radar) url.searchParams.delete("radar");
+    else url.searchParams.set("radar", "1");
+    history.replaceState(null, "", url);
+  }
   const [solar, setSolar] = useState(true);
   const focusSolar = radar && solar;
-  const r = useRadar(radar, map, grid, visible, focusSolar);
+  const r = useRadar(radar, map, grid, visible, focusSolar, globe);
   const hit = r.displayed.find((h) => h.ref === plant?.ref);
   const weather = useWeather(base, null, 0);
   const [reading, setReading] = useState<{ id: string; ref: string }>();
@@ -278,22 +352,26 @@ export function National() {
   useEffect(() => {
     let stopped = false,
       timer = 0,
+      failures = 0,
       m: MapView | undefined;
     async function poll() {
+      let missing = true;
       try {
         const r = await fetch(base + "api/national", {
           signal: AbortSignal.timeout(17000),
         });
         if (!r.ok) throw Error();
         const d: Overview = await r.json();
+        missing = d.error || !d.areas.national.length;
         if (!stopped) {
           if (d.areas.national.length) setReport(d);
-          setFailed(d.error || !d.areas.national.length);
+          setFailed(missing);
         }
       } catch {
         if (!stopped) setFailed(true);
       }
-      if (!stopped) timer = window.setTimeout(poll, 300000);
+      failures = missing ? failures + 1 : 0;
+      if (!stopped) timer = window.setTimeout(poll, retryDelay(failures));
     }
     poll();
     fetch(base + "data/national.json")
@@ -302,7 +380,7 @@ export function National() {
         if (stopped) return;
         if (g.region !== "US48") throw Error();
         setGrid(g);
-        m = mapView(root.current!, g, inspect, setMap);
+        m = mapView(root.current!, g, inspect, setMap, solid);
       })
       .catch(() => {
         if (!stopped) setError(true);
@@ -332,6 +410,19 @@ export function National() {
     inspect(undefined);
   }, [map, active, other, lines, radar, focusSolar]);
   useEffect(() => {
+    const url = new URL(location.href);
+    url.searchParams.set("view", globe ? "3d" : "flat");
+    if (output && globe) url.searchParams.set("output", "1");
+    else url.searchParams.delete("output");
+    history.replaceState(history.state, "", url);
+  }, [globe, output]);
+  // Leaving the globe returns to the flat national map.
+  const was = useRef(false);
+  useEffect(() => {
+    if (map && was.current && !globe) fit(map);
+    was.current = globe;
+  }, [map, globe]);
+  useEffect(() => {
     if (!map || radar) return;
     const markers = active.map((id) => {
       const a = document.createElement("button");
@@ -339,7 +430,7 @@ export function National() {
       a.textContent = markets[id].label;
       a.style.borderColor = color[id];
       a.setAttribute("aria-label", "Open " + markets[id].label + " map");
-      a.onclick = () => switchRegion(id);
+      a.onclick = () => (globe ? enter(map, id) : switchRegion(id));
       return new maplibregl.Marker({ element: a })
         .setLngLat(markets[id].center as [number, number])
         .addTo(map);
@@ -357,7 +448,7 @@ export function National() {
       map.off("zoom", sync);
       markers.forEach((p) => p.remove());
     };
-  }, [map, active, radar]);
+  }, [map, active, radar, globe]);
   function choose(next: ISO[], showOthers = false) {
     setActive(next);
     setOther(showOthers);
@@ -372,11 +463,26 @@ export function National() {
   }
   const prev = rows.at(-2);
   const stale =
-    failed || (!!rows.length && Date.now() - rows.at(-1)!.t > 10800000);
+    failed ||
+    (!hours && !!rows.length && Date.now() - rows.at(-1)!.t > 10800000);
+  // The sun keeps real time until an hour is chosen.
+  const live = !radar && !hours && stamp === undefined;
+  const now = useClock(globe && live);
+  const scan = radar ? r.frame?.at : undefined;
+  const sunAt = scan ?? (live || !row ? now : row.t);
+  const light =
+    scan != null
+      ? `Sunlight at the radar scan, ${time.format(scan)} UTC.`
+      : live
+        ? `Sunlight is live, ${time.format(now)} UTC.${row ? ` Demand is for the hour ending ${time.format(row.t)}.` : ""}`
+        : row
+          ? `Sunlight at the hour shown, ${time.format(row.t)} UTC.`
+          : "";
+  const share = plant && outputs?.get(String(plant.ref));
   return (
     <div
       className={"grid national" + (radar ? " with-radar" : "")}
-      data-theme={light ? "light" : "dark"}
+      data-theme={pale ? "light" : "dark"}
     >
       <header>
         <div className="brand">
@@ -392,36 +498,24 @@ export function National() {
           onChange={(e) => switchRegion(e.target.value)}
         >
           <option value="national">National</option>
-          {ids.map((k) => (
-            <option key={k} value={k}>
-              {markets[k].label}
-            </option>
-          ))}
+          <RegionOptions />
         </select>
-        <span className="us-meta">U.S. Lower 48 · EIA-930</span>
+        <span className="us-meta">
+          50 states · Hourly demand for the Lower 48
+        </span>
         <button
           className="radar-switch"
           aria-pressed={radar}
-          onClick={() => {
-            setRadar(!radar);
-            setStamp(undefined);
-            setExpanded(false);
-            setReading(undefined);
-            document.querySelector(".us-list")?.scrollTo(0, 0);
-            const url = new URL(location.href);
-            if (radar) url.searchParams.delete("radar");
-            else url.searchParams.set("radar", "1");
-            history.replaceState(null, "", url);
-          }}
+          onClick={toggleRadar}
         >
           <Radar /> Radar
         </button>
         <button
           className="appearance"
           aria-label="Switch appearance"
-          onClick={() => setLight(!light)}
+          onClick={() => setPale(!pale)}
         >
-          {light ? <Moon /> : <Sun />}
+          {pale ? <Moon /> : <Sun />}
         </button>
         <a
           className="us-source"
@@ -482,7 +576,7 @@ export function National() {
                 inspect(undefined);
                 setReading(undefined);
                 setExpanded(false);
-                if (map) fit(map);
+                if (map) (globe ? country : fit)(map);
               }}
             >
               National
@@ -490,6 +584,7 @@ export function National() {
             <button onClick={() => choose([])}>Clear</button>
           </div>
           <div className="us-options">
+            {utilities.controls}
             {radar && (
               <div
                 className="radar-view"
@@ -534,6 +629,12 @@ export function National() {
               }}
             />
             <ForecastMarket />
+            <a
+              className="models-link"
+              href={gridHref({ models: "1", region: "national" })}
+            >
+              Explore model history <ArrowUpRight size={16} />
+            </a>
             <Carbon />
             <small>Toggle plants and demand · Open map ↗</small>
             {ids.map((k) => (
@@ -586,12 +687,14 @@ export function National() {
                 checked={lines}
                 onChange={(e) => setLines(e.target.checked)}
               />
-              Transmission ≥230 kV
+              Transmission ≥230 kV, ≥50 in AK and HI
             </label>
             <Trend
               points={
                 all || !active.length
-                  ? rows.map((r) => [r.t, r.total])
+                  ? rows.flatMap((r) =>
+                      r.total == null ? [] : [[r.t, r.total]],
+                    )
                   : rows.flatMap((r) => (r.sum == null ? [] : [[r.t, r.sum]]))
               }
               at={row?.t ?? 0}
@@ -643,8 +746,16 @@ export function National() {
               <p>
                 {display(plant.mw)} MW nameplate · EIA {plant.ref}
               </p>
+              {share && (
+                <p>
+                  About {rough(share.mw)} MW estimated for this hour, from its
+                  area’s total by fuel.
+                  {share.unknown > 0 &&
+                    ` Leaves out ${rough(share.unknown)} MW with no report.`}
+                </p>
+              )}
               {plant.region === "other" ? (
-                <small>{plant.area || "Unassigned"}</small>
+                <small>{plant.area || "No balancing authority listed"}</small>
               ) : (
                 <button onClick={() => switchRegion(plant.region)}>
                   Explore {markets[plant.region].label}
@@ -674,16 +785,61 @@ export function National() {
               onClick={() => {
                 inspect(undefined);
                 setReading(undefined);
-                if (map) fit(map);
+                if (map) (globe ? country : fit)(map);
               }}
             >
               <Maximize />
             </button>
+            <button
+              className="panel"
+              aria-label="Globe"
+              aria-pressed={globe}
+              onClick={() => {
+                inspect(undefined);
+                setGlobe(!globe);
+              }}
+            >
+              3D
+            </button>
           </div>
+          {globe && map && grid && (
+            <Globe
+              map={map}
+              grid={grid}
+              at={sunAt}
+              light={light}
+              output={outputs}
+              estimating={{
+                on: output,
+                status: outputs
+                  ? `Output is estimated for ${display(outputs.size)} plants. EIA’s hourly reports cover the Lower 48 and arrive about a day late.`
+                  : made.failed
+                    ? "Hourly generation is unavailable, so columns show nameplate."
+                    : "Loading hourly generation…",
+              }}
+              toggleOutput={toggleOutput}
+              visible={visible}
+              solar={focusSolar}
+              utilities={utilities}
+              solid={solid}
+              color={color}
+            />
+          )}
           {radar ? (
             <RadarBar r={r} />
           ) : (
             <div className="us-slider panel">
+              {hours && (
+                <button
+                  aria-label={playing ? "Pause" : "Play the day"}
+                  onClick={() => {
+                    if (!playing && row?.t === hours.at(-1)) setStamp(hours[0]);
+                    play(!playing);
+                  }}
+                >
+                  {playing ? <Pause size={16} /> : <Play size={16} />}
+                </button>
+              )}
               <time>
                 {row
                   ? time.format(row.t) + " UTC"
@@ -699,16 +855,26 @@ export function National() {
                 max={Math.max(0, rows.length - 1)}
                 disabled={!prev}
                 value={row ? rows.indexOf(row) : 0}
-                onChange={(e) => setStamp(rows[e.target.valueAsNumber]?.t)}
+                onChange={(e) => {
+                  play(false);
+                  setStamp(rows[e.target.valueAsNumber]?.t);
+                }}
               />
-              <button onClick={() => setStamp(undefined)}>Latest</button>
+              <button
+                onClick={() => {
+                  play(false);
+                  setStamp(undefined);
+                }}
+              >
+                Latest
+              </button>
             </div>
           )}
           <div className="credit">
             {radar && (
               <>
-                <a href="https://mesonet.agron.iastate.edu/docs/nexrad_composites/">
-                  Iowa State IEM · NEXRAD
+                <a href="https://registry.opendata.aws/noaa-mrms-pds/">
+                  NOAA MRMS radar
                 </a>{" "}
                 ·{" "}
               </>
@@ -717,6 +883,7 @@ export function National() {
               © OpenStreetMap contributors · ODbL
             </a>{" "}
             · EIA · Census · Natural Earth
+            {globe && " · ESA WorldCover, modified Copernicus data 2021"}
           </div>
         </main>
       </section>

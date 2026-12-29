@@ -11,6 +11,7 @@ from pathlib import Path
 import direct
 import eia
 import radar
+import readings
 import spp
 from miso import market
 from server import ROOT, Cache
@@ -57,7 +58,7 @@ def allowed(path):
         }
         or bool(
             re.fullmatch(
-                r"assets/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg)|data/(?:osm|roads)-[0-9a-f]{12}\.json",
+                r"assets/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg|bin|json)|data/(?:osm|roads)-[0-9a-f]{12}\.json",
                 path,
             )
         )
@@ -95,12 +96,17 @@ def handler(event, _context):
         if not body:
             return error(404)
         ext = "bin"
-        encoded = True
         headers["cache-control"] = "public,max-age=3600,immutable"
     elif path in weather_paths:
         body = weather.get(weather_paths[path])
         ext = "json"
         headers["cache-control"] = "public,max-age=30"
+    elif path in readings.ROUTES:
+        body = readings.get(path)
+        if not body:
+            return error(503)
+        ext = "json"
+        headers["cache-control"] = "public,max-age=60"
     elif path in eia.RESEARCH:
         region = path.split("/")[-1]
         if not os.environ.get("GRID_RESEARCH_BUCKET"):
@@ -112,10 +118,10 @@ def handler(event, _context):
             snapshot = boto3.client("s3").get_object(
                 Bucket=os.environ["GRID_RESEARCH_BUCKET"], Key=f"public/{region}.json"
             )
-            body = snapshot["Body"].read(300001)
+            body = snapshot["Body"].read(1600001)
             doc = json.loads(body)
             if (
-                len(body) > 300000
+                len(body) > 1600000
                 or doc.get("market") != eia.RESEARCH[path]
                 or doc.get("version") != region + "-v1"
             ):
@@ -129,9 +135,11 @@ def handler(event, _context):
         ext = "json"
         headers["cache-control"] = "public,max-age=180"
     elif path in eia.ROUTES:
-        body = json.dumps(eia.ROUTES[path](), allow_nan=False).encode()
+        report = eia.ROUTES[path]()
+        body = json.dumps(report, allow_nan=False).encode()
         ext = "json"
-        headers["cache-control"] = "public,max-age=600"
+        # Keep a failed report briefly so the next request can recover.
+        headers["cache-control"] = f"public,max-age={5 if report.get('error') else 600}"
     elif path == "api/config":
         body = b'{"meters":0,"badge":false}'
         ext = "json"
@@ -163,7 +171,10 @@ def handler(event, _context):
             return error(404)
         body = file.read_bytes()
         ext = path.rsplit(".", 1)[-1]
-        immutable = path.startswith(("assets/", "data/osm-")) and path != "assets/relief.png"
+        # These keep a fixed name when their contents change.
+        immutable = path.startswith(("assets/", "data/osm-")) and not re.fullmatch(
+            r"assets/(relief(-[a-z]+)?\.png|elevation-[a-z]+\.png|scene-[a-z]+\.json)", path
+        )
         headers["cache-control"] = (
             "public,max-age=31536000,immutable" if immutable else "public,max-age=120"
         )

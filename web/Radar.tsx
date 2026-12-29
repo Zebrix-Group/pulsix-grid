@@ -1,68 +1,56 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { Pause, Play, RadioTower } from "lucide-react";
 import { Impact } from "./Impact.tsx";
-import type { Map as MapView, CanvasSource, GeoJSONSource } from "maplibre-gl";
+import type { Map as MapView, GeoJSONSource } from "maplibre-gl";
 import type { Grid } from "./model.ts";
 import {
   width,
-  height,
   step,
-  pool,
   farms,
   outlook,
   exposure,
   type Frame,
   type Hit,
 } from "./radar.ts";
+import { RadarLayer, stops } from "./radarLayer.ts";
+import type { AreaId } from "./radarScan.ts";
 
 const base = import.meta.env.BASE_URL;
 const stamp = (t: number) => new Date(t).toISOString().slice(11, 16) + " UTC";
-const palette = [
-  "#497ade",
-  "#209cdd",
-  "#18c1bd",
-  "#41dc7a",
-  "#92e152",
-  "#f6e445",
-  "#ff9a32",
-  "#ff6236",
-  "#ed2c57",
-  "#ff6ec7",
-  "#d888ff",
-  "#ffffff",
-];
-const rgb = palette.map((c) => parseInt(c.slice(1), 16));
+const legend = stops
+  .map(([dbz, color]) => color + " " + ((dbz - 5) / 75) * 100 + "%")
+  .join(",");
 
-// Project the geographic raster by row into the map's Web Mercator canvas.
-function paint(canvas: HTMLCanvasElement, cells: Uint8Array) {
-  const ctx = canvas.getContext("2d")!;
-  const img = ctx.createImageData(canvas.width, canvas.height);
-  const merc = (lat: number) => Math.asinh(Math.tan((lat * Math.PI) / 180));
-  const top = merc(50.005),
-    bottom = merc(24.005);
-  for (let y = 0; y < canvas.height; y++) {
-    const lat =
-      (Math.atan(
-        Math.sinh(top + ((bottom - top) * (y + 0.5)) / canvas.height),
-      ) *
-        180) /
-      Math.PI;
-    const row = Math.min(height - 1, Math.floor((50.005 - lat) * 25)) * width;
-    for (let x = 0; x < width; x++) {
-      const v = cells[row + x];
-      if (v < 8) continue;
-      const color = rgb[Math.min(v - 8, rgb.length - 1)],
-        i = 4 * (width * y + x);
-      img.data[i] = color >> 16;
-      img.data[i + 1] = (color >> 8) & 255;
-      img.data[i + 2] = color & 255;
-      img.data[i + 3] = v < 10 ? 120 : v < 13 ? 174 : 230;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
+/** Decode scans in turn on one background thread. */
+function decoder(area: AreaId) {
+  const worker = new Worker(new URL("./radarWorker.ts", import.meta.url), {
+    type: "module",
+  });
+  const waiting = new Map<number, (frame: Frame | null) => void>();
+  let id = 0;
+  worker.onmessage = ({ data }: MessageEvent<[number, Frame | null]>) => {
+    waiting.get(data[0])?.(data[1]);
+    waiting.delete(data[0]);
+  };
+  worker.onerror = () => {
+    for (const done of waiting.values()) done(null);
+    waiting.clear();
+  };
+  return {
+    decode: (body: ArrayBuffer) =>
+      new Promise<Frame | null>((done) => {
+        waiting.set(++id, done);
+        worker.postMessage([id, body, area], [body]);
+      }),
+    stop: () => worker.terminate(),
+  };
 }
 
-function useFrames(enabled: boolean) {
+export function useFrames(
+  enabled: boolean,
+  count = 13,
+  area: AreaId = "conus",
+) {
   const [frames, setFrames] = useState<Frame[]>([]);
   const [busy, setBusy] = useState(true);
   useEffect(() => {
@@ -71,8 +59,11 @@ function useFrames(enabled: boolean) {
       setBusy(true);
       return;
     }
+    const path =
+      base + "api/weather/radar/" + (area === "conus" ? "" : area + "/");
     const control = new AbortController();
     const cache = new Map<number, Frame>();
+    const { decode, stop } = decoder(area);
     let timer = 0;
     async function refresh() {
       if (document.hidden) {
@@ -82,25 +73,26 @@ function useFrames(enabled: boolean) {
       const end = Math.floor((Date.now() - 60000) / step) * step;
       for (const key of cache.keys())
         if (key < end - 12 * step) cache.delete(key);
-      const queue = Array.from({ length: 13 }, (_, i) => end - i * step).filter(
-        (t) => !cache.has(t),
-      );
+      const queue = Array.from(
+        { length: count },
+        (_, i) => end - i * step,
+      ).filter((t) => !cache.has(t));
       const publish = () =>
         setFrames([...cache.values()].sort((a, b) => a.at - b.at));
       async function worker() {
         while (queue.length && !control.signal.aborted) {
           const at = queue.shift()!;
           try {
-            const res = await fetch(base + "api/weather/radar/" + at / 1000, {
+            const res = await fetch(path + at / 1000, {
               signal: AbortSignal.any([
                 control.signal,
-                AbortSignal.timeout(12000),
+                AbortSignal.timeout(25000),
               ]),
             });
             if (!res.ok) continue;
-            const raw = new Uint8Array(await res.arrayBuffer());
+            const scan = await decode(await res.arrayBuffer());
             if (control.signal.aborted) return;
-            cache.set(at, { at, cells: pool(raw) });
+            if (scan) cache.set(at, scan);
             if (cache.size <= 3) publish();
           } catch {
             /* Skip missing or malformed scans. Never manufacture a frame. */
@@ -121,10 +113,45 @@ function useFrames(enabled: boolean) {
     void refresh();
     return () => {
       control.abort();
+      stop();
       clearTimeout(timer);
     };
-  }, [enabled]);
+  }, [enabled, count, area]);
   return { frames, busy };
+}
+
+/** Scans of one state beyond the Lower 48, kept beside the main ones. */
+function useBeyond(
+  map: MapView | undefined,
+  enabled: boolean,
+  area: AreaId,
+  /** The time on show. Without one, the latest scan. */
+  at: number | undefined,
+  raised: boolean,
+) {
+  const { frames } = useFrames(enabled, 13, area);
+  // Scans are two minutes apart, and either area can fall back by one.
+  const frame =
+    at === undefined
+      ? frames.at(-1)
+      : frames.find((f) => Math.abs(f.at - at) <= 240000);
+  const layer = useRef<RadarLayer>(null);
+  useEffect(() => {
+    if (!map || !enabled) return;
+    const echo = new RadarLayer(
+      matchMedia("(prefers-reduced-motion: reduce)").matches,
+      raised ? { pixels: 34 } : undefined,
+      area,
+    );
+    layer.current = echo;
+    map.addLayer(echo, raised ? undefined : "borders");
+    return () => {
+      if (map.getStyle() && map.getLayer(echo.id)) map.removeLayer(echo.id);
+    };
+  }, [enabled, map, raised, area]);
+  useEffect(() => {
+    if (map && enabled) layer.current?.show(frame);
+  }, [enabled, map, frame, raised, area]);
 }
 
 function useOverlay(
@@ -132,32 +159,17 @@ function useOverlay(
   enabled: boolean,
   frame: Frame | undefined,
   hits: Hit[],
+  raised: boolean,
 ) {
+  const layer = useRef<RadarLayer>(null);
   useEffect(() => {
     if (!map || !enabled) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = 840;
-    map.addSource("echo", {
-      type: "canvas",
-      canvas,
-      animate: false,
-      coordinates: [
-        [-126.005, 50.005],
-        [-66.005, 50.005],
-        [-66.005, 24.005],
-        [-126.005, 24.005],
-      ],
-    });
-    map.addLayer(
-      {
-        id: "echo",
-        type: "raster",
-        source: "echo",
-        paint: { "raster-fade-duration": 0, "raster-resampling": "nearest" },
-      },
-      "borders",
+    const echo = new RadarLayer(
+      matchMedia("(prefers-reduced-motion: reduce)").matches,
+      raised ? { pixels: 34 } : undefined,
     );
+    layer.current = echo;
+    map.addLayer(echo, raised ? undefined : "borders");
     for (const id of ["tracks", "exposure"])
       map.addSource(id, {
         type: "geojson",
@@ -196,16 +208,11 @@ function useOverlay(
         if (map.getSource(id)) map.removeSource(id);
       }
     };
-  }, [enabled, map]);
+  }, [enabled, map, raised]);
   useEffect(() => {
     if (!map || !enabled) return;
-    const source = map.getSource<CanvasSource>("echo")!;
-    const c = source.getCanvas();
-    if (frame) paint(c, frame.cells);
-    else c.getContext("2d")!.clearRect(0, 0, c.width, c.height);
-    source.play();
-    source.pause();
-  }, [enabled, map, frame]);
+    layer.current?.show(frame);
+  }, [enabled, map, frame, raised]);
   useEffect(() => {
     if (!map || !enabled) return;
     map.getSource<GeoJSONSource>("exposure")!.setData({
@@ -226,8 +233,8 @@ function useOverlay(
             type: "LineString",
             coordinates: [
               [
-                ((p.origin % width) + 0.5) / 25 - 126.005,
-                50.005 - (Math.floor(p.origin / width) + 0.5) / 25,
+                ((p.origin % width) + 0.5) / 25 - 126,
+                50 - (Math.floor(p.origin / width) + 0.5) / 25,
               ],
               [p.lon, p.lat],
             ],
@@ -235,7 +242,7 @@ function useOverlay(
           properties: {},
         })),
     });
-  }, [enabled, map, hits]);
+  }, [enabled, map, hits, raised]);
 }
 
 export function useRadar(
@@ -244,6 +251,7 @@ export function useRadar(
   grid: Grid | undefined,
   visible: string[],
   focusSolar: boolean,
+  raised = false,
 ) {
   const { frames, busy } = useFrames(enabled);
   const [playing, play] = useState(false),
@@ -302,7 +310,9 @@ export function useRadar(
           : hits,
     [frame, replay, selected, sun, hits, focusSolar],
   );
-  useOverlay(map, enabled, frame, displayed);
+  useOverlay(map, enabled, frame, displayed, raised);
+  useBeyond(map, enabled, "alaska", frame?.at, raised);
+  useBeyond(map, enabled, "hawaii", frame?.at, raised);
   return {
     sites,
     selected,
@@ -457,10 +467,10 @@ export function RadarBar({ r }: { r: Radar }) {
           5{" "}
           <i
             style={{
-              background: "linear-gradient(to right," + palette.join(",") + ")",
+              background: "linear-gradient(to right," + legend + ")",
             }}
           />{" "}
-          60+ dBZ
+          80 dBZ
         </span>
       </div>
       <div>
