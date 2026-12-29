@@ -6,6 +6,8 @@
 
 [Explore Texas](https://pulsixenergy.ai/grid/map) · [Explore MISO](https://pulsixenergy.ai/grid/map/?region=miso) · [Explore SPP](https://pulsixenergy.ai/grid/map/?region=spp) · [Try synthetic building twins](https://pulsixenergy.ai/grid/map/?demo=1) · [Join Discord](https://discord.gg/Z3UUyvvk7K) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
+[Explore utility companies](https://pulsixenergy.ai/grid/map/?region=national&utilities=1) · [Utility profiles, boundaries and data notes](UTILITIES.md)
+
 Trace a transmission line, look up a plant, inspect regional ERCOT prices or compare a building's demand across meter channels. Texas is our first region. [MISO](MISO.md) adds 15-state context. [Southwest Power Pool](SPP.md) adds a 17-state map. The [national preview](NATIONAL.md) compares seven markets and adds PJM, CAISO, NYISO and ISO-NE detail views. The [direct market reports preview](DIRECT.md) adds pricing locations and reserve products where available. Our goal is a reusable map that brings public infrastructure, regional observations and building models together.
 
 ## Our mission
@@ -40,6 +42,7 @@ uv run --locked --group build python prepare.py --region caiso
 uv run --locked --group build python prepare.py --region nyiso
 uv run --locked --group build python prepare.py --region isone
 uv run --locked --group build python prepare.py --region national
+uv run --locked --group build python utilities.py
 npm run build
 uv run --locked --no-dev python server.py
 ```

@@ -13,7 +13,7 @@ import {
   type WeatherLayer,
 } from "./weather.ts";
 
-import { weatherPath, region } from "./region.ts";
+import { gridHref, weatherPath, region } from "./region.ts";
 const intervals = { stations: 300000, solar: 1800000, storms: 120000 };
 type Resource = keyof typeof intervals;
 function useFeed<T extends Observations | Storms>(
@@ -161,7 +161,7 @@ export function WeatherPanel({
       ) : (
         <a
           className="twinlink"
-          href={"?region=national&radar=1&isos=" + region}
+          href={gridHref({ region: "national", radar: "1", isos: region })}
         >
           Radar & solar exposure ↗
         </a>

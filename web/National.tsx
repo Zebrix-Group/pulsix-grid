@@ -1,3 +1,4 @@
+import { useUtilities } from "./Utilities.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { type Map as MapView } from "maplibre-gl";
 import {
@@ -12,7 +13,14 @@ import {
   Radar,
 } from "lucide-react";
 import { ForecastMarket } from "./AIForecast.tsx";
-import { ids, markets, switchRegion, carbonView, type ISO } from "./region.ts";
+import {
+  gridHref,
+  ids,
+  markets,
+  switchRegion,
+  carbonView,
+  type ISO,
+} from "./region.ts";
 import { comparison, selection, type Overview } from "./comparison.ts";
 import { display, type Grid } from "./model.ts";
 import { Trend } from "./HourlyPanel.tsx";
@@ -200,6 +208,11 @@ export function National() {
     [light, setLight] = useState(false);
   const [plant, inspect] = useState<Plant>(),
     [expanded, setExpanded] = useState(!!carbonView);
+  const utilityControls = useUtilities(
+    map,
+    () => setExpanded(true),
+    () => setExpanded(false),
+  );
   const rows = comparison(report, active);
   const row = rows.find((r) => r.t === stamp) ?? rows.at(-1);
   const all = active.length === ids.length && other;
@@ -490,6 +503,7 @@ export function National() {
             <button onClick={() => choose([])}>Clear</button>
           </div>
           <div className="us-options">
+            {utilityControls}
             {radar && (
               <div
                 className="radar-view"
@@ -536,7 +550,7 @@ export function National() {
             <ForecastMarket />
             <a
               className="models-link"
-              href={import.meta.env.BASE_URL + "?models=1&region=national"}
+              href={gridHref({ models: "1", region: "national" })}
             >
               Explore model history <ArrowUpRight size={16} />
             </a>

@@ -125,6 +125,10 @@ def build():
                 f"dist/{region}-examples.json",
                 json.dumps({"version": 1, "sites": example(None, None, region=region)}),
             )
+        utilities = Path(".cache/utilities.json.gz").read_bytes()
+        if len(utilities) > 4_200_000 or json.loads(gzip.decompress(utilities)).get("year") != 2025:
+            raise ValueError("Prepare the 2025 utility snapshot")
+        z.writestr("dist/data/utilities.json.gz", utilities)
         overview = Path(".cache/national.json.gz").read_bytes()
         if len(overview) > 4_200_000:
             raise ValueError("Reduce overview size")

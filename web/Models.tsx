@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { ArrowDown, ArrowUp, Download } from "lucide-react";
-import { ids, markets, region } from "./region.ts";
+import { gridHref, ids, markets, region } from "./region.ts";
 import {
   keys,
   names,
@@ -217,11 +217,11 @@ export function Models() {
   return (
     <div className="grid models-page">
       <nav>
-        <a className="brand" href={base + "?region=" + route}>
+        <a className="brand" href={gridHref({ region: route })}>
           <img src={mark} alt="" width="32" height="32" />
           Pulsix Grid
         </a>
-        <a href={base + "?region=" + route}>Grid map</a>
+        <a href={gridHref({ region: route })}>Grid map</a>
         <span aria-current="page">Models</span>
         <button
           className="mdownload"
@@ -493,7 +493,11 @@ export function Models() {
           {isCA && (five || market === "caiso-5m") && (
             <>
               Source ·{" "}
-              <a href="https://www.caiso.com/todays-outlook/supply">
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href="https://www.caiso.com/todays-outlook/supply"
+              >
                 California ISO, Today’s Outlook
               </a>
               .{" "}
@@ -502,14 +506,22 @@ export function Models() {
           {(market === "national" || market === "texas") && (
             <>
               Source ·{" "}
-              <a href="https://www.ercot.com/gridmktinfo/dashboards/fuelmix">
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href="https://www.ercot.com/gridmktinfo/dashboards/fuelmix"
+              >
                 ERCOT public data
               </a>
               .{" "}
             </>
           )}
           {!five && (
-            <a href="https://github.com/Zebrix-Group/pulsix-grid/tree/main/research">
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href="https://github.com/Zebrix-Group/pulsix-grid/tree/main/research"
+            >
               Model methodology ↗
             </a>
           )}

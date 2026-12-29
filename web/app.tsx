@@ -1,3 +1,4 @@
+import { useUtilities, UtilityPage } from "./Utilities.tsx";
 import {
   ForecastPanel,
   ForecastDetails,
@@ -49,6 +50,7 @@ import {
   stateCount,
   market,
   region,
+  gridHref,
   switchRegion,
   carbonView,
 } from "./region.ts";
@@ -474,6 +476,16 @@ function GridApp() {
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
+  const utilityControls = useUtilities(
+    map,
+    () => {
+      L(true);
+      if (innerWidth <= 1050) R(false);
+    },
+    () => {
+      if (innerWidth <= 1050) L(false);
+    },
+  );
   const readings = frozen ?? feeds;
   const prices = readings.prices?.series;
   const timeline = hourly ? readings.demand?.series : prices?.rt;
@@ -1195,6 +1207,7 @@ function GridApp() {
             if (innerWidth <= 1050) R(false);
           }}
         >
+          {utilityControls}
           {!replay && (
             <AIForecast
               focus={(value) => {
@@ -1219,14 +1232,10 @@ function GridApp() {
           {(hosted || regional) && (
             <a
               className="tryDemo"
-              href={
-                base +
-                (regional
-                  ? "?region=" + region + (exampleMode ? "" : "&demo=1")
-                  : exampleMode
-                    ? ""
-                    : "?demo=1")
-              }
+              href={gridHref({
+                ...(regional && { region }),
+                ...(!exampleMode && { demo: "1" }),
+              })}
             >
               {exampleMode
                 ? "Synthetic twins · Exit demo"
@@ -1660,7 +1669,10 @@ function GridApp() {
           {hosted && (
             <>
               {" "}
-              · <a href={base + "notices.txt"}>Notices</a>
+              ·{" "}
+              <a href={base + "notices.txt"} target="_blank" rel="noreferrer">
+                Notices
+              </a>
             </>
           )}
         </p>
@@ -1804,7 +1816,9 @@ function GridApp() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  new URLSearchParams(location.search).get("models") === "1" ? (
+  new URLSearchParams(location.search).has("utility") ? (
+    <UtilityPage />
+  ) : new URLSearchParams(location.search).get("models") === "1" ? (
     <Models />
   ) : region === "national" ? (
     <National />
