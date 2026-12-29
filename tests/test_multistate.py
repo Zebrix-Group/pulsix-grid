@@ -11,7 +11,9 @@ import service_areas as area
 
 
 def test_declared_coverage():
-    assert set(area.STATES) == set(area.PROVIDERS) == set(eia.AREA_FILES) - {"mn", "us"}
+    assert set(area.STATES) == set(area.PROVIDERS)
+    assert set(area.STATES) < set(eia.AREA_FILES)
+    assert len(set(eia.AREA_FILES)) == 52
     for state, ids in area.PROVIDERS.items():
         assert ids and len(set(ids.values())) == len(ids)
         assert any(key.endswith("-" + state.upper()) for key in area.CHECKS)
@@ -56,11 +58,33 @@ def test_publisher_names_and_truncation(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="Incomplete"):
         area.build("xx", folder, {}, [])
     src.write_text(json.dumps({"features": rows}))
-    profiles = {"10-XX": {"state": "XX", "counties": [0]}, "99-TX": {"territory": shape}}
+    profiles = {
+        "10-XX": {"state": "XX", "counties": [0]},
+        "99-TX": {"state": "TX", "territory": shape},
+    }
     with pytest.raises(ValueError, match="Review"):
         area.build("xx", folder, profiles, [{"geometry": sh.geometry.mapping(sh.box(5, 5, 6, 6))}])
     area.build("xx", folder, profiles, [{"geometry": shape}])
-    area.national(folder, profiles)
+    monkeypatch.setattr(area, "ALASKA_PLACES", {})
+    monkeypatch.setattr(area, "CITY_CHECKS", {})
+    (folder / "ak-places.txt").write_text("USPS")
+    profiles.update({f"99-{i}": {"state": str(i), "territory": shape} for i in range(10, 59)})
+    profiles["22-XX"] = {"state": "XX", "id": 22, "counties": [0]}
+    profiles["23-XX"] = {"state": "XX", "id": 23, "counties": [1]}
+    monkeypatch.setattr(
+        area, "historical", lambda _: [(i, "Archived", shape) for i in (10, 22, 23, 99)]
+    )
+    area.national(
+        folder,
+        profiles,
+        {
+            0: {"state": "XX", "geometry": shape},
+            1: {"state": "XX", "geometry": sh.geometry.mapping(sh.box(3, 3, 4, 4))},
+        },
+    )
+    assert profiles["22-XX"]["archiveName"] == "Archived"
+    assert "archiveName" not in profiles["10-XX"]
+    assert "territoryFile" not in profiles["23-XX"]
     assert profiles["10-XX"]["territoryFile"] == "xx"
     doc = json.loads(gzip.decompress((tmp_path / "utility-areas-us.json.gz").read_bytes()))
-    assert set(doc["areas"]) == set(profiles)
+    assert set(doc["areas"]) == set(profiles) - {"23-XX"}

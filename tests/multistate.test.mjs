@@ -9,6 +9,9 @@ import {
 import { ownershipMatch, evidence } from "../web/utilityEvidence.ts";
 
 test("national preview checks inline and state coverage together", () => {
+  assert.equal(Object.keys(areaSources).length, 51);
+  for (const state of ["ak", "hi", "dc", "tx", "wy"])
+    assert.equal(areaMode(state), state);
   const profiles = {
     "1-TX": { state: "TX", territory: {} },
     "2-KY": { state: "KY", territoryFile: "ky" },
@@ -27,6 +30,12 @@ test("national preview checks inline and state coverage together", () => {
   };
   const doc = { state: "US", areas: { "1-TX": polygon, "2-KY": polygon } };
   assert.equal(checkAreas({ profiles }, "us", doc), doc.areas);
+  assert.ok(
+    checkAreas({ profiles }, "tx", { state: "TX", areas: { "1-TX": polygon } }),
+  );
+  assert.throws(() =>
+    checkAreas({ profiles }, "tx", { state: "TX", areas: { "2-KY": polygon } }),
+  );
   assert.throws(() =>
     checkAreas({ profiles }, "us", { ...doc, areas: { "2-KY": polygon } }),
   );

@@ -16,6 +16,7 @@ import shapefile
 import shapely as sh
 
 import service_areas
+import utility_incentives
 from utility_supplements import SOURCES, build_supplements
 
 CACHE = Path(".cache/utilities")
@@ -104,8 +105,6 @@ def geography():
                 r = f.record
                 state = r.STUSPS
                 if (state == "CT") != (file == "oldcounty") or state in {
-                    "AK",
-                    "HI",
                     "PR",
                     "AS",
                     "MP",
@@ -131,7 +130,7 @@ def profiles(codes):
     ownership = {r[1]: r[5] for r in rows("Frame", 1)}
     profiles = {}
     for _, uid, name, _, state, county in rows("Service_Territory", 1):
-        if state in {"AK", "HI"} or (uid, state, county) == (19876, "VA", "Bedford City"):
+        if (uid, state, county) == (19876, "VA", "Bedford City"):
             continue
         key = f"{uid}-{state}"
         p = profiles.setdefault(
@@ -149,6 +148,17 @@ def profiles(codes):
                 "assets": [],
             },
         )
+        # EIA still uses several dissolved Alaska census areas. Keep the
+        # reported label without assigning a utility to a successor area.
+        if state == "AK" and county in {
+            "Not Applicable",
+            "Prince of Wales Ketchikan",
+            "Skagway Hoonah Angoon",
+            "Valdez Cordova",
+            "Wrangell Petersburg",
+        }:
+            p.setdefault("legacyAreas", []).append(county)
+            continue
         code = codes[state, normalize(county)]
         if code in p["counties"]:
             raise ValueError(key)
@@ -164,6 +174,20 @@ def profiles(codes):
                 )
                 if v == "Y"
             ]
+    for r in rows("Distribution_Systems", 1):
+        if p := profiles.get(f"{r[1]}-{r[3]}"):
+            p["circuits"] = [number(r[4]), number(r[5])]
+    for r in rows("Net_Metering"):
+        if (p := profiles.get(f"{r[2]}-{r[1]}")) and number(r[15]):
+            p["programs"].append(
+                {
+                    "kind": "Solar net metering",
+                    "ba": r[4],
+                    "installations": r[15],
+                    "solarMW": number(r[10]),
+                    "basis": r[5],
+                }
+            )
     for tab in ["Sales_Ult_Cust", "Delivery_Companies"]:
         for r in rows(tab):
             p = profiles.get(f"{r[1]}-{r[6]}")
@@ -205,6 +229,9 @@ def profiles(codes):
                         "kind": tab.replace("_", " "),
                         "ba": r[4],
                         "incentives": number(r[29]),
+                        "bySector": [number(v) for v in r[25:29]],
+                        "enrolled": number(r[9]) if tab == "Demand_Response" else None,
+                        "peakMW": number(r[24] if tab == "Demand_Response" else r[14]),
                         "savings": number(r[9 if tab == "Energy_Efficiency" else 14]),
                     }
                 )
@@ -231,6 +258,13 @@ def profiles(codes):
                 if sectors:
                     p["programs"].append({"kind": label, "ba": r[5], "sectors": sectors})
     return profiles
+
+
+def attach_connections(directory):
+    for r in rows("2___Plant_Y2025.xlsx", 2, 34):
+        # System owner ID and owner state, not the host plant or operator.
+        if p := directory.get(f"{r[29]}-{r[30]}"):
+            p.setdefault("connections", []).append([r[2], r[3], r[6], r[28], number(r[31])])
 
 
 def attach_generators(directory):
@@ -375,13 +409,15 @@ def build(core_only=False):
     boundaries(directory, counties)
     for state in service_areas.STATES:
         service_areas.build(state, CACHE, directory, counties)
-    service_areas.national(CACHE, directory)
+    service_areas.national(CACHE, directory, counties)
     attach_generators(directory)
+    attach_connections(directory)
+    utility_incentives.attach(CACHE, directory)
     if not core_only:
         build_supplements(CACHE, directory)
     doc = {"year": 2025, "profiles": directory, "counties": counties}
     blob = gzip.compress(json.dumps(doc, allow_nan=False, separators=(",", ":")).encode(), mtime=0)
-    if len(blob) > 4200000 or len(directory) != 3026:
+    if len(blob) > 4200000 or len(directory) != 3096:
         raise ValueError("Review size and coverage")
     Path(".cache/utilities.json.gz").write_bytes(blob)
     print(

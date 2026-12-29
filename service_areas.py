@@ -259,19 +259,243 @@ def write_areas(state, cache, areas):
     (cache.parent / f"utility-areas-{state}.json.gz").write_bytes(payload)
 
 
-def national(cache, directory):
-    # Only the national preview is generalized. A selection loads the state file.
-    overview = {k: p["territory"] for k, p in directory.items() if p.get("territory")}
-    for state in sorted({p["territoryFile"] for p in directory.values() if p.get("territoryFile")}):
+# HIFLD Open, archived by the publisher on 2025-08-21. One national
+# feature per utility identifier. Source year and boundaries can be older.
+ARCHIVE = "https://services3.arcgis.com/OYP7N6mAJJCyH6hd/arcgis/rest/services/Electric_Retail_Service_Territories_HIFLD/FeatureServer/0/query"
+DIGESTS = (
+    "861645b3247d66eec2b96d0023f3327a5b099e1398a7ef0304bcd8fa354e57aa",
+    "8dee30c8e1b5c63ed4ac35424ea1afe5deb84b5d5f68af5c5d3c23eb0b2a3285",
+    "a1114e62f4a69ec43159f34a53691426e93d6991d163e2ec48389f728c46e49e",
+    "3e85e197d57b574828062f34d0abd7d70f4b6b62eb96f84103e68cc537d16f58",
+    "7b1cd81480d683f038a839b96aa1512700333e04ae40667cd3dc31c5b8a33889",
+    "7b8f49933039eee07328e0e1ab6bf74cdb699fbf4e9b453370d5629404708d26",
+    "10707d471e7de94a3966e097227100a437796a3afcee341311fe56c68de672d7",
+    "cd6a478644f45423bf7d5bac41cf9e091db1c88a44e0b0e1e8f6aa590e83998f",
+    "9ac6ccb61718ac4d710ce7343281e077bed4e315228320f23cdb625cfb675112",
+    "b83d4e34d080e08b178b8d346a42f44b6aeab55ce076512a070d1551938509ea",
+    "b654a4941009aa4a027a1fe8fa74797dda95bf9ea0cbacab1e29ad093c2b08cf",
+    "442aa98e4594db21400ef3aa10297a0067e9dd3994540197f41d49b5d6c42af9",
+    "f4f3d459c2081cbf8c8c836f1c47c27153d4aeea3f88602fab1d9f19a76a1270",
+    "3258313d757007d4e1281c751ebdcb3519682a6696b37572d2751013ab52a0f9",
+    "61382377f7db445c5069b7c91f47fb550319a69b1321a21cd1f9cd874008695a",
+    "b8a16b7f78c39728bf30e6b712512b98ee921c63f6ab2b3630925a8d54ac61da",
+    "663a190d530c49538ae076414d5b01d94c908296fb73a684e10843d67575be7b",
+    "32ec939d79ed8a3c3fb8c9618e74ac0dc10ceecd9d19cce779a51ef15c24a44b",
+    "2889d7e08738a5fdc278456b39fb3ebdb537c57c5618490c299b4bda0e3c5674",
+    "8c994d0865e0375c0e52f7754be475306fc28bc7eaea6578634ef31d141bcfd0",
+    "de68fa167a1df28cc91ebd3f0f4ac858db1349760af3be5a0af5495b3c1bce50",
+    "3842897dcc9aad0c50a9569c0451aac7cbc0722e81e50511f83da847e7da700d",
+    "a6629fbc6b89ad0c49ce113c74907f20f5d47966c38710972014693ba444079f",
+    "47d655bc55c70f9a66a394d40a2036728fe627a9d158d7046bbb93fefd50c960",
+    "271ce28941f53d60224f27962a39fd235fd50f8e6d56608765f76798afda945e",
+    "a38a7f23b1a944a6a94695b0ae0175860f70fa56398f5cb8c86deb0dc472752b",
+    "7f86beaebec1ed41fac0950a9f667ea5d50416811b92ecf47f43801e487566e5",
+    "d0f97665f87221bfb5e1f74233e66450fdc592719b7eac19d3952925e35a0ba0",
+    "f8a7116f652a85717093c958cfc710cfdea0b10063c9992a8ceb895bee67d6ce",
+    "6d357f5398664c9871366bf65181ba2327a1f31726c338ad849837aad5a8021b",
+    "c598e1c488dd2a7b12f832639588b64938fb14f83a33d4ed84834134928f4e7e",
+    "84125eaabc610d6dcab9ed1cadb4b06c1f5d10e0bc6fc1c8ed9e86d039d9d850",
+    "afe5f9fc8081a1a892a0c0cce520b87628d9622f487c5a5754d1798cfee4155d",
+    "a89c7364f326bda4096568de31ad156f944908d161cd69d9db73c805f5173198",
+    "1c1441b946097160b0aaaaf5e5ee0c234fa822bf4c333c9e6a25cd1a4c5282a0",
+    "1b206890bf11ba8e390f295f997ad1e26e87879868903ccbefb804ae6645101c",
+    "f354bf66c0d2b75e7211cd1c38bde668f2f878bcfe77e2ec3b1abdc7367426be",
+    "d259fb1bd23b8741c7dd24f813119b02b739a01b9b32c7e17bbd8547ef51dcf6",
+    "19045947ebc6e0c5438774c5d79883deedc7eb58c8acfd32aff57ea315b12224",
+    "c5122823bef6b183009cc265f2a134a56156cd45a1ead36bd64d682edaa97f31",
+    "16833fb802ab72c3e2985c95cf58a04a11eb3f420af4f0732e9c7ddcda5c6ea4",
+    "ad9b296909ec827e5fbec7be16c7fe891d7d4c7e88d5f5c667cee708201880ee",
+    "ac73c12a1e034f53677d4a092c323685ccc420c73e0a87d3b8ba02d7e3ab5371",
+    "fdb61b9337e79ff4c7a2cde51f25bb98ecfe063837e3d7800ae4b8ce117b54c4",
+    "6091572cfe09e95893f4e1ce5123375a0ad37e89354b3563825c662d86939054",
+    "037fdb05d83a684429f98c9cd0f83bcf2e839174795b867fb2f1b830f9dbdca8",
+    "b7bb673a143b4f6008cdae16c6564313867a35c9a43e7a272865dc44fda640ce",
+    "cb75ffeedb44d291079504feabb0584e3844b09f06297dfae1cedd9db96b7433",
+    "5b5fbb1955784cf964a17ce5739f7c8f721b97a0c44d718869667b4be60f1bdf",
+    "e0d65c1261ee448baac993e117523333a61dec6960b1ba3d2bc3b814aa222ac1",
+    "75bb319c53531c42a50e2ebdcc58e34845e4d0d01162c9cfe7ed269707bcc8a4",
+    "4821372926c7d912cf7628f0a59211ca74593786cfc1575158e04fa2d48ca23e",
+    "db429aa6206d19d24efbc4ce8fe734aaa7c7ccc013004e0031ce524fcb7f3118",
+    "f73c67f584f058c56025171f840d0f8b60a4bc3415d41379d8571d2563bdc55f",
+    "56f0eb61f21531300e482b7202d646c5a1a596bec0a67dd4edcb8d4faec3296b",
+    "a9cba5b8a008b21666f5c7a8f2e7e8e4edcd6ae322d459d0525c78d08dfd488f",
+    "0e5a8f2778adf0db3aac5f078ad6d441b26e450ea3ff300ac07826f3ece03d6c",
+    "878d5179f9544c12e76e486ff4527bd7f0ee2d0741322ec9c24d71257d0cdba3",
+    "c6796a66da3b3db41349c37ac9255ffb9cce27cd1d08f8c9964549507534e67d",
+    "5ecf777f9dd886690d03e3f96ab3fd3a552cd06ebdf83af341cfacc915bd13fd",
+    "939e1bd851fcb3823c2139a7b0e2fa49fc603b2328c61c6f8d42050e54156b61",
+    "d3ae40085a783682e4b403434bd748ebe4894a43ec7bac2b5281e71f7e2d0433",
+    "81f488f5d508541d0a011f9e8a1e0fb15c6a63c78717a614d902001280f15907",
+    "d093ade222b52396aad8a1620362fe742eb81bbe93119a48b25fcbb33821d2f7",
+    "a2bbe2d8f4fce2f4307ff53b6c282717beb8d4cf7c7d00a185ca630f941c429d",
+    "6797e8343167b4d1137314aac7f23d8a700d1fdf676356b1b4648747eef1e0fa",
+    "7e7d94c3f4abb5fa06f6b88a42e10668ff063f1be8c223e1bb54aad37323b254",
+    "6217fdad03f7009893226d5b9d62a6447a4609290cd9845df0e51243cbff9a8b",
+    "4e26953148aedead36acaacdb8f6f98ced16060a85e58b693aa89f60cd537a38",
+    "bab76480e4b75650eb90cee684d3e0bfcd7e1c4c95f8210763578789dd665c4f",
+    "ad16fdadc92b72ce677c9305f6e95ae13d76340d894a581180f5dd4c5076185c",
+    "a613a325fcb4448f095448de131f412ffa7868bd1bc67e8e0eca713ac09eacd2",
+    "e4e431d45fc9f34d5f5435b0dd8cd88233ebf0da4b0c875c8b9ce641c7adad68",
+    "557ec90f8d85518a4ae9ef650300360085951d64af989c83036657c997ee80c1",
+)
+ARCHIVE_FILES = {
+    f"ornl-{first}.geojson": (
+        ARCHIVE + f"?where=OBJECTID%20BETWEEN%20{first}%20AND%20{min(2931, first + 39)}"
+        "&outFields=OBJECTID,ID,NAME,YEAR&orderByFields=OBJECTID&outSR=4326&geometryPrecision=5&f=geojson",
+        digest,
+    )
+    for first, digest in zip(range(1, 2932, 40), DIGESTS, strict=True)
+}
+FILES.update(ARCHIVE_FILES)
+
+
+def historical(cache):
+    seen = set()
+    for i, file in enumerate(ARCHIVE_FILES):
+        doc = json.loads((cache / file).read_bytes())
+        rows = doc["features"]
+        if doc.get("exceededTransferLimit") or [r["properties"]["OBJECTID"] for r in rows] != list(
+            range(i * 40 + 1, min(2932, i * 40 + 41))
+        ):
+            raise ValueError("Incomplete national archive")
+        for row in rows:
+            info = row["properties"]
+            uid = info["ID"]
+            if uid in seen:
+                raise ValueError("Duplicate archived ID")
+            seen.add(uid)
+            if uid.isdigit() and info["YEAR"] == "2022" and row["geometry"]:
+                yield int(uid), info["NAME"], row["geometry"]
+
+
+def reduced(shape, tolerance, limit):
+    for exponent in range(4):
+        candidate = shape.simplify(tolerance / 4**exponent, preserve_topology=True)
+        if (
+            candidate.is_valid
+            and not candidate.is_empty
+            and abs(candidate.area - shape.area) <= shape.area * limit
+        ):
+            return candidate
+    return shape
+
+
+def within_state(shape, mask):
+    if shape.is_empty or shape.geom_type not in ("Polygon", "MultiPolygon"):
+        return None
+    if not shape.is_valid:
+        shape = polygonal(sh.make_valid(shape, method="structure", keep_collapsed=False))
+    g = polygonal(sh.intersection(shape, mask))
+    if (
+        g.is_empty
+        or g.area < 1e-9
+        or not g.is_valid
+        or g.geom_type not in ("Polygon", "MultiPolygon")
+    ):
+        return None
+    return g
+
+
+# Twelve profiles have only legacy or missing county names. Use Census
+# internal place points as a sanity check, never as franchise polygons.
+ALASKA_PLACES = {
+    1747: "0207620",
+    3421: "0213550",
+    3465: "0214110",
+    4329: "0228740",
+    5721: "0222140",
+    12385: "0248870",
+    14856: "0260310",
+    18480: "0275380",
+    18541: "0276260",
+    21015: "0286380",
+    29297: "0259650",
+    40215: "0217410",
+}
+FILES["ak-places.txt"] = (
+    "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_gaz_place_02.txt",
+    "29de08af78f918d08cf679db96cb8a92ef2168460d9c0e5e805b7e95e43c2572",
+)
+
+CITY_CHECKS = {
+    "3522-AK": (-149.90, 61.218),
+    "19547-HI": (-157.86, 21.31),
+    "15270-DC": (-77.03, 38.90),
+    "44372-TX": (-96.8, 32.78),
+    "14328-CA": (-122.418, 37.77),
+    "7140-GA": (-84.39, 33.75),
+    "4226-NY": (-73.97, 40.77),
+}
+
+
+def place_references(cache, directory):
+    lines = (cache / "ak-places.txt").read_text(encoding="latin-1").splitlines()
+    places = {
+        row[1]: [row[3], float(row[11]), float(row[10])]
+        for row in (line.split("\t") for line in lines[1:])
+    }
+    for uid, code in ALASKA_PLACES.items():
+        p = directory[f"{uid}-AK"]
+        if p["counties"] or not p.get("legacyAreas"):
+            raise ValueError("Review current Alaska geographies")
+        p["referencePlace"] = places[code]
+
+
+def national(cache, directory, counties):
+    place_references(cache, directory)
+    # Only supplement uncovered profiles, using the reported numeric utility
+    # ID and a state intersection. The state mask does not assign ownership.
+    pending = defaultdict(list)
+    outlines = defaultdict(dict)
+    for key, p in directory.items():
+        if p.get("territory"):
+            outlines[p["state"].lower()][key] = p["territory"]
+        elif not p.get("territoryFile"):
+            pending[p["id"]].append(key)
+    for st in sorted({p["territoryFile"] for p in directory.values() if p.get("territoryFile")}):
         doc = json.loads(
-            gzip.decompress((cache.parent / f"utility-areas-{state}.json.gz").read_bytes())
+            gzip.decompress((cache.parent / f"utility-areas-{st}.json.gz").read_bytes())
         )
-        for key, geometry in doc["areas"].items():
-            g = sh.geometry.shape(geometry)
-            reduced = g.simplify(0.002, preserve_topology=True)
-            if not reduced.is_valid or abs(g.area - reduced.area) > g.area * 0.03:
-                reduced = g.simplify(0.00015, preserve_topology=True)
-            if not reduced.is_valid or abs(g.area - reduced.area) > g.area * 0.03:
-                reduced = g
-            overview[key] = sh.geometry.mapping(reduced)
+        outlines[st].update(doc["areas"])
+    shapes = {k: sh.geometry.shape(c["geometry"]) for k, c in counties.items()}
+    masks = {
+        st: sh.union_all([shapes[k] for k, c in counties.items() if c["state"] == st])
+        for st in {p["state"] for p in directory.values()}
+    }
+    for uid, name, raw in historical(cache):
+        if uid not in pending:
+            continue
+        shape = sh.geometry.shape(raw)
+        for key in pending[uid]:
+            p = directory[key]
+            state = p["state"]
+            clipped = within_state(shape, masks[state])
+            if clipped is None:
+                continue
+            if p["counties"]:
+                footprint = sh.union_all([shapes[k] for k in p["counties"]])
+                if clipped.intersection(footprint).area < clipped.area * 0.95:
+                    continue
+            elif (
+                state != "AK"
+                or not p.get("referencePlace")
+                or clipped.area > 1
+                or not clipped.covers(sh.Point(*p["referencePlace"][1:]))
+            ):
+                # Reject an entire former census area assigned to a village.
+                continue
+            st = state.lower()
+            outlines[st][key] = sh.geometry.mapping(reduced(clipped, 0.00032, 0.01))
+            p.update(territoryFile=st, archiveName=name)
+    overview = {}
+    for st, areas in sorted(outlines.items()):
+        write_areas(st, cache, areas)
+        for key, raw in areas.items():
+            g = sh.geometry.shape(raw)
+            overview[key] = sh.geometry.mapping(reduced(g, 0.012, 0.08))
+    for key, coords in CITY_CHECKS.items():
+        if not sh.geometry.shape(outlines[key[-2:].lower()][key]).covers(sh.Point(*coords)):
+            raise ValueError(f"Review national point check {key}")
+    if len(outlines) != 51:
+        raise ValueError("Incomplete national coverage")
     write_areas("us", cache, overview)

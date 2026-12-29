@@ -139,7 +139,8 @@ def build():
             expected = {
                 k
                 for k, p in profiles.items()
-                if p.get("territoryFile") == state
+                if (p.get("territory") and p["state"].lower() == state)
+                or p.get("territoryFile") == state
                 or (state == "us" and (p.get("territoryFile") or p.get("territory")))
             }
             if (

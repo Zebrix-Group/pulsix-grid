@@ -17,10 +17,12 @@ type Plan = {
   start: string;
   fixed: number | null;
   base: number | null;
+  periods?: [number | null, number][][] | null;
   sector: string | null;
   service: string | null;
 };
 type Filing = {
+  archive?: [number, string, string, string, number | null][];
   respondent: string;
   code: string;
   stations: string[];
@@ -235,6 +237,37 @@ export function Tariffs({ code, id }: { code: string; id: number }) {
                       First meter per month<strong>{cash(r.fixed)}</strong>
                     </div>
                   )}
+                  {r.periods && (
+                    <details>
+                      <summary>
+                        Energy tiers · {r.periods.length}{" "}
+                        {r.periods.length === 1 ? "period" : "periods"}
+                      </summary>
+                      {r.periods.map((tiers, i) => (
+                        <p key={i}>
+                          Period {i + 1} ·{" "}
+                          {tiers
+                            .map(
+                              ([ceiling, price], j) =>
+                                (ceiling == null
+                                  ? j
+                                    ? "Above prior tier"
+                                    : "All usage"
+                                  : "Through " + ceiling + " kWh") +
+                                " · " +
+                                +(price * 100).toFixed(5) +
+                                "¢/kWh",
+                            )
+                            .join(" / ")}
+                        </p>
+                      ))}
+                      <p>
+                        Base energy components in source order. Open the
+                        schedule for the time windows, seasons, adjustments and
+                        demand charges.
+                      </p>
+                    </details>
+                  )}
                   {r.base != null && (
                     <div className="ud-metric">
                       Base energy only
@@ -284,7 +317,8 @@ export function Wires({ code, id }: { code: string; id: number }) {
   const { rows, date, status } = useSupplement<Filing>("wires", id);
   const [search, set] = useState(""),
     [type, change] = useState("lines");
-  const list = rows
+  const [ownerQuery, setOwnerQuery] = useState("");
+  const list = rows?.lines
     ? type === "lines"
       ? rows.lines.map(([a, b, v]) => a + " → " + b + " · " + v + " kV")
       : rows.stations
@@ -296,6 +330,48 @@ export function Wires({ code, id }: { code: string; id: number }) {
   return (
     <section className="ud-wires">
       <h2>Transmission lines & substations</h2>
+      {rows?.archive && (
+        <details className="ud-catalog">
+          <summary>
+            Historical line owners ·{" "}
+            {rows.archive.length.toLocaleString("en-US")} rows
+          </summary>
+          <p>
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href="https://www.arcgis.com/home/item.html?id=8f4b292f634b4ca496e29d2ff75bebe3"
+            >
+              2018 HIFLD transmission archive ↗
+            </a>{" "}
+            · Owner labels across states. Endpoints do not establish station
+            ownership. Verify present ownership with the utility.
+          </p>
+          <input
+            type="search"
+            aria-label="Search historical line owners"
+            placeholder="Owner or endpoint"
+            value={ownerQuery}
+            onChange={(e) => setOwnerQuery(e.target.value)}
+          />
+          <div className="ud-scroll">
+            {rows.archive
+              .filter((row) =>
+                row
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(ownerQuery.trim().toLowerCase()),
+              )
+              .map(([fid, owner, a, b, kv]) => (
+                <div className="ud-row" key={fid}>
+                  <strong>{owner}</strong>
+                  {a || "Unlisted"} → {b || "Unlisted"}
+                  {kv != null && " · " + kv + " kV"} · FID {fid}
+                </div>
+              ))}
+          </div>
+        </details>
+      )}
       {links.length > 0 && (
         <>
           <p>
@@ -326,7 +402,7 @@ export function Wires({ code, id }: { code: string; id: number }) {
         </>
       )}
       {status ??
-        (rows ? (
+        (rows?.lines ? (
           <>
             <p>
               2025 FERC Form 1 · {rows.respondent} · {rows.code}. Includes
@@ -378,7 +454,7 @@ export function Wires({ code, id }: { code: string; id: number }) {
             </p>
           </>
         ) : (
-          <p>No matched federal inventory in this release.</p>
+          <p>No matched FERC inventory in this release.</p>
         ))}
     </section>
   );
