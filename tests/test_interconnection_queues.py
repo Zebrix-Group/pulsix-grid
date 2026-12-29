@@ -35,14 +35,17 @@ def test_active_requests_are_summed_by_county():
         COUNTIES,
     )
     assert [p["value"] for p in points] == [350.5]
-    assert points[0]["label"] == "Example County, TX · 2 projects · led by solar"
+    assert (
+        points[0]["label"]
+        == "Example County, TX · 2 generation and storage requests · led by solar"
+    )
     assert not any(skipped.values())
 
 
 def test_leading_zero_in_county_code_is_restored():
     points, _ = summarize([request(fips_code=4005, state="AZ")], COUNTIES)
     assert points[0]["id"] == "county-04005"
-    assert "1 project ·" in points[0]["label"]
+    assert "1 generation and storage request ·" in points[0]["label"]
 
 
 def test_missing_capacity_is_left_out_and_counted():
@@ -62,6 +65,9 @@ def test_missing_unknown_or_conflicting_counties_are_not_placed():
 def test_layer_text_fits_the_sdk_limits():
     points, _ = summarize([request()], COUNTIES)
     result = json.loads(json.dumps(layer(points), allow_nan=False))
+    assert result["title"] == "Proposed capacity in active queues"
+    assert result["unit"] == "MW proposed"
+    assert "Census" in result["source"]
     assert len(result["title"]) <= 64
     assert len(result["unit"]) <= 20
     assert len(result["source"]) <= 180

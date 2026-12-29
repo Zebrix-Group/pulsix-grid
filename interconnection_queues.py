@@ -56,11 +56,11 @@ def summarize(rows, counties):
     for fips in sorted(projects):
         county, count = counties[fips], projects[fips]
         top = power[fips].most_common(1)[0][0].lower()
-        noun = "project" if count == 1 else "projects"
+        noun = "request" if count == 1 else "requests"
         points.append(
             {
                 "id": f"county-{fips}",
-                "label": f"{county['name']}, {county['state']} · {count} {noun} · led by {top}",
+                "label": f"{county['name']}, {county['state']} · {count} generation and storage {noun} · led by {top}",
                 "coordinates": county["coordinates"],
                 "value": round(sum(power[fips].values()), 1),
             }
@@ -72,11 +72,11 @@ def layer(points):
     return {
         "layerVersion": 1,
         "id": "interconnection-queues",
-        "title": "Interconnection queues",
+        "title": "Proposed capacity in active queues",
         "color": "#ff9f5a",
-        "unit": "MW",
-        "source": "Berkeley Lab, Queued Up (2026 edition)",
-        "license": "See emp.lbl.gov/queues",
+        "unit": "MW proposed",
+        "source": "Berkeley Lab, Queued Up (2026 edition). County boundaries: U.S. Census Bureau",
+        "license": "Check source terms before sharing: emp.lbl.gov/queues",
         "observation": "estimated",
         "asOf": AS_OF,
         "freshForMinutes": 525600,
