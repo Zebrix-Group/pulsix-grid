@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import type { Map as MapView, MapMouseEvent } from "maplibre-gl";
 import { Building2, ArrowUpRight, ArrowLeft, ChevronDown } from "lucide-react";
 import { gridHref, region } from "./region.ts";
@@ -57,6 +57,7 @@ export function useUtilities(
   map: MapView | undefined,
   expand: () => void,
   collapse: () => void,
+  raised = false,
 ) {
   const initial = params.get("utilities") || "";
   const [enabled, toggle] = useState(!!initial),
@@ -121,7 +122,13 @@ export function useUtilities(
                   6,
                   "#c7ff6b",
                 ],
-          "fill-opacity": picked?.territory ? 0.44 : picked ? 0.36 : 0.24,
+          "fill-opacity": picked?.territory
+            ? 0.44
+            : picked
+              ? 0.36
+              : raised
+                ? 0.1
+                : 0.24,
         },
       },
       "borders",
@@ -134,11 +141,33 @@ export function useUtilities(
         paint: {
           "line-color": picked?.territory ? "#72dfff" : "#7efec3",
           "line-width": picked ? 1.5 : 0.55,
-          "line-opacity": picked ? 0.97 : 0.48,
+          "line-opacity": picked ? 0.97 : raised ? 0.16 : 0.48,
         },
       },
       "borders",
     );
+    if (raised && picked) {
+      // About the same height on screen at every zoom.
+      const slab = (zoom: number) => (12 * 40075016) / (512 * 2 ** zoom);
+      map.addLayer({
+        id: "utility-raised",
+        type: "fill-extrusion",
+        source,
+        paint: {
+          "fill-extrusion-color": picked.territory ? "#55ccff" : "#22ff88",
+          "fill-extrusion-opacity": 0.3,
+          "fill-extrusion-height": [
+            "interpolate",
+            ["exponential", 0.5],
+            ["zoom"],
+            2,
+            slab(2),
+            13,
+            slab(13),
+          ],
+        },
+      });
+    }
     if (picked?.assets.length) {
       const codes = Array.from(new Set(picked.assets.map((a) => String(a[0]))));
       map.addLayer(
@@ -208,23 +237,30 @@ export function useUtilities(
     return () => {
       map.off("click", click);
       if (!map.getStyle()) return;
-      for (const name of ["utility-assets", "utility-outline", source])
+      for (const name of [
+        "utility-raised",
+        "utility-assets",
+        "utility-outline",
+        source,
+      ])
         if (map.getLayer(name)) map.removeLayer(name);
       if (map.getSource(source)) map.removeSource(source);
     };
-  }, [map, areas, picked]);
+  }, [map, areas, picked, raised]);
   function reset() {
     select("");
     more(30);
     setCounty("");
     focus.current = false;
   }
-  function choose(k: string) {
+  const close = useRef(collapse);
+  close.current = collapse;
+  const choose = useCallback((k: string) => {
     focus.current = true;
     select(k);
-    collapse();
-  }
-  return (
+    close.current();
+  }, []);
+  const controls = (
     <div className="utility-box">
       <button
         className="utility-toggle"
@@ -369,7 +405,9 @@ export function useUtilities(
         ))}
     </div>
   );
+  return { controls, data, enabled, picked, results, choose };
 }
+export type Utilities = ReturnType<typeof useUtilities>;
 function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
   const links = programs[k] ?? [];
   const others = Object.keys(data.profiles).filter(

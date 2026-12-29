@@ -9,6 +9,8 @@
 3. Select the arrow beside a market or a market label on the map to explore its regional layers. Choose **National** in the header to return. Region changes reload the page and clear local imports.
 4. **National** in the market list restores all market and other plants, the high-voltage layer and the map extent. **Latest** returns the slider to the most recent report.
 
+Press **3D** to put the same map on a [globe](README.md#see-the-grid-in-3d). The market, radar, weather and utility controls keep working there.
+
 ## Radar and weather
 
 Select **Radar** to switch the timeline from hourly demand to five-minute radar scans. Choose **All plants** for geographic context or **Solar exposure** to explore sites near strong returns and possible arrivals through 30 minutes after the latest scan. See [weather sources, playback and limitations](WEATHER.md). The national **Weather** controls can also show station measurements and NWS alerts with either timeline.

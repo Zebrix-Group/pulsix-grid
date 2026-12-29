@@ -27,9 +27,13 @@
 }
 .scene-stops .scene-key {
   margin-left: auto;
+}
+.scene-stops .scene-key,
+.scene-stops .scene-tail {
   color: var(--muted);
 }
-.scene-key[aria-expanded="true"] {
+.scene-stops [aria-pressed="true"],
+.scene-stops [aria-expanded="true"] {
   color: var(--accent);
 }
 .scene p {

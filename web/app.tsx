@@ -67,7 +67,7 @@ import {
   type Layers,
   type Solid,
 } from "./map.ts";
-import { Scene, overview, sceneRegion } from "./scene/Scene.tsx";
+import { Scene, overview } from "./scene/Scene.tsx";
 import {
   ct,
   display,
@@ -438,11 +438,9 @@ function GridApp() {
   const [tech, filterTech] = useState("");
   const [v, setV] = useState<Layers>(visibility),
     [kv, setKV] = useState(0),
-    [zone, setZone] = useState(zones[0]),
-    [pitch, setPitch] = useState(false);
+    [zone, setZone] = useState(zones[0]);
   const [scene, setScene] = useState(
-    () =>
-      sceneRegion && new URLSearchParams(location.search).get("view") === "3d",
+    () => new URLSearchParams(location.search).get("view") === "3d",
   );
   const solid = useRef<Solid["current"]>(null);
   const [feeds, setFeeds] = useState<Feeds>({}),
@@ -476,7 +474,7 @@ function GridApp() {
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
-  const utilityControls = useUtilities(
+  const { controls: utilityControls } = useUtilities(
     map,
     () => {
       L(true);
@@ -485,6 +483,7 @@ function GridApp() {
     () => {
       if (innerWidth <= 1050) L(false);
     },
+    scene,
   );
   const readings = frozen ?? feeds;
   const prices = readings.prices?.series;
@@ -656,7 +655,6 @@ function GridApp() {
         g,
         (m) => {
           setMap(m);
-          m.on("pitchend", () => setPitch(m.getPitch() > 0));
         },
         show,
         activeLayers.current,
@@ -1528,16 +1526,9 @@ function GridApp() {
           </button>
           <button
             className="panel"
-            aria-label={sceneRegion ? "3D view" : "Tilt map"}
-            aria-pressed={sceneRegion ? scene : pitch}
-            onClick={() => {
-              if (sceneRegion) setScene(!scene);
-              else
-                map?.easeTo({
-                  pitch: pitch ? 0 : 50,
-                  bearing: pitch ? 0 : -16,
-                });
-            }}
+            aria-label="3D view"
+            aria-pressed={scene}
+            onClick={() => setScene(!scene)}
           >
             3D
           </button>
@@ -1609,7 +1600,8 @@ function GridApp() {
           >
             © OpenStreetMap contributors · ODbL
           </a>{" "}
-          · EIA · Census · Natural Earth {scene && "· AWS Terrain Tiles · Overture Maps · ESA WorldCover"}{" "}
+          · EIA · Census · Natural Earth{" "}
+          {scene && "· AWS Terrain Tiles · Overture Maps · ESA WorldCover"}{" "}
           {regional && `· ${stateCount} states`}
         </div>
       </main>

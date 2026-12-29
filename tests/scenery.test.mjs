@@ -28,7 +28,7 @@ function structures(columns) {
       at += full.length;
       return place;
     });
-  return pack({ region: "ERCOT", columns: layout }, Buffer.concat(chunks));
+  return pack({ region: "texas", columns: layout }, Buffer.concat(chunks));
 }
 const e7 = (v) => v.map((x) => Math.round(x * 1e7));
 const empty = [
@@ -74,6 +74,7 @@ const sample = () =>
         ["i4", e7([32, 32, 32.0001, 32, 32, 32.001, 32.001])],
       ],
     }),
+    "texas",
   );
 
 test("mapped equipment reads back in metres, nearest first", () => {
@@ -96,8 +97,12 @@ test("mapped equipment reads back in metres, nearest first", () => {
 });
 
 test("a changed or truncated file is refused", () => {
-  assert.throws(() => new Structures(pack({ region: "MISO", columns: {} })));
-  assert.throws(() => new Structures(new Uint8Array([255, 0, 0, 0, 1])));
+  assert.throws(
+    () => new Structures(pack({ region: "miso", columns: {} }), "texas"),
+  );
+  assert.throws(
+    () => new Structures(new Uint8Array([255, 0, 0, 0, 1]), "texas"),
+  );
 });
 
 test("image tiles keep their place across files", () => {

@@ -2,9 +2,14 @@ import type { RequestParameters } from "maplibre-gl";
 
 /** Vertical exaggeration shared by the ground and everything standing on it. */
 export const relief = 3;
-// Must match elevation.mjs.
-export const frame = { x: 25, y: 49, z: 7 };
-export const tiles = 7;
+/** Map tiles packed for a region. See scenes.json. */
+export type Frame = {
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+};
 
 export function mercator(lng: number, lat: number) {
   return [
@@ -56,6 +61,12 @@ export class Elevation {
   at(lng: number, lat: number) {
     return this.world(...mercator(lng, lat));
   }
+  /** The highest ground in metres. */
+  top() {
+    let most = 0;
+    for (const h of this.heights) most = Math.max(most, h);
+    return most;
+  }
   /** 1 inside the frame, easing to 0 at its edge so the land has no cliff. */
   private inside(mx: number, my: number) {
     const n = 2 ** this.origin.z;
@@ -67,7 +78,7 @@ export class Elevation {
       this.width / this.cell - x,
       this.height / this.cell - y,
     );
-    const t = Math.max(0, Math.min(1, edge / 0.9));
+    const t = Math.max(0, Math.min(1, edge / 0.35));
     return t * t * (3 - 2 * t);
   }
   /** Terrarium-encoded pixels for any map tile, interpolated from the grid. */
@@ -91,21 +102,16 @@ export class Elevation {
 }
 
 /** West, south, east, north of the packed tiles. */
-export const bounds = ((): [number, number, number, number] => {
-  const n = 2 ** frame.z;
+export function bounds(f: Frame): [number, number, number, number] {
+  const n = 2 ** f.z;
   const lng = (x: number) => (x / n) * 360 - 180;
   const lat = (y: number) =>
     (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
-  return [
-    lng(frame.x),
-    lat(frame.y + tiles),
-    lng(frame.x + tiles),
-    lat(frame.y),
-  ];
-})();
+  return [lng(f.x), lat(f.y + f.height), lng(f.x + f.width), lat(f.y)];
+}
 
-/** Load the whole state at once. Returns null when it was not prepared. */
-export async function loadElevation(url: string) {
+/** Load the whole region at once. Returns null when it was not prepared. */
+export async function loadElevation(url: string, frame: Frame) {
   try {
     const response = await fetch(url);
     if (!response.ok) return null;
@@ -113,16 +119,18 @@ export async function loadElevation(url: string) {
       colorSpaceConversion: "none",
       premultiplyAlpha: "none",
     });
-    const side = tiles * 256;
-    if (image.width !== side || image.height !== side) return null;
+    const { width, height } = image;
+    if (width !== frame.width * 256 || height !== frame.height * 256)
+      return null;
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = side;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
     ctx.drawImage(image, 0, 0);
     return new Elevation(
-      ctx.getImageData(0, 0, side, side).data,
-      side,
-      side,
+      ctx.getImageData(0, 0, width, height).data,
+      width,
+      height,
       frame,
     );
   } catch {

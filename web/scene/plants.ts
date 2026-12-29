@@ -53,14 +53,16 @@ export function beam(price: number | null | undefined) {
   return { color, pixels: 24 + Math.min(200, Math.abs(price)) * 0.8 };
 }
 
-/** ERCOT-wide output at a time as a share of the loaded peak. */
+/** Market-wide output at a time as a share of the loaded peak. */
 export function share(
   rows: Pair<number[]>[] | undefined,
   at: number,
   column: number,
+  // Hourly markets report up to an hour apart.
+  oldest = 900000,
 ) {
   const row = rows?.findLast(([t]) => t <= at);
-  if (!rows || !row || at - row[0] > 900000) return null;
+  if (!rows || !row || at - row[0] > oldest) return null;
   const peak = Math.max(...rows.map(([, v]) => v[column]));
   return peak > 0 ? Math.max(0, row[1][column] / peak) : 0;
 }

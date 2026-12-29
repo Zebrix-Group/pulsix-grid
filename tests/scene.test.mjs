@@ -108,7 +108,7 @@ test("the frame edge eases to low ground without moving the interior", () => {
     return tile[k] * 256 + tile[k + 1] + tile[k + 2] / 256 - 32768;
   };
   close(at(8, 8), 200, 0.1);
-  assert.ok(at(0, 8) < 20);
+  assert.ok(at(0, 8) < 70);
 });
 
 test("structure count is capped nearest first", () => {

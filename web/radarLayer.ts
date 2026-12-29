@@ -1,4 +1,9 @@
-import type { CustomLayerInterface, Map as MapView } from "maplibre-gl";
+import type {
+  CustomLayerInterface,
+  CustomRenderMethodInput,
+  Map as MapView,
+} from "maplibre-gl";
+import { metresPerPixel, Programs, sheet } from "./globe/projection.ts";
 import type { Frame } from "./radar.ts";
 import { fine, level, spread } from "./radarScan.ts";
 
@@ -42,15 +47,22 @@ export function ramp() {
 const merc = (lat: number) =>
   (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
 const box = [54 / 360, merc(50), 114 / 360, merc(24)];
-const vertex = `#version 300 es
-uniform mat4 matrix; uniform vec4 box; in vec2 corner; out vec2 at;
+const vertex = `
+uniform vec4 box; uniform sampler2D now, before; uniform float blend, lift, base;
+in vec2 corner; out vec2 at;
+float echo(sampler2D t, vec2 uv) { return smoothstep(.06, .82, textureLod(t, uv, 3.).r); }
 void main() {
   at = mix(box.xy, box.zw, corner);
-  gl_Position = matrix * vec4(at, 0., 1.);
+  float metres = base;
+  if (lift > 0.) {
+    float lat = degrees(atan(sinh(PI * (1. - 2. * at.y))));
+    vec2 uv = vec2((at.x * 360. - 54.) / 60., (50. - lat) / 26.);
+    metres += lift * mix(echo(before, uv), echo(now, uv), blend);
+  }
+  gl_Position = place(at, metres);
 }`;
-const fragment = `#version 300 es
-precision highp float;
-uniform sampler2D now, before, ramp; uniform float blend; in vec2 at; out vec4 color;
+const fragment = `
+uniform sampler2D now, before, ramp; uniform float blend, strength, solid; in vec2 at; out vec4 color;
 const vec2 size = vec2(${fine.width}., ${fine.height}.);
 // Cubic B-spline from four bilinear reads. It rounds the 1 km squares and
 // never exceeds the measured values around it.
@@ -86,8 +98,21 @@ void main() {
   if (blend < 1.) color = mix(paint(before, uv, px), color, blend);
   // Ease out at the edge of the area, where a storm may continue.
   vec2 edge = min(uv, 1. - uv) * vec2(60., 26.);
-  color *= smoothstep(0., .7, min(edge.x, edge.y));
+  color *= strength * smoothstep(0., .7, min(edge.x, edge.y));
+  // Clear air must not hide what stands behind it.
+  if (solid > 0. && color.a < .02) discard;
 }`;
+
+export type Raise = {
+  /** Height of the strongest echoes on screen, in pixels. */
+  pixels: number;
+  /** Clearance above sea level in metres. */
+  base?: number;
+  /** Opacity, so the grid below stays readable. */
+  strength?: number;
+  /** Fade out close to the ground. */
+  fade?: boolean;
+};
 
 /** Draws measured scans. Changing scans dissolves; it never moves an echo. */
 export class RadarLayer implements CustomLayerInterface {
@@ -95,18 +120,23 @@ export class RadarLayer implements CustomLayerInterface {
   type = "custom" as const;
   private map?: MapView;
   private gl?: WebGL2RenderingContext;
-  private program?: WebGLProgram;
+  readonly renderingMode: "2d" | "3d";
+  private programs = new Programs(vertex, fragment);
   private buffer?: WebGLBuffer | null;
+  private faces?: WebGLBuffer | null;
+  private count = 0;
   private textures: (WebGLTexture | null)[] = [];
-  private where: Record<string, WebGLUniformLocation | null> = {};
   private grid = new Uint8Array(fine.width * fine.height);
   private next?: Frame | null;
   private shown = false;
   private had = false;
   private since = 0;
   private still: boolean;
-  constructor(still: boolean) {
+  private raise?: Raise;
+  constructor(still: boolean, raise?: Raise) {
     this.still = still;
+    this.raise = raise;
+    this.renderingMode = raise ? "3d" : "2d";
   }
   show(frame: Frame | undefined) {
     this.next = frame ?? null;
@@ -116,29 +146,16 @@ export class RadarLayer implements CustomLayerInterface {
     const gl = context as WebGL2RenderingContext;
     this.map = map;
     this.gl = gl;
-    const program = (this.program = gl.createProgram()!);
-    for (const [kind, source] of [
-      [gl.VERTEX_SHADER, vertex],
-      [gl.FRAGMENT_SHADER, fragment],
-    ] as const) {
-      const shader = gl.createShader(kind)!;
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-      gl.deleteShader(shader);
-    }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
-      throw Error("Radar drawing failed: " + gl.getProgramInfoLog(program));
-    for (const name of ["matrix", "box", "now", "before", "ramp", "blend"])
-      this.where[name] = gl.getUniformLocation(program, name);
+    // A flat map needs one square. A globe or a raised surface needs many.
+    const { corners, faces } = this.raise ? sheet(300, 130) : sheet(1, 1);
+    this.count = faces.length;
     this.buffer = gl.createBuffer();
+    this.faces = gl.createBuffer();
+    gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-      gl.STATIC_DRAW,
-    );
+    gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.faces);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, faces, gl.STATIC_DRAW);
     this.textures = [0, 1, 2].map(() => gl.createTexture());
     this.unpack();
     gl.activeTexture(gl.TEXTURE0);
@@ -206,9 +223,7 @@ export class RadarLayer implements CustomLayerInterface {
   }
   render(
     _gl: WebGLRenderingContext | WebGL2RenderingContext,
-    {
-      defaultProjectionData,
-    }: { defaultProjectionData: { mainMatrix: Iterable<number> } },
+    args: CustomRenderMethodInput,
   ) {
     const gl = this.gl!;
     if (this.next !== undefined) {
@@ -219,41 +234,57 @@ export class RadarLayer implements CustomLayerInterface {
       this.since = performance.now();
     }
     if (!this.shown) return;
+    const { raise } = this,
+      zoom = this.map!.getZoom(),
+      { lat } = this.map!.getCenter();
+    const strength =
+      (raise?.strength ?? 1) *
+      (raise?.fade ? Math.max(0, Math.min(1, (12.4 - zoom) / 1.6)) : 1);
+    if (!strength) return;
     const blend =
       this.still || !this.had
         ? 1
         : Math.min(1, (performance.now() - this.since) / 280);
-    gl.useProgram(this.program!);
+    const { where, program } = this.programs.use(gl, args, lat);
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer!);
-    const corner = gl.getAttribLocation(this.program!, "corner");
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.faces!);
+    const corner = gl.getAttribLocation(program, "corner");
     gl.enableVertexAttribArray(corner);
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
     gl.vertexAttribDivisor(corner, 0);
-    gl.uniformMatrix4fv(
-      this.where.matrix,
-      false,
-      new Float32Array(defaultProjectionData.mainMatrix),
+    gl.uniform4fv(where("box"), box);
+    gl.uniform1f(where("blend"), blend);
+    gl.uniform1f(where("strength"), strength);
+    gl.uniform1f(where("solid"), raise ? 1 : 0);
+    gl.uniform1f(where("base"), raise?.base ?? 0);
+    gl.uniform1f(
+      where("lift"),
+      (raise?.pixels ?? 0) * metresPerPixel(zoom, lat),
     );
-    gl.uniform4fv(this.where.box, box);
-    gl.uniform1f(this.where.blend, blend);
     ["now", "before", "ramp"].forEach((name, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, this.textures[i]);
-      gl.uniform1i(this.where[name], i);
+      gl.uniform1i(where(name), i);
     });
-    gl.disable(gl.DEPTH_TEST);
+    if (raise) {
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+    } else gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.STENCIL_TEST);
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
+    gl.disableVertexAttribArray(corner);
     if (blend < 1) this.map!.triggerRepaint();
   }
   onRemove() {
     const gl = this.gl!;
     this.textures.forEach((t) => gl.deleteTexture(t));
     gl.deleteBuffer(this.buffer!);
-    gl.deleteProgram(this.program!);
+    gl.deleteBuffer(this.faces!);
+    this.programs.dispose(gl);
   }
 }

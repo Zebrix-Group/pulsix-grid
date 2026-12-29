@@ -62,9 +62,14 @@ Choose **National** to compare markets or select one of seven individual markets
 - Play or drag the timeline to freeze the currently available day and inspect interval ends. Metrics use matching observations, with up to 60 seconds of lookback for PRC. System readings are snapshots, not quarter-hour averages. Missing observations show a dash. Return to Live for current data. Battery charging is negative. A price is not a retail bill.
 - The public dashboard endpoints can change. The shared cache checks reserves at most every 30 seconds and the other sources at most every 90 seconds as viewers poll. It keeps only the latest successful response for each feed in `.cache`. The server rejects a regressing publication time. Warnings begin on request errors or after 3 minutes for reserves, 12 for five-minute products and 25 for prices. This is a prototype policy, not an ERCOT service guarantee.
 
-## See Texas in 3D
+## See the grid in 3D
 
-Press **3D** in ERCOT or open the [3D view](http://127.0.0.1:4178/?view=3d). Texas rises with real terrain under a sun set by the selected interval. Column height is a plant's nameplate MW. Beams show the RT price at each zone label, blue when negative and absent when missing. Zoom in for structures, wires, plants and substations.
+Press **3D** on the national map or open the [globe](http://127.0.0.1:4178/?region=national&view=3d). Every mapped plant stands on it, colored by market, with lines of 230 kV and above. Night falls where it is dark at the selected hour. Choose a market to fly into its own 3D view.
+
+- **Radar:** scans rise off the globe and off each market. Height shows echo strength, not storm altitude.
+- **Utilities:** open **Utilities** for a column per company. Height is electricity sold or delivered in 2025. Each stands at the middle of the counties it reports, which is not an office or a plant. Select one to raise its area and turn its associated plants gold.
+
+All seven markets have a 3D view, such as [Texas](http://127.0.0.1:4178/?view=3d) or [California](http://127.0.0.1:4178/?region=caiso&view=3d). The land rises with real terrain under a sun set by the selected interval. Column height is a plant's nameplate MW. Where a market publishes prices for the map's zones, beams show them, blue when negative and absent when missing. Zoom in for structures, wires, plants and substations.
 
 Up close, the ground is real satellite imagery. Towers, wind turbines, solar rows, substation yards and the buildings of large power plants stand where they are mapped. Shadows follow the sun, trackers turn with it and turbine beacons flash after dark.
 
@@ -72,24 +77,24 @@ What is real and what is typical:
 
 - **Mapped:** positions, yard outlines and building footprints. Tower shape, turbine size and building height also come from the map where someone recorded them.
 - **Typical:** untagged shapes and heights, wires, yard equipment, stacks and reactor domes. Where nothing is mapped, a plant gets an illustrative layout.
-- **Imagery:** 2021 composite. It is 10 m around the largest plants and about 130 m elsewhere, so newer sites can look empty.
-- **Not shown:** line flow and the output of individual plants. Wind and solar brightness follows ERCOT-wide output. Terrain is raised 3×.
+- **Imagery:** 2021 composite. It is 10 m around the largest plants. Elsewhere it is about 130 m, or 260 m in MISO, SPP and PJM and 500 m on the globe, so newer sites can look empty.
+- **Not shown:** line flow and the output of individual plants. Wind and solar brightness follows market-wide output. Terrain is raised 3× in the market views. The globe is smooth.
 
-Existing checkouts need the terrain and scenery once. The second command reads public buckets, needs no account and can take ten minutes or more. Without it the 3D view keeps the earlier plain ground and typical models.
+Existing checkouts need the terrain and scenery once. Add `--region pjm` to the first command, and `pjm` to the second, for any other market. The second command reads public buckets, needs no account and takes several minutes per market. Without a name it builds all seven and the globe. Anything not prepared falls back to plain ground and typical models.
 
 ```bash
 uv run --locked --group build python prepare.py --elevation
 ```
 
 ```bash
-uv run --locked --group scene python scenery.py
+uv run --locked --group scene python scenery.py texas
 ```
 
 ```bash
 npm run build
 ```
 
-Terrain comes from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), mapped equipment from [Overture Maps](https://overturemaps.org/) and OpenStreetMap, and imagery from [ESA WorldCover](https://esa-worldcover.org/) with modified Copernicus Sentinel data 2021. The viewer loads each pack whole, about 17 MB once you turn 3D on, so no request reveals where you look.
+Terrain comes from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), mapped equipment from [Overture Maps](https://overturemaps.org/) and OpenStreetMap, and imagery from [ESA WorldCover](https://esa-worldcover.org/) with modified Copernicus Sentinel data 2021. The rest of the globe is [Natural Earth](https://www.naturalearthdata.com/). The viewer loads each pack whole once you turn 3D on, so no request reveals where you look. That is about 7 MB for the globe and 7 to 25 MB for a market.
 
 ## Forecast the next 24 hours
 
@@ -129,12 +134,29 @@ For new exports use the [Pulsix Grid Twin Standard v1 draft](standard/README.md)
   "site": {
     "key": "example",
     "name": "Synthetic building",
-    "origin": {"longitude": -97.74, "latitude": 30.27},
-    "footprints": [{"height": 12, "ring": [[0,0],[55,0],[55,45],[0,45]]}],
-    "parcels": [[[-20,-20],[80,-20],[80,70],[-20,70]]],
-    "trees": [[-5,10,3]]
+    "origin": { "longitude": -97.74, "latitude": 30.27 },
+    "footprints": [
+      {
+        "height": 12,
+        "ring": [
+          [0, 0],
+          [55, 0],
+          [55, 45],
+          [0, 45]
+        ]
+      }
+    ],
+    "parcels": [
+      [
+        [-20, -20],
+        [80, -20],
+        [80, 70],
+        [-20, 70]
+      ]
+    ],
+    "trees": [[-5, 10, 3]]
   },
-  "replay": {"lanes": {"fixed": {"kw": [50,46,42,65]}}}
+  "replay": { "lanes": { "fixed": { "kw": [50, 46, 42, 65] } } }
 }
 ```
 
@@ -153,7 +175,7 @@ The builder downloads missing files into `.cache/`, then writes a compressed Geo
 
 ## Architecture and release boundary
 
-- `markets.json` associates balancing authorities with markets. Individual region files define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds seven regions and the national overview. `eia.py` serves shared hourly reports. `miso.py` and `spp.py` adapt public market reports with shared history in `market_data.py`. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/scene/` adds the Texas 3D view with three.js. `web/app.tsx` hosts the controls and the local import boundary.
+- `markets.json` associates balancing authorities with markets. Individual region files define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds seven regions and the national overview. `eia.py` serves shared hourly reports. `miso.py` and `spp.py` adapt public market reports with shared history in `market_data.py`. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/scene/` adds the 3D view of a market with three.js and `web/globe/` the national globe. `scenes.json` sets the terrain frame and imagery detail of each. `web/app.tsx` hosts the controls and the local import boundary.
 - For national coverage, partition the geometry by region into versioned vector tiles. Keep market adapters separate from state boundaries, since a state can span multiple balancing authorities. Preserve IDs, source dates, units, publication times, DST-aware interval ends and revisions. The two market views use different time steps, labels and data sources. This build is not a national data service.
 - The hosted build uses a separate read-only handler with public infrastructure layers, operator and EIA observations and opt-in synthetic twins. It has no private meter route. To build that package, run `npm run build:hosted` after preparing all eight maps, then `python package_hosted.py`. This produces an ignored `.cache/public.zip` for a Lambda HTTP API mounted at /grid/map. Run the regular build again before starting the local viewer.
 

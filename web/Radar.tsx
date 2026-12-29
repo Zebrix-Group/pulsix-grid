@@ -45,7 +45,7 @@ function decoder() {
   };
 }
 
-function useFrames(enabled: boolean) {
+export function useFrames(enabled: boolean, count = 13) {
   const [frames, setFrames] = useState<Frame[]>([]);
   const [busy, setBusy] = useState(true);
   useEffect(() => {
@@ -66,9 +66,10 @@ function useFrames(enabled: boolean) {
       const end = Math.floor((Date.now() - 60000) / step) * step;
       for (const key of cache.keys())
         if (key < end - 12 * step) cache.delete(key);
-      const queue = Array.from({ length: 13 }, (_, i) => end - i * step).filter(
-        (t) => !cache.has(t),
-      );
+      const queue = Array.from(
+        { length: count },
+        (_, i) => end - i * step,
+      ).filter((t) => !cache.has(t));
       const publish = () =>
         setFrames([...cache.values()].sort((a, b) => a.at - b.at));
       async function worker() {
@@ -108,7 +109,7 @@ function useFrames(enabled: boolean) {
       stop();
       clearTimeout(timer);
     };
-  }, [enabled]);
+  }, [enabled, count]);
   return { frames, busy };
 }
 
@@ -117,15 +118,17 @@ function useOverlay(
   enabled: boolean,
   frame: Frame | undefined,
   hits: Hit[],
+  raised: boolean,
 ) {
   const layer = useRef<RadarLayer>(null);
   useEffect(() => {
     if (!map || !enabled) return;
     const echo = new RadarLayer(
       matchMedia("(prefers-reduced-motion: reduce)").matches,
+      raised ? { pixels: 34 } : undefined,
     );
     layer.current = echo;
-    map.addLayer(echo, "borders");
+    map.addLayer(echo, raised ? undefined : "borders");
     for (const id of ["tracks", "exposure"])
       map.addSource(id, {
         type: "geojson",
@@ -164,11 +167,11 @@ function useOverlay(
         if (map.getSource(id)) map.removeSource(id);
       }
     };
-  }, [enabled, map]);
+  }, [enabled, map, raised]);
   useEffect(() => {
     if (!map || !enabled) return;
     layer.current?.show(frame);
-  }, [enabled, map, frame]);
+  }, [enabled, map, frame, raised]);
   useEffect(() => {
     if (!map || !enabled) return;
     map.getSource<GeoJSONSource>("exposure")!.setData({
@@ -198,7 +201,7 @@ function useOverlay(
           properties: {},
         })),
     });
-  }, [enabled, map, hits]);
+  }, [enabled, map, hits, raised]);
 }
 
 export function useRadar(
@@ -207,6 +210,7 @@ export function useRadar(
   grid: Grid | undefined,
   visible: string[],
   focusSolar: boolean,
+  raised = false,
 ) {
   const { frames, busy } = useFrames(enabled);
   const [playing, play] = useState(false),
@@ -265,7 +269,7 @@ export function useRadar(
           : hits,
     [frame, replay, selected, sun, hits, focusSolar],
   );
-  useOverlay(map, enabled, frame, displayed);
+  useOverlay(map, enabled, frame, displayed, raised);
   return {
     sites,
     selected,

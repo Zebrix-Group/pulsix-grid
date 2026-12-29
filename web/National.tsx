@@ -25,6 +25,7 @@ import { comparison, selection, type Overview } from "./comparison.ts";
 import { display, type Grid } from "./model.ts";
 import { Trend } from "./HourlyPanel.tsx";
 import { Carbon } from "./Carbon.tsx";
+import { Globe, country, enter } from "./globe/Globe.tsx";
 import { RadarBar, Watch, useRadar, when } from "./Radar.tsx";
 import { WeatherPanel, WeatherDetails, useWeather } from "./WeatherPanel.tsx";
 import type { WeatherFeature } from "./weather.ts";
@@ -53,6 +54,14 @@ type Plant = {
   ref: string;
   region: ISO | "other";
 };
+/** Finds the column under a point while the globe is on. */
+type Solid = {
+  current: ((p: { x: number; y: number }) => string | undefined) | null;
+};
+const standing = (grid: Grid, ref?: string) =>
+  ref === undefined
+    ? undefined
+    : grid.layers.plants.find((f) => String(f.properties?.ref) === ref);
 function fit(map: MapView) {
   const small = map.getContainer().clientWidth < 680;
   map.fitBounds(
@@ -76,6 +85,7 @@ function mapView(
   grid: Grid,
   inspect: (p: Plant | undefined) => void,
   onLoad: (map: MapView) => void,
+  solid: Solid,
 ) {
   const map = new maplibregl.Map({
     container,
@@ -177,7 +187,9 @@ function mapView(
         ? grid.layers.plants.find(
             (f) => f.properties?.ref === hit.properties.ref,
           )
-        : map.queryRenderedFeatures(e.point, { layers: ["plants"] })[0];
+        : solid.current
+          ? standing(grid, solid.current(e.point))
+          : map.queryRenderedFeatures(e.point, { layers: ["plants"] })[0];
       inspect(p?.properties as Plant | undefined);
     });
     map.on("mouseenter", "plants", () => {
@@ -208,10 +220,15 @@ export function National() {
     [light, setLight] = useState(false);
   const [plant, inspect] = useState<Plant>(),
     [expanded, setExpanded] = useState(!!carbonView);
-  const utilityControls = useUtilities(
+  const [globe, setGlobe] = useState(
+    () => new URLSearchParams(location.search).get("view") === "3d",
+  );
+  const solid = useRef<Solid["current"]>(null);
+  const utilities = useUtilities(
     map,
     () => setExpanded(true),
     () => setExpanded(false),
+    globe,
   );
   const rows = comparison(report, active);
   const row = rows.find((r) => r.t === stamp) ?? rows.at(-1);
@@ -225,7 +242,7 @@ export function National() {
   );
   const [solar, setSolar] = useState(true);
   const focusSolar = radar && solar;
-  const r = useRadar(radar, map, grid, visible, focusSolar);
+  const r = useRadar(radar, map, grid, visible, focusSolar, globe);
   const hit = r.displayed.find((h) => h.ref === plant?.ref);
   const weather = useWeather(base, null, 0);
   const [reading, setReading] = useState<{ id: string; ref: string }>();
@@ -315,7 +332,7 @@ export function National() {
         if (stopped) return;
         if (g.region !== "US48") throw Error();
         setGrid(g);
-        m = mapView(root.current!, g, inspect, setMap);
+        m = mapView(root.current!, g, inspect, setMap, solid);
       })
       .catch(() => {
         if (!stopped) setError(true);
@@ -345,6 +362,18 @@ export function National() {
     inspect(undefined);
   }, [map, active, other, lines, radar, focusSolar]);
   useEffect(() => {
+    const url = new URL(location.href);
+    if (globe) url.searchParams.set("view", "3d");
+    else url.searchParams.delete("view");
+    history.replaceState(history.state, "", url);
+  }, [globe]);
+  // Leaving the globe returns to the flat national map.
+  const was = useRef(false);
+  useEffect(() => {
+    if (map && was.current && !globe) fit(map);
+    was.current = globe;
+  }, [map, globe]);
+  useEffect(() => {
     if (!map || radar) return;
     const markers = active.map((id) => {
       const a = document.createElement("button");
@@ -352,7 +381,7 @@ export function National() {
       a.textContent = markets[id].label;
       a.style.borderColor = color[id];
       a.setAttribute("aria-label", "Open " + markets[id].label + " map");
-      a.onclick = () => switchRegion(id);
+      a.onclick = () => (globe ? enter(map, id) : switchRegion(id));
       return new maplibregl.Marker({ element: a })
         .setLngLat(markets[id].center as [number, number])
         .addTo(map);
@@ -370,7 +399,7 @@ export function National() {
       map.off("zoom", sync);
       markers.forEach((p) => p.remove());
     };
-  }, [map, active, radar]);
+  }, [map, active, radar, globe]);
   function choose(next: ISO[], showOthers = false) {
     setActive(next);
     setOther(showOthers);
@@ -495,7 +524,7 @@ export function National() {
                 inspect(undefined);
                 setReading(undefined);
                 setExpanded(false);
-                if (map) fit(map);
+                if (map) (globe ? country : fit)(map);
               }}
             >
               National
@@ -503,7 +532,7 @@ export function National() {
             <button onClick={() => choose([])}>Clear</button>
           </div>
           <div className="us-options">
-            {utilityControls}
+            {utilities.controls}
             {radar && (
               <div
                 className="radar-view"
@@ -694,12 +723,35 @@ export function National() {
               onClick={() => {
                 inspect(undefined);
                 setReading(undefined);
-                if (map) fit(map);
+                if (map) (globe ? country : fit)(map);
               }}
             >
               <Maximize />
             </button>
+            <button
+              className="panel"
+              aria-label="Globe"
+              aria-pressed={globe}
+              onClick={() => {
+                inspect(undefined);
+                setGlobe(!globe);
+              }}
+            >
+              3D
+            </button>
           </div>
+          {globe && map && grid && (
+            <Globe
+              map={map}
+              grid={grid}
+              at={(radar ? r.frame?.at : row?.t) ?? 0}
+              visible={visible}
+              solar={focusSolar}
+              utilities={utilities}
+              solid={solid}
+              color={color}
+            />
+          )}
           {radar ? (
             <RadarBar r={r} />
           ) : (
@@ -737,6 +789,7 @@ export function National() {
               © OpenStreetMap contributors · ODbL
             </a>{" "}
             · EIA · Census · Natural Earth
+            {globe && " · ESA WorldCover, modified Copernicus data 2021"}
           </div>
         </main>
       </section>

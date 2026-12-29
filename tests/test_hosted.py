@@ -89,15 +89,27 @@ def test_terrain_can_change_without_a_new_name(tmp_path, monkeypatch):
     assert "immutable" in cache["index-abc.js"]
 
 
-def test_packed_terrain_matches_the_viewer():
-    import re
+def test_every_market_has_a_terrain_frame_that_covers_it():
+    import json
+    import math
     from pathlib import Path
 
     import prepare
 
-    viewer = Path("web/scene/terrain.ts").read_text()
-    x, y, z = map(int, re.search(r"frame = \{ x: (\d+), y: (\d+), z: (\d+) \}", viewer).groups())
-    n = int(re.search(r"tiles = (\d+)", viewer).group(1))
-    assert f"{{ x: {x}, y: {y}, z: {z} }}" in Path("elevation.mjs").read_text()
-    expected = {(z, x + i, y + j) for i in range(n) for j in range(n)}
-    assert set(prepare.ELEVATION) == expected
+    scenes = json.loads(Path("scenes.json").read_text())
+    regions = {k for k in scenes if k != "national"}
+    assert regions == {"texas", "miso", "spp", "pjm", "caiso", "nyiso", "isone"}
+    for region in regions:
+        frame, n = scenes[region], 2 ** scenes[region]["z"]
+        tiles = prepare.terrain_tiles(region)
+        assert len(set(tiles)) == frame["width"] * frame["height"]
+        (west, south), (east, north) = json.loads(Path(region + ".json").read_text())["bounds"]
+
+        def column(lng, n=n):
+            return (lng + 180) / 360 * n
+
+        def row(lat, n=n):
+            return (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+
+        assert frame["x"] <= column(west) and column(east) <= frame["x"] + frame["width"]
+        assert frame["y"] <= row(north) and row(south) <= frame["y"] + frame["height"]

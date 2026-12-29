@@ -58,13 +58,7 @@ import {
 import * as structures from "./structures.ts";
 import type { Point3 } from "./structures.ts";
 import { daylight, direction, sun, type Sun } from "./sun.ts";
-import {
-  bounds,
-  mercator,
-  protocol,
-  relief,
-  type Elevation,
-} from "./terrain.ts";
+import { mercator, protocol, relief, type Elevation } from "./terrain.ts";
 
 export type State = {
   at: number;
@@ -134,6 +128,9 @@ export class World {
   private map: MapView;
   private grid: Grid;
   private elevation: Elevation | null;
+  private bounds: [number, number, number, number];
+  /** How old an output reading may be, in milliseconds. */
+  private oldest: number;
   private still: boolean;
   private renderer?: WebGLRenderer;
   private camera = new Camera();
@@ -183,11 +180,15 @@ export class World {
     grid: Grid,
     elevation: Elevation | null,
     still: boolean,
+    bounds: [number, number, number, number],
+    oldest = 900000,
   ) {
     this.map = map;
     this.grid = grid;
     this.elevation = elevation;
     this.still = still;
+    this.bounds = bounds;
+    this.oldest = oldest;
     const [[west, south], [east, north]] = map.getBounds().toArray();
     this.wideOrigin = originAt((west + east) / 2, (south + north) / 2);
     this.columns = grid.layers.plants.flatMap((feature): Column[] => {
@@ -289,7 +290,7 @@ export class World {
         tiles: ["elevation://{z}/{x}/{y}"],
         tileSize: 256,
         maxzoom: 10,
-        bounds,
+        bounds: this.bounds,
         encoding: "terrarium" as const,
       };
       map.addSource("ground", source);
@@ -434,7 +435,7 @@ export class World {
       type: "raster",
       tiles: [name + "://{z}/{x}/{y}"],
       tileSize: 256,
-      bounds,
+      bounds: this.bounds,
       minzoom,
       maxzoom,
     });
@@ -472,8 +473,8 @@ export class World {
     const { lng, lat } = this.map.getCenter();
     this.target = sun(state.at, lng, lat);
     if (this.still || this.lit === undefined) this.sun = { ...this.target };
-    const wind = share(state.feeds.fuel?.series, state.at, 0),
-      solar = share(state.feeds.fuel?.series, state.at, 1);
+    const wind = share(state.feeds.fuel?.series, state.at, 0, this.oldest),
+      solar = share(state.feeds.fuel?.series, state.at, 1, this.oldest);
     this.columns.forEach((c, i) => {
       const s = c.kind === "wind" ? wind : c.kind === "solar" ? solar : null;
       const color = c.color.clone().multiplyScalar(s == null ? 0.9 : 0.35 + s);
@@ -1124,7 +1125,9 @@ export class World {
       queueMicrotask(() => !this.dead && this.lightMap());
     }
     if (this.rotors) {
-      const s = share(this.state.feeds.fuel?.series, this.state.at, 0) ?? 0.5;
+      const s =
+        share(this.state.feeds.fuel?.series, this.state.at, 0, this.oldest) ??
+        0.5;
       const m = new Matrix4(),
         turned = new Quaternion();
       const angle = this.still ? 0.4 : (now / 1000) * (0.5 + 1.3 * s);

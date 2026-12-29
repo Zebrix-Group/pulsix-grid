@@ -3,15 +3,24 @@ import type { Map as MapView, MapMouseEvent } from "maplibre-gl";
 import type { Feature } from "geojson";
 import { fit, type Layers, type Solid } from "../map.ts";
 import { ct, display, type Feeds, type Grid } from "../model.ts";
-import { profile, region } from "../region.ts";
+import scenes from "../../scenes.json" with { type: "json" };
+import { hourly, market, profile, region } from "../region.ts";
 import { kind, kinds, share, type Kind } from "./plants.ts";
-import { loadElevation } from "./terrain.ts";
-import { loadManifest, loadStructures, loadTiles } from "./pack.ts";
+import { bounds, loadElevation, relief } from "./terrain.ts";
+import {
+  loadManifest,
+  loadStructures,
+  loadTiles,
+  type Manifest,
+} from "./pack.ts";
+import { useFrames } from "../Radar.tsx";
+import { RadarLayer } from "../radarLayer.ts";
 import type { World } from "./world.ts";
 import "./scene.css";
 
-/** Markets with prepared terrain. The others keep the plain camera tilt. */
-export const sceneRegion = region === "texas";
+const scene = scenes[region === "national" ? "texas" : region];
+/** EIA markets report hourly. The others update every few minutes. */
+const oldest = hourly ? 3_600_000 : 900_000;
 const base = import.meta.env.BASE_URL;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -35,13 +44,22 @@ function fly(
   });
 }
 export function overview(map: MapView) {
-  const [[west, south], [east, north]] = profile.bounds;
   const width = map.getContainer().clientWidth;
+  const [[west, south], [east, north]] = profile.bounds;
+  const view = map.cameraForBounds(
+    [
+      [west, south],
+      [east, north],
+    ],
+    {
+      padding: width > 1050 ? { left: 150, right: 180, top: 0, bottom: 0 } : 0,
+    },
+  );
+  // A tilted view shows more land beyond the middle, so aim nearer the viewer.
   fly(
     map,
-    [(west + east) / 2 + 0.7, (south + north) / 2 - 1.75],
-    // fly() takes another half step back on phones.
-    width > 1050 ? 5.4 : width > 760 ? 5 : 4.9,
+    [(west + east) / 2, south + (north - south) * 0.36],
+    (view?.zoom ?? 5) + (width > 1050 ? 0.15 : 0.35),
     52,
     -12,
     3200,
@@ -62,7 +80,10 @@ function stops(grid: Grid): Stop[] {
           kind(f.properties?.technology) === type,
       )
       .sort((a, b) => b.properties!.mw - a.properties!.mw)[0];
-  const list: Stop[] = [{ name: "Texas", go: overview }];
+  const list: Stop[] = [
+    // Long names would push the key out of view.
+    { name: profile.name.length > 14 ? market : profile.name, go: overview },
+  ];
   for (const [type, name, zoom, bearing] of [
     ["wind", "Wind farm", 14.7, 28],
     ["solar", "Solar farm", 15.1, -32],
@@ -111,6 +132,32 @@ function stops(grid: Grid): Stop[] {
   return list;
 }
 
+/** The latest radar scan, floating clear of the highest ground. */
+function useRain(map: MapView, enabled: boolean, clearance: number) {
+  const { frames, busy } = useFrames(enabled, 3);
+  const layer = useRef<RadarLayer>(null);
+  const latest = frames.at(-1);
+  useEffect(() => {
+    if (!enabled) return;
+    const echo = new RadarLayer(calm(), {
+      pixels: 26,
+      base: clearance,
+      strength: 0.8,
+      fade: true,
+    });
+    layer.current = echo;
+    map.addLayer(echo);
+    return () => {
+      layer.current = null;
+      if (map.style && map.getLayer(echo.id)) map.removeLayer(echo.id);
+    };
+  }, [map, enabled, clearance]);
+  useEffect(() => {
+    layer.current?.show(latest);
+  }, [map, enabled, clearance, latest]);
+  return { latest, busy };
+}
+
 export function Scene({
   map,
   grid,
@@ -140,6 +187,17 @@ export function Scene({
   );
   const [open, setOpen] = useState(false);
   const [close, setClose] = useState(false);
+  const [rain, setRain] = useState(
+    () => new URLSearchParams(location.search).get("rain") === "1",
+  );
+  const [clearance, setClearance] = useState(2000);
+  const radar = useRain(map, rain && !!world, clearance);
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (rain) url.searchParams.set("rain", "1");
+    else url.searchParams.delete("rain");
+    history.replaceState(history.state, "", url);
+  }, [rain]);
   const [real, setReal] = useState<"none" | "loading" | "ready">("none");
   const label = useRef<HTMLDivElement>(null);
   const scenes = useMemo(() => stops(grid), [grid]);
@@ -149,12 +207,20 @@ export function Scene({
       stopped = false;
     Promise.all([
       import("./world.ts"),
-      loadElevation(base + "assets/elevation-texas.png"),
+      loadElevation(`${base}assets/elevation-${region}.png`, scene),
     ])
       .then(([{ World }, elevation]) => {
         if (stopped) return;
-        current = new World(map, grid, elevation, calm());
+        current = new World(
+          map,
+          grid,
+          elevation,
+          calm(),
+          bounds(scene),
+          oldest,
+        );
         solid.current = (p) => current!.pick(p);
+        if (elevation) setClearance(elevation.top() * relief + 1500);
         setWorld(current);
         setStatus(elevation ? "ready" : "flat");
         overview(map);
@@ -166,15 +232,15 @@ export function Scene({
     /** Ground imagery first, then mapped equipment and the sharper sites. */
     async function dress(world: World) {
       const assets = base + "assets/";
-      const files = await loadManifest(assets);
+      const files = await loadManifest<Manifest>(assets, region);
       if (!files || stopped) return;
       setReal("loading");
       try {
         const ground = await loadTiles(assets, files.ground);
         if (stopped) return;
-        world.addPhoto("photo", ground, 5, 10);
+        world.addPhoto("photo", ground, 4, scene.ground);
         const [structures, detail] = await Promise.all([
-          loadStructures(assets, files.structures),
+          loadStructures(assets, files.structures, region),
           loadTiles(assets, files.detail),
         ]);
         if (stopped) return;
@@ -255,7 +321,7 @@ export function Scene({
   }, [real]);
 
   const percent = (column: number) => {
-    const s = share(feeds.fuel?.series, time, column);
+    const s = share(feeds.fuel?.series, time, column, oldest);
     return s == null ? "no reading" : Math.round(s * 100) + "% of loaded peak";
   };
   return (
@@ -270,6 +336,14 @@ export function Scene({
           ))}
           <button
             className="scene-key"
+            aria-pressed={rain}
+            disabled={!world}
+            onClick={() => setRain(!rain)}
+          >
+            Radar
+          </button>
+          <button
+            className="scene-tail"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
@@ -280,7 +354,7 @@ export function Scene({
           <p role="status">
             {
               {
-                loading: "Raising Texas…",
+                loading: `Raising ${profile.name}…`,
                 flat: "Terrain is not prepared here. Showing 3D on flat ground.",
                 failed: "3D could not start. Turn it off to keep exploring.",
               }[status]
@@ -289,6 +363,19 @@ export function Scene({
         )}
         {status === "ready" && real === "loading" && (
           <p role="status">Loading satellite ground and mapped equipment…</p>
+        )}
+        {rain && world && (
+          <p role="status">
+            {radar.latest
+              ? `Radar · ${ct(radar.latest.at)}. ${
+                  Math.abs(time - radar.latest.at) > 2 * oldest
+                    ? "It shows the latest scan, not the replay time. "
+                    : ""
+                }Height shows echo strength, not storm altitude.${close ? " Zoom out to see it." : ""}`
+              : radar.busy
+                ? "Loading radar…"
+                : "Radar unavailable"}
+          </p>
         )}
         {open &&
           (close ? (
@@ -321,8 +408,9 @@ export function Scene({
                 ))}
               </ul>
               <p>
-                Column height is nameplate MW. Beam height is the RT price.
-                Brightness follows ERCOT-wide output, not each plant: wind{" "}
+                Column height is nameplate MW.{" "}
+                {hourly ? "" : "Beam height is the RT price. "}
+                Brightness follows {market}-wide output, not each plant: wind{" "}
                 {percent(0)}, solar {percent(1)}. Sun at {ct(time)}. Terrain is
                 raised 3×.
               </p>

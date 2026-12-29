@@ -4,6 +4,8 @@ Open [Utilities](https://pulsixenergy.ai/grid/map/?region=national&utilities=1) 
 
 Select **Rates, incentives & assets** for a shareable profile, for example [Austin Energy](https://pulsixenergy.ai/grid/map/?utility=1015-TX&region=texas). On small screens reopen Layers after the map zooms. Gold rings identify plants associated with the selected utility in the annual inventory. They use a separate layer independent of technology and market filters. A single plant can have several operators or owners at the generator level.
 
+On the [globe](README.md#see-the-grid-in-3d) each utility with reported sales or deliveries gets a column at the middle of its reporting counties. Height adds its bundled, delivery and short-form MWh. A delivery company and the retailers it serves can report the same electricity, so do not add columns together. Search or filter to narrow them.
+
 ## Reproduce the snapshot
 
 Run `uv run --locked --group build python utilities.py` from the project root before local exploration or packaging. The build verifies source checksums, keeps raw files in the ignored cache and writes `.cache/utilities.json.gz`. The browser fetches this static file on demand. A directory failure leaves the rest of the grid available. No private records, utility credentials or address lookups are required.

@@ -30,14 +30,20 @@ URLS = {
 }
 
 
-# Zoom 7 tiles covering Texas. Must match elevation.mjs.
-ELEVATION = [(7, x, y) for x in range(25, 32) for y in range(49, 56)]
+def terrain_tiles(region):
+    """Fixed map tiles covering a market."""
+    f = json.loads(Path("scenes.json").read_text())[region]
+    return [
+        (f["z"], x, y)
+        for x in range(f["x"], f["x"] + f["width"])
+        for y in range(f["y"], f["y"] + f["height"])
+    ]
 
 
-def elevation(refresh=False):
-    """Fetch the fixed set of AWS Terrain Tiles behind the Texas 3D view."""
+def elevation(region, refresh=False):
+    """Fetch the fixed set of AWS Terrain Tiles behind a market's 3D view."""
     CACHE.mkdir(exist_ok=True)
-    for z, x, y in ELEVATION:
+    for z, x, y in terrain_tiles(region):
         ensure(
             f"elevation-{z}-{x}-{y}.png",
             f"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
@@ -201,7 +207,7 @@ def build(refresh):
     for name, url in URLS.items():
         if name not in ("place.zip", "road.zip"):
             ensure(name, url, refresh)
-    elevation(refresh)
+    elevation("texas", refresh)
     osm = json.loads((CACHE / "osm.json").read_bytes())
     lines, subs = osm_features(osm["elements"])
     data = dict(lines=lines, stations=subs, plants=inventory(state=REGION), **geography())
@@ -219,6 +225,7 @@ def regional_build(region, refresh):
     CACHE.mkdir(exist_ok=True)
     for name in ["county.zip", "land.zip", "terrain.zip", "plants.xlsx"]:
         ensure(name, URLS[name], refresh)
+    elevation(region, refresh)
     data = geography(set(states.values()), frame)
     data.update(lines=[], stations=[])
     dates = []
@@ -283,11 +290,11 @@ if __name__ == "__main__":
         default="texas",
     )
     parser.add_argument(
-        "--elevation", action="store_true", help="Only fetch terrain for the Texas 3D view"
+        "--elevation", action="store_true", help="Only fetch terrain for the 3D view of a region"
     )
     args = parser.parse_args()
-    if args.elevation:
-        elevation(args.refresh)
+    if args.elevation and args.region != "national":
+        elevation(args.region, args.refresh)
     elif args.region == "national":
         from national import build_overview
 

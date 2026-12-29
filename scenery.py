@@ -1,4 +1,4 @@
-"""Build the ground imagery and mapped structures behind the Texas 3D close-up.
+"""Build the ground imagery and mapped structures behind the 3D view of each market.
 
 Reads two public buckets without an account: Overture Maps infrastructure
 (OpenStreetMap, ODbL) and ESA WorldCover Sentinel-2 composites (CC BY 4.0).
@@ -7,6 +7,7 @@ Reads two public buckets without an account: Overture Maps infrastructure
 import argparse
 import collections
 import gzip
+import hashlib
 import io
 import itertools
 import json
@@ -17,6 +18,7 @@ import struct
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 import numpy as np
 import shapely
@@ -30,8 +32,13 @@ IMAGERY = (
 )
 # Hosted responses stay below the function payload limit after base64.
 PART = 4_000_000
-FIRST_ZOOM, STATE_ZOOM, SITE_ZOOM = 5, 10, 14
-SITE_TILES = 1600
+FIRST_ZOOM, SITE_ZOOM = 4, 14
+# Terrain frame, ground zoom and close-up tiles for each market.
+SCENES = json.loads(Path("scenes.json").read_text())
+WORLD = "https://naturalearth.s3.amazonaws.com/50m_raster/NE2_50M_SR_W.zip"
+WORLD_ZOOM = 4
+US = (-125.0, 24.4, -66.8, 49.5)
+POWER = ["power_tower", "power_pole", "portal", "generator", "substation", "transformer"]
 # Codes for each line vertex, in bundle order. Must match web/scene/pack.ts.
 # 0 has no mapped shape, so the viewer draws one typical for the voltage.
 CODES = {"lattice": 1, "steel": 2, "hframe": 3, "wood": 4, "gantry": 5, "pole": 6}
@@ -141,37 +148,93 @@ def large_thermal(grid):
             yield f["geometry"]["coordinates"]
 
 
-def buildings(grid):
-    """Footprints, tanks and cooling towers within about 1.2 km of large plants."""
+def around(x, y):
+    """About 1.2 km to each side."""
+    return x - 0.0128, y - 0.011, x + 0.0128, y + 0.011
+
+
+def footprints():
+    """Buildings beside the large plants of every prepared market.
+
+    Finds the blocks of the source that hold them from its statistics, then
+    reads each block once. One query per plant would read far more.
+    """
     import pyarrow as pa
     import pyarrow.compute as pc
+    import pyarrow.parquet as pq
 
-    spots = list(large_thermal(grid))
-    boxes = [(x - 0.0128, y - 0.011, x + 0.0128, y + 0.011) for x, y in spots]
+    spots = set()
+    for region in SCENES:
+        file = CACHE / f"{region}.json.gz"
+        if region != "national" and file.exists():
+            grid = json.loads(gzip.decompress(file.read_bytes()))
+            spots.update(tuple(spot) for spot in large_thermal(grid))
+    boxes = np.array([around(*spot) for spot in sorted(spots)])
+    key = hashlib.sha256(boxes.tobytes()).hexdigest()[:8]
+    columns = ["geometry", "height", "is_underground"]
+    edges = ("xmin", "ymin", "xmax", "ymax")
 
-    def footprints():
-        data = overture("theme=buildings/type=building")
-        columns = ["id", "geometry", "height", "is_underground"]
-        with ThreadPoolExecutor(6) as pool:
-            tables = pool.map(lambda b: data.to_table(filter=within(*b), columns=columns), boxes)
-            return pa.concat_tables(tables)
+    def touching(west, south, east, north):
+        w, s, e, n = boxes.T
+        return boxes[(w < east) & (e > west) & (s < north) & (n > south)]
+
+    def select(path):
+        with pq.ParquetFile(path, filesystem=store) as file:
+            names = [file.schema.column(i).path for i in range(len(file.schema))]
+            at = [names.index("bbox." + edge) for edge in edges]
+            tables = []
+            for i in range(file.metadata.num_row_groups):
+                stats = [file.metadata.row_group(i).column(k).statistics for k in at]
+                near = touching(stats[0].min, stats[1].min, stats[2].max, stats[3].max)
+                if not len(near):
+                    continue
+                table = file.read_row_group(i, columns=[*columns, "bbox"])
+                x, y = (
+                    np.asarray(pc.struct_field(table["bbox"], edge).combine_chunks())
+                    for edge in ("xmin", "ymin")
+                )
+                keep = np.zeros(len(table), bool)
+                for w, s, e, n in near:
+                    keep |= (x > w) & (x < e) & (y > s) & (y < n)
+                tables.append(table.select(columns).filter(pa.array(keep)))
+            return tables
+
+    def read():
+        from pyarrow import fs
+
+        folder = f"{BUCKET}{release()}/theme=buildings/type=building"
+        paths = [f.path for f in store.get_file_info(fs.FileSelector(folder))]
+        with ThreadPoolExecutor(12) as pool:
+            return pa.concat_tables(itertools.chain(*pool.map(select, sorted(paths))))
+
+    store = bucket()
+    return cached("buildings-" + key, read)
+
+
+def buildings(grid):
+    """Footprints, tanks and cooling towers beside a market's large plants."""
+    import pyarrow.compute as pc
+
+    boxes = [around(x, y) for x, y in large_thermal(grid)]
 
     def equipment():
-        whole = shapely.union_all([shapely.box(*b) for b in boxes]).bounds
         kind = pc.field("class").isin(["storage_tank", "cooling"])
         return overture("theme=base/type=infrastructure").to_table(
-            filter=within(*whole) & kind, columns=["id", "geometry", "class"]
+            filter=within(*US) & kind, columns=["id", "geometry", "class"]
         )
 
-    table = cached("buildings", footprints)
-    seen, outlines = set(), []
-    for ref, wkb, height, buried in zip(
+    zone = shapely.union_all([shapely.box(*b) for b in boxes])
+    shapely.prepare(zone)
+    table = footprints()
+    outlines = []
+    for wkb, height, buried in zip(
         *(table[c].to_pylist() for c in table.column_names), strict=True
     ):
-        if ref in seen or buried:
+        if buried:
             continue
-        seen.add(ref)
         shape = shapely.from_wkb(wkb)
+        if not zone.contains(shape):
+            continue
         for part in shapely.get_parts(shape):
             x, y = part.centroid.coords[0]
             metre = 111320 * math.cos(math.radians(y))
@@ -184,9 +247,7 @@ def buildings(grid):
             # Very low readings come from automated height estimates.
             known = height if height and height >= 3 else 0
             outlines.append((x, y, ring, known))
-    zone = shapely.union_all([shapely.box(*b) for b in boxes])
-    shapely.prepare(zone)
-    table, rounds = cached("equipment", equipment), []
+    table, rounds = cached("equipment-us", equipment), []
     for _, wkb, kind in zip(*(table[c].to_pylist() for c in table.column_names), strict=True):
         shape = shapely.from_wkb(wkb)
         x, y = shape.centroid.coords[0]
@@ -200,15 +261,23 @@ def buildings(grid):
 
 
 def power(bounds):
+    """Mapped equipment in a box, from one national extract that all markets share."""
     import pyarrow.compute as pc
 
     table = cached(
-        "power",
+        "power-us",
         lambda: overture("theme=base/type=infrastructure").to_table(
-            filter=within(*bounds) & (pc.field("subtype") == "power"),
-            columns=["geometry", "class", "source_tags"],
+            filter=within(*US) & pc.field("class").isin(POWER),
+            columns=["geometry", "class", "source_tags", "bbox"],
         ),
     )
+    west, south, east, north = bounds
+    x, y = (pc.struct_field(table["bbox"], k) for k in ("xmin", "ymin"))
+    inside = pc.and_(
+        pc.and_(pc.greater(x, west), pc.less(x, east)),
+        pc.and_(pc.greater(y, south), pc.less(y, north)),
+    )
+    table = table.filter(inside)
     return zip(
         table["class"].to_pylist(),
         shapely.from_wkb(table["geometry"].to_pylist()),
@@ -217,10 +286,14 @@ def power(bounds):
     )
 
 
-def structures(grid, state):
+def structures(grid, state, region):
     points, turbines, panels, yards, transformers, units = {}, [], [], [], [], []
+    shapely.prepare(state)
     for kind, shape, tags in power(state.bounds):
         spot = shape.centroid
+        # A market's box also covers its neighbors.
+        if kind == "generator" and not shapely.contains_xy(state, spot.x, spot.y):
+            continue
         if kind in ("power_tower", "power_pole", "portal"):
             ends = shape.coords if shape.geom_type == "LineString" else [(spot.x, spot.y)]
             for x, y, *_ in ends:
@@ -294,11 +367,12 @@ def structures(grid, state):
             layout[name].append([column.dtype.str[1:], len(payload), len(column)])
             payload.extend(column.tobytes())
     print({k: v[0][2] for k, v in layout.items()}, collections.Counter(codes))
-    header = {"region": "ERCOT", "release": release(), "columns": layout}
+    header = {"region": region, "release": release(), "columns": layout}
     body = gzip.compress(pack(header, bytes(payload)), mtime=0)
-    if len(body) > 4_200_000:
-        raise ValueError("Reduce structure columns")
-    (OUT / "structures-texas.bin").write_bytes(body)
+    for old in OUT.glob(f"structures-{region}*.bin"):
+        old.unlink()
+    for i in range(0, len(body), PART):
+        (OUT / f"structures-{region}-{i // PART}.bin").write_bytes(body[i : i + PART])
     return turbines, panels
 
 
@@ -403,17 +477,22 @@ def write_parts(name, tiles, **extra):
     print(name, len(tiles), "tiles", sum(len(b) for _, b in tiles) // 1000, "kB")
 
 
-def state_tiles(state, pool):
+def state_tiles(state, region, pool):
+    top_zoom = SCENES[region]["ground"]
     west, south, east, north = state.bounds
-    size = 1000
+    size = {10: 1000, 9: 500, 8: 250}[top_zoom]
     left, top = math.floor(west), math.ceil(north)
     across, down = math.ceil(east) - left, top - math.floor(south)
+    # GEOS indexes a shape as it is queried, so threads must take turns.
+    geometry = Lock()
     mosaic = np.zeros((down * size, across * size, 3), "u1")
 
     def load(cell):
         i, j = cell
         lat, lng = top - 1 - j, left + i
-        if state.intersects(shapely.box(lng, lat, lng + 1, lat + 1)):
+        with geometry:
+            inland = state.intersects(shapely.box(lng, lat, lng + 1, lat + 1))
+        if inland:
             image = degree(lat, lng, size)
             if image is None:
                 return lat, lng
@@ -423,24 +502,29 @@ def state_tiles(state, pool):
     cells = [(i, j) for i in range(across) for j in range(down)]
     check(state, [c for c in pool.map(load, cells) if c])
     soft = state.buffer(0.004)
-    x0, y0 = tile_of(west, north, STATE_ZOOM)
-    x1, y1 = tile_of(east, south, STATE_ZOOM)
+    shapely.prepare(soft)
+    x0, y0 = tile_of(west, north, top_zoom)
+    x1, y1 = tile_of(east, south, top_zoom)
 
     images = {}
 
     def render(tile):
         x, y = tile
-        lng, lat = lookup(STATE_ZOOM, x, y)
+        lng, lat = lookup(top_zoom, x, y)
         area = shapely.box(lng[0], lat[-1], lng[-1], lat[0])
-        if not soft.intersects(area):
-            return
+        with geometry:
+            if not soft.intersects(area):
+                return
+            gx, gy = np.meshgrid(lng, lat)
+            whole = soft.contains(area)
+            alpha = np.full(gx.shape, 255, "u1")
+            if not whole:
+                alpha = shapely.contains_xy(soft, gx, gy) * np.uint8(255)
         rgb = bilinear(mosaic, (top - lat) * size - 0.5, (lng - left) * size - 0.5)
-        gx, gy = np.meshgrid(lng, lat)
-        alpha = shapely.contains_xy(soft, gx, gy) * np.uint8(255)
-        images[(STATE_ZOOM, x, y)] = np.dstack([rgb, alpha])
+        images[(top_zoom, x, y)] = np.dstack([rgb, alpha])
 
     list(pool.map(render, [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]))
-    for z in range(STATE_ZOOM - 1, FIRST_ZOOM - 1, -1):
+    for z in range(top_zoom - 1, FIRST_ZOOM - 1, -1):
         for x, y in {(x // 2, y // 2) for level, x, y in list(images) if level == z + 1}:
             four = np.zeros((512, 512, 4), "f4")
             for i in (0, 1):
@@ -456,7 +540,7 @@ def state_tiles(state, pool):
             images[(z, x, y)] = half.round().astype("u1")
     ordered = sorted(images, key=lambda t: (t[0], t[1] // 8, t[2] // 8, t))
     bodies = pool.map(lambda t: webp(images[t], 62), ordered)
-    write_parts("ground-texas", list(zip(ordered, bodies, strict=True)))
+    write_parts(f"ground-{region}", list(zip(ordered, bodies, strict=True)))
 
 
 def corridor(lines):
@@ -476,6 +560,8 @@ def corridor(lines):
 
 def showcase(plants, technology, rows, reach, count):
     """Middle of the largest plant whose equipment is mapped. Same rule as world.ts."""
+    if len(rows) < count:
+        return None
     spots = np.array([r[:2] for r in rows])
     for f in plants:
         if technology not in (f["properties"]["technology"] or [""])[0]:
@@ -486,10 +572,10 @@ def showcase(plants, technology, rows, reach, count):
         near = np.argsort(far)[:count]
         if far[near[-1]] <= reach:
             return tuple(np.median(spots[near], axis=0))
-    raise ValueError(f"No mapped {technology} plant")
+    return None
 
 
-def site_tiles(grid, mapped, pool):
+def site_tiles(grid, mapped, region, pool):
     from rasterio.windows import Window
 
     plants = sorted(grid["layers"]["plants"], key=lambda f: -f["properties"]["mw"])
@@ -499,6 +585,7 @@ def site_tiles(grid, mapped, pool):
         showcase(plants, "Wind", turbines, 9000, 24),
         showcase(plants, "Solar", panels, 2500, 600),
     ]
+    spots = [spot for spot in spots if spot]
     first = {}
     for f in plants:
         first.setdefault((f["properties"]["technology"] or [""])[0], f)
@@ -510,7 +597,7 @@ def site_tiles(grid, mapped, pool):
         reach = 3 if n < 3 else 2 if n < 14 else 1
         for j in range(-reach, reach + 1):
             for i in range(-reach, reach + 1):
-                if len(wanted) < SITE_TILES:
+                if len(wanted) < SCENES[region]["sites"]:
                     wanted[(x + i, y + j)] = True
     squares = collections.defaultdict(list)
     for x, y in wanted:
@@ -550,33 +637,98 @@ def site_tiles(grid, mapped, pool):
     ordered = sorted(images, key=lambda t: (t[0] // 32, t[1] // 32, t))
     bodies = pool.map(lambda t: webp(images[t], 60), ordered)
     write_parts(
-        "detail-texas",
+        f"detail-{region}",
         [((SITE_ZOOM, *t), b) for t, b in zip(ordered, bodies, strict=True)],
     )
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--structures", action="store_true", help="Skip the imagery")
-    args = parser.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
-    # GDAL reads its certificate path from here.
-    if ca := os.environ.get("SSL_CERT_FILE"):
-        os.environ.setdefault("CURL_CA_BUNDLE", ca)
-    os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
-    os.environ.setdefault("GDAL_HTTP_MAX_RETRY", "4")
-    grid = json.loads(gzip.decompress((CACHE / "texas.json.gz").read_bytes()))
+def world_tiles(pool):
+    """Natural Earth II behind the globe, where there is no satellite composite."""
+    import zipfile
+    from urllib.request import urlopen
+
+    from PIL import Image
+
+    file = CACHE / "world.zip"
+    if not file.exists():
+        print("Reading Natural Earth II", flush=True)
+        partial = file.with_suffix(".tmp")
+        with urlopen(WORLD, timeout=120) as response:
+            partial.write_bytes(response.read())
+        partial.replace(file)
+    Image.MAX_IMAGE_PIXELS = None
+    with zipfile.ZipFile(file) as z:
+        name = next(n for n in z.namelist() if n.endswith(".tif"))
+        with Image.open(io.BytesIO(z.read(name))) as source:
+            # Close to the finest tile, so nothing shimmers.
+            whole = np.asarray(source.convert("RGB").resize((4096, 2048), Image.Resampling.BOX))
+    tiles = [(z, x, y) for z in range(WORLD_ZOOM + 1) for x in range(2**z) for y in range(2**z)]
+
+    def render(tile):
+        lng, lat = lookup(*tile)
+        step = 2 ** (WORLD_ZOOM - tile[0])
+        image = whole[::step, ::step]
+        scale = image.shape[0] / 180
+        return webp(bilinear(image, (90 - lat) * scale - 0.5, (lng + 180) * scale - 0.5), 60)
+
+    bodies = pool.map(render, tiles)
+    write_parts("world", list(zip(tiles, bodies, strict=True)))
+
+
+def national(pool):
+    grid = json.loads(gzip.decompress((CACHE / "national.json.gz").read_bytes()))
+    # Each state is stored as its outline.
+    lines = [shapely.geometry.shape(f["geometry"]) for f in grid["layers"]["borders"]]
+    land = shapely.union_all(
+        [
+            shapely.make_valid(shapely.Polygon(part.coords))
+            for line in lines
+            for part in shapely.get_parts(line)
+            if len(part.coords) > 3
+        ]
+    )
+    if not 700 < land.area < 900:
+        raise ValueError("Unexpected national outline")
+    world_tiles(pool)
+    state_tiles(land, "national", pool)
+
+
+def build(region, imagery=True):
+    if region == "national":
+        if imagery:
+            with ThreadPoolExecutor(12) as pool:
+                national(pool)
+        return
+    grid = json.loads(gzip.decompress((CACHE / f"{region}.json.gz").read_bytes()))
     state = shapely.union_all(
         [
             shapely.make_valid(shapely.geometry.shape(f["geometry"]))
             for f in grid["layers"]["counties"]
         ]
     )
-    mapped = structures(grid, state)
-    if not args.structures:
+    mapped = structures(grid, state, region)
+    if imagery:
         with ThreadPoolExecutor(12) as pool:
-            state_tiles(state, pool)
-            site_tiles(grid, mapped, pool)
+            state_tiles(state, region, pool)
+            site_tiles(grid, mapped, region, pool)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("regions", nargs="*", help="Markets to build. All when omitted")
+    parser.add_argument("--structures", action="store_true", help="Skip the imagery")
+    args = parser.parse_args()
+    if unknown := set(args.regions) - set(SCENES):
+        parser.error(f"Unknown market: {', '.join(sorted(unknown))}")
+    OUT.mkdir(parents=True, exist_ok=True)
+    # GDAL reads its certificate path from here.
+    if ca := os.environ.get("SSL_CERT_FILE"):
+        os.environ.setdefault("CURL_CA_BUNDLE", ca)
+    os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
+    os.environ.setdefault("GDAL_HTTP_MAX_RETRY", "4")
+    for region in args.regions or SCENES:
+        print("Market", region, flush=True)
+        build(region, not args.structures)
 
 
 if __name__ == "__main__":

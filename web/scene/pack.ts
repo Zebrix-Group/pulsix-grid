@@ -5,16 +5,23 @@ import type { RequestParameters } from "maplibre-gl";
 export type Manifest = {
   ground: string[];
   detail: string[];
-  structures: string;
+  structures: string[];
 };
+export type GlobeManifest = { world: string[]; ground: string[] };
 const name = /^scene-[a-z0-9-]+\.bin$/;
-export async function loadManifest(base: string): Promise<Manifest | null> {
+export async function loadManifest<T extends Record<string, string[]>>(
+  base: string,
+  region: string,
+): Promise<T | null> {
   try {
-    const response = await fetch(base + "scene-texas.json");
+    const response = await fetch(`${base}scene-${region}.json`);
     if (!response.ok) return null;
-    const m = (await response.json()) as Manifest;
-    const files = [...m.ground, ...m.detail, m.structures];
-    return files.every((f) => name.test(f)) ? m : null;
+    const m = (await response.json()) as T;
+    return Object.values(m)
+      .flat()
+      .every((f) => name.test(f))
+      ? m
+      : null;
   } catch {
     return null;
   }
@@ -75,11 +82,11 @@ export class Structures {
   readonly codes: Uint8Array;
   private columns: Record<string, Column[]> = {};
   private starts: Uint32Array;
-  constructor(bytes: Uint8Array) {
+  constructor(bytes: Uint8Array, region: string) {
     const { header, payload } = open<{ region: string; columns: Layout }>(
       bytes,
     );
-    if (header.region !== "ERCOT") throw Error("Unexpected region");
+    if (header.region !== region) throw Error("Unexpected region");
     // Typed views need an aligned start.
     const { buffer } = payload.slice();
     for (const [key, list] of Object.entries(header.columns))
@@ -165,11 +172,16 @@ export class Structures {
     });
   }
 }
-export async function loadStructures(base: string, file: string) {
+export async function loadStructures(
+  base: string,
+  files: string[],
+  region: string,
+) {
+  const parts = await Promise.all(files.map((f) => read(base + f)));
   const body = new Response(
-    new Blob([(await read(base + file)) as BlobPart])
+    new Blob(parts as BlobPart[])
       .stream()
       .pipeThrough(new DecompressionStream("gzip")),
   );
-  return new Structures(new Uint8Array(await body.arrayBuffer()));
+  return new Structures(new Uint8Array(await body.arrayBuffer()), region);
 }

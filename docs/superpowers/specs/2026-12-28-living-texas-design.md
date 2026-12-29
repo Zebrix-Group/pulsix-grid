@@ -31,11 +31,26 @@
 - Flat map layers are grouped in 3D because MapLibre caches only 30 draped textures. `World.climb` works around a MapLibre 5.24 flight bug at high elevations. Remove it once fixed upstream.
 - **Radar** moved from the Iowa State N0R composite to NOAA MRMS. Playback dissolves between measured scans and never moves echoes.
 
+## Third round, December 29: national
+
+- **One settings file.** `scenes.json` holds the terrain frame, imagery zoom and close-up budget of each market. The builders and the viewer read the same numbers.
+- **Globe.** MapLibre's globe projection carries the national map. `web/globe/projection.ts` places columns, radar and night on it, and keeps heights continuous while the globe flattens near zoom 12. It is opt-in, like the market views.
+- **Plants** are one instanced draw. Heights are proportional to MW, so small plants stay dots.
+- **Utilities** stand at the middle of their reporting counties because EIA-861 gives counties, not addresses. Those without reported MWh get no column. No arcs join a utility to its plants, since ownership is not power flow.
+- **Radar** lifts by echo strength in pixels, not metres, because reflectivity has no single altitude. Market views show only the latest scan and fade it near the ground.
+- **Imagery** is coarser in the large markets to keep each download reasonable.
+- **Buildings** come from one pass over the source blocks that hold any large plant. One query per plant read many times more.
+
 ## Files
 
 | File                          | Responsibility                                          |
 | ----------------------------- | ------------------------------------------------------- |
 | `prepare.py`, `elevation.mjs` | Fetch elevation tiles, pack one PNG per region          |
+| `scenes.json`                 | Terrain frame and imagery detail per market             |
+| `web/globe/projection.ts`     | Shader and screen placement on the globe                |
+| `web/globe/layers.ts`         | Column and night layers                                 |
+| `web/globe/columns.ts`        | Column sizes and utility positions (pure)               |
+| `web/globe/Globe.tsx`         | Enable and disable the globe, stops, key                |
 | `web/scene/sun.ts`            | Sun position and daylight (pure)                        |
 | `web/scene/terrain.ts`        | Elevation grid, sampling, MapLibre protocol             |
 | `web/scene/structures.ts`     | Tower specs, nearby vertex index, wire sag (pure)       |
