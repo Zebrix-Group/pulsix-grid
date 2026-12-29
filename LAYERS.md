@@ -149,6 +149,15 @@ const latestNorth: LiveAdapter = {
 };
 ```
 
+## Interconnection queues
+
+Run `uv run --locked --group build python interconnection_queues.py`, then choose **Add layer JSON** and pick `.cache/interconnection-queues.layer.json`. Each dot is a county, sized by the MW of active generation and storage requests. This is proposed capacity: a request may never be built.
+
+- **Total:** the 2026 edition gives 1,841.6 GW across 1,768 counties. Berkeley Lab's report gives over 2,060 GW because it estimates missing storage capacity for some hybrids. The workbook omits those estimates, and so does this layer. The layer total also excludes the requests below.
+- **Left out:** 101 requests whose county code is missing or does not match the listed state (about 23.35 GW), and 11 with no positive reported capacity.
+- **Sources:** [Berkeley Lab, Queued Up](https://emp.lbl.gov/queues) and U.S. Census Bureau county boundaries.
+- **Reuse:** the workbook and generated layer stay in `.cache` on your computer. The MIT license covers the code only. Check the source terms before redistributing the data.
+
 ## Contribute a bundled layer
 
 1. Start an [issue](https://github.com/Zebrix-Group/pulsix-grid/issues) with the user question, provider, units, data rights and update strategy.
