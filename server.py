@@ -210,9 +210,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.cache.snapshot(self.server.pool), allow_nan=False
             ).encode()
             mime = "application/json"
+        elif path == "/api/relationships" and hasattr(self.server, "relationships"):
+            if (
+                self.headers.get("X-Grid-View") != "relationships-v1"
+                or self.headers.get("Origin") not in (None, "http://" + self.headers["Host"])
+                or self.headers.get("Sec-Fetch-Site") != "same-origin"
+            ):
+                return self.send_error(403)
+            body = self.server.relationships
+            mime = "application/json"
         elif path == "/api/config":
             body = json.dumps(
                 {
+                    **({"relationships": True} if hasattr(self.server, "relationships") else {}),
                     "badge": (CACHE / "brand.png").is_file(),
                     "meters": getattr(self.server, "site_count", 0),
                 }
@@ -252,12 +262,16 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def serve(port=4178, meter_view=None, site_count=0):
+def serve(port=4178, meter_view=None, site_count=0, *, relationships=None):
     CACHE.mkdir(exist_ok=True)
     with (
         ThreadingHTTPServer(("127.0.0.1", port), Handler) as http,
         concurrent.futures.ThreadPoolExecutor(5) as pool,
     ):
+        if relationships is not None:
+            from graph_export import encode
+
+            http.relationships = encode(json.loads(Path(relationships).read_bytes()))
         if meter_view:
             http.meter_view = meter_view
             http.site_count = site_count
@@ -272,10 +286,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=4178)
     parser.add_argument("--demo", action="store_true", help="Show synthetic meter fixtures")
+    parser.add_argument("--relationships", type=Path, help="Validated local Neo4j export")
     args = parser.parse_args()
     if args.demo:
         from demo import example
 
-        serve(args.port, example, 3)
+        serve(args.port, example, 3, relationships=args.relationships)
     else:
-        serve(args.port)
+        serve(args.port, relationships=args.relationships)

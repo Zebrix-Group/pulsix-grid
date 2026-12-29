@@ -1,0 +1,113 @@
+.graph-links {
+  margin: 9px 0;
+  text-align: left;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  background: var(--sub);
+  border-radius: 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.graph-links button.graph-open,
+.graph-links .branch button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  float: none;
+  margin: 0;
+  text-align: left;
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.35;
+  padding: 10px 0;
+  color: var(--accent);
+  background: none;
+}
+.graph-links .graph-open svg:last-child,
+.graph-links .branch button svg:last-child {
+  margin-left: auto;
+}
+.graph-open[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.graph-links svg {
+  flex: none;
+}
+.graph-root {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding: 10px 0 7px;
+  color: var(--accent);
+}
+.graph-links strong,
+.graph-links small {
+  display: block;
+}
+.graph-links strong {
+  font:
+    600 12px/1.45 Inter,
+    sans-serif;
+  color: var(--text);
+}
+.graph-links small,
+.graph-links .graph-note {
+  font:
+    400 11px/1.45 Inter,
+    sans-serif;
+  color: var(--soft);
+}
+.graph-links .graph-note {
+  padding: 2px 0 10px;
+}
+.graph-links .branch {
+  margin: 0 0 8px 7px;
+  padding-left: 13px;
+  border-left: 1px solid var(--line);
+}
+.graph-links .branch h4 {
+  font: 600 11px/1.5 var(--mono);
+  margin: 4px 0;
+  display: flex;
+  justify-content: space-between;
+  color: var(--soft);
+}
+.graph-links .branch h4 b {
+  color: var(--accent);
+}
+.graph-links .branch button {
+  position: relative;
+  border-radius: 6px;
+  padding: 7px 5px;
+  color: var(--muted);
+  border: 0;
+}
+.graph-links .branch button:hover,
+.graph-links .branch button:focus-visible {
+  background: var(--tint);
+  color: var(--accent);
+}
+.graph-links .branch button::before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  width: 13px;
+  top: 50%;
+  border-top: 1px solid var(--line);
+}
+.graph-links .branch button.more-links {
+  color: var(--accent);
+  justify-content: center;
+}
+.us-plant:has(.graph-links) {
+  max-height: 66vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.us-plant .graph-links button:first-child {
+  float: none;
+  margin: 0;
+}

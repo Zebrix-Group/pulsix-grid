@@ -1,3 +1,9 @@
+import {
+  Relationships,
+  useRelationshipPanels,
+  openGraph,
+} from "./Relationships.tsx";
+import type { Node as GraphNode } from "./relations.ts";
 import { useUtilities } from "./Utilities.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { type Map as MapView } from "maplibre-gl";
@@ -24,7 +30,12 @@ import {
   carbonView,
   type ISO,
 } from "./region.ts";
-import { comparison, retryDelay, selection, type Overview } from "./comparison.ts";
+import {
+  comparison,
+  retryDelay,
+  selection,
+  type Overview,
+} from "./comparison.ts";
 import { display, type Grid } from "./model.ts";
 import { Trend } from "./HourlyPanel.tsx";
 import { Carbon } from "./Carbon.tsx";
@@ -225,15 +236,42 @@ export function National() {
     [stamp, setStamp] = useState<number>(),
     [pale, setPale] = useState(false);
   const [plant, inspect] = useState<Plant>(),
-    [expanded, setExpanded] = useState(!!carbonView);
+    [expanded, setExpanded] = useState(!!carbonView || openGraph);
   const [globe, setGlobe] = useState(() => opensGlobe(location.search));
   const solid = useRef<Solid["current"]>(null);
+  const panel = useRelationshipPanels(follow);
   const utilities = useUtilities(
     map,
     () => setExpanded(true),
     () => setExpanded(false),
     globe,
+    (id, p) =>
+      grid && (
+        <Relationships
+          grid={grid}
+          node={{ layer: "utility", ref: id, name: p.name }}
+          {...panel("utility")}
+        />
+      ),
   );
+  function follow(node: GraphNode) {
+    if (node.layer === "utility") {
+      inspect(undefined);
+      utilities.reveal(node.ref);
+      return;
+    }
+    if (!grid || node.layer !== "plants") return;
+    const f = standing(grid, node.ref);
+    if (!f || f.geometry.type !== "Point") return;
+    setReading(undefined);
+    setExpanded(false);
+    inspect(f.properties as Plant);
+    map?.easeTo({
+      center: [f.geometry.coordinates[0], f.geometry.coordinates[1]],
+      zoom: 7,
+      duration: 650,
+    });
+  }
   const [radar, setRadar] = useState(
     () => new URLSearchParams(location.search).get("radar") === "1",
   );
@@ -753,6 +791,17 @@ export function National() {
                   {share.unknown > 0 &&
                     ` Leaves out ${rough(share.unknown)} MW with no report.`}
                 </p>
+              )}
+              {grid && (
+                <Relationships
+                  grid={grid}
+                  {...panel("detail")}
+                  node={{
+                    layer: "plants",
+                    ref: String(plant.ref),
+                    name: plant.name,
+                  }}
+                />
               )}
               {plant.region === "other" ? (
                 <small>{plant.area || "No balancing authority listed"}</small>

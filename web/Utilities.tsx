@@ -177,6 +177,7 @@ export function useUtilities(
   expand: () => void,
   collapse: () => void,
   raised = false,
+  relationships?: (id: string, p: Profile) => React.ReactNode,
 ) {
   const initial = params.get("utilities") || "";
   const [enabled, toggle] = useState(!!initial),
@@ -497,6 +498,7 @@ export function useUtilities(
                       : "Reporting counties · 2025"}
                 </small>
                 <strong>{picked.name}</strong>
+                {relationships?.(selected, picked)}
                 <span>
                   {picked.state} · EIA {picked.id} · {picked.type}
                 </span>
@@ -774,6 +776,17 @@ export function useUtilities(
   );
   return {
     controls,
+    reveal: (id: string) => {
+      toggle(true);
+      focus.current = true;
+      select(id);
+      open.current();
+      requestAnimationFrame(() =>
+        document
+          .querySelector(".utility-toggle")
+          ?.scrollIntoView({ block: "nearest" }),
+      );
+    },
     data,
     enabled,
     picked,

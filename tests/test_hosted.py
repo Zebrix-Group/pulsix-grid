@@ -16,6 +16,8 @@ def request(path, method="GET"):
     "path",
     [
         "/api/meters",
+        "/api/relationships",
+        "/.cache/graph.json",
         "/private/viewer.py",
         "/../LICENSE",
         "/assets/../.env",
