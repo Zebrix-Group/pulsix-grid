@@ -59,3 +59,31 @@ test("a reporting county is counted once. Reviewed boundaries replace the coarse
   );
   assert.equal(reportingAreas(data, [], "y").features[0].properties.id, "a");
 });
+test("the open map's utilities come first without hiding the rest", () => {
+  const row = (name, state, markets = []) => ({
+    ...data.profiles.x,
+    name,
+    state,
+    markets,
+  });
+  const all = {
+    ...data,
+    profiles: {
+      far: row("A Coop", "MS"),
+      member: row("Z Power", "TX", ["ERCOT"]),
+      nearby: row("B Power", "TX"),
+      flagged: row("C Power", "MS", ["ERCOT"]),
+    },
+  };
+  const list = (here, q = "") => searchUtilities(all, q, "", "", "", here);
+  assert.deepEqual(list({ states: ["TX"], market: "ERCOT" }), [
+    "member",
+    "nearby",
+    "far",
+    "flagged",
+  ]);
+  // A closer name match still wins, and a map with no local match keeps every result.
+  assert.equal(list({ states: ["TX"] }, "a coop")[0], "far");
+  assert.equal(list({ states: ["AK"] }).length, 4);
+  assert.deepEqual(list(undefined), ["far", "nearby", "flagged", "member"]);
+});

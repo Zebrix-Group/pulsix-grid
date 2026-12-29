@@ -52,6 +52,13 @@ export const hourly =
 export const profile = profiles[region === "national" ? "texas" : region];
 export const stateCount =
   "states" in profile ? Object.keys(profile.states).length : 1;
+/** State codes on this map. Empty for the national page, which favors none. */
+export const localStates =
+  region === "national"
+    ? []
+    : "states" in profile
+      ? Object.keys(profile.states)
+      : ["TX"];
 export const weatherPath = "api/weather/" + (regional ? region + "/" : "");
 export const market = region === "national" ? "National" : profile.market;
 export const spreadId = market.toLowerCase() + "-price-spread";

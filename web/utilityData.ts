@@ -174,6 +174,8 @@ export function searchUtilities(
   state: string,
   market: string,
   county: string,
+  /** The open map. Its utilities come first and the rest stay listed. */
+  here: { states: string[]; market?: string } = { states: [] },
 ) {
   const term = query.trim().toLowerCase();
   function rank(p: Profile) {
@@ -181,6 +183,10 @@ export function searchUtilities(
     if ([p.name, aliases[p.id]].some((v) => v?.toLowerCase().startsWith(term)))
       return 1;
     return p.name.toLowerCase().includes(term) ? 2 : 3;
+  }
+  function distance(p: Profile) {
+    if (!here.states.includes(p.state)) return 2;
+    return here.market && p.markets.includes(here.market) ? 0 : 1;
   }
   return Object.keys(data.profiles)
     .filter((k) => {
@@ -202,6 +208,7 @@ export function searchUtilities(
     .sort(
       (a, b) =>
         rank(data.profiles[a]) - rank(data.profiles[b]) ||
+        distance(data.profiles[a]) - distance(data.profiles[b]) ||
         data.profiles[a].name.localeCompare(data.profiles[b].name),
     );
 }
