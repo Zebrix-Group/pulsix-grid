@@ -135,9 +135,11 @@ def handler(event, _context):
         ext = "json"
         headers["cache-control"] = "public,max-age=180"
     elif path in eia.ROUTES:
-        body = json.dumps(eia.ROUTES[path](), allow_nan=False).encode()
+        report = eia.ROUTES[path]()
+        body = json.dumps(report, allow_nan=False).encode()
         ext = "json"
-        headers["cache-control"] = "public,max-age=600"
+        # Keep a failed report briefly so the next request can recover.
+        headers["cache-control"] = f"public,max-age={5 if report.get('error') else 600}"
     elif path == "api/config":
         body = b'{"meters":0,"badge":false}'
         ext = "json"

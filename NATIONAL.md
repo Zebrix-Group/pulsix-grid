@@ -54,6 +54,6 @@ This is a Pulsix estimate of **direct fossil CO₂ per kWh generated**. We use t
 
 ## Hosting and contributions
 
-Set `EIA_API_KEY` in the server environment for routine use. The [public demo key](https://api.data.gov/docs/rate-limits/) is for local evaluation. A server process caches balance and fuel reports separately for 15 minutes. Configure a dedicated key and coordinate refreshes across instances before enabling production traffic. Never commit keys, downloaded data or customer files.
+Set `EIA_API_KEY` in the server environment for routine use. The [public demo key](https://api.data.gov/docs/rate-limits/) is for local evaluation. A server process caches balance and fuel reports separately for 15 minutes. After a failed request it tries again in 1 minute, then backs off to 15. Configure a dedicated key and coordinate refreshes across instances before enabling production traffic. Never commit keys, downloaded data or customer files.
 
 Useful contributions include validating balancing authority changes, checking authenticated adapters against authorized reports, testing the map on lower-memory devices and replacing schematic labels with licensed footprint boundaries. Add fabricated fixtures for missing intervals, repeated hours, negative values and forecast rollover.

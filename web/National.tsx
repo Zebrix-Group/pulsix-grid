@@ -24,7 +24,7 @@ import {
   carbonView,
   type ISO,
 } from "./region.ts";
-import { comparison, selection, type Overview } from "./comparison.ts";
+import { comparison, retryDelay, selection, type Overview } from "./comparison.ts";
 import { display, type Grid } from "./model.ts";
 import { Trend } from "./HourlyPanel.tsx";
 import { Carbon } from "./Carbon.tsx";
@@ -352,22 +352,26 @@ export function National() {
   useEffect(() => {
     let stopped = false,
       timer = 0,
+      failures = 0,
       m: MapView | undefined;
     async function poll() {
+      let missing = true;
       try {
         const r = await fetch(base + "api/national", {
           signal: AbortSignal.timeout(17000),
         });
         if (!r.ok) throw Error();
         const d: Overview = await r.json();
+        missing = d.error || !d.areas.national.length;
         if (!stopped) {
           if (d.areas.national.length) setReport(d);
-          setFailed(d.error || !d.areas.national.length);
+          setFailed(missing);
         }
       } catch {
         if (!stopped) setFailed(true);
       }
-      if (!stopped) timer = window.setTimeout(poll, 300000);
+      failures = missing ? failures + 1 : 0;
+      if (!stopped) timer = window.setTimeout(poll, retryDelay(failures));
     }
     poll();
     fetch(base + "data/national.json")
