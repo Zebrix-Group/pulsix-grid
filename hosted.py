@@ -171,7 +171,7 @@ def handler(event, _context):
         ext = path.rsplit(".", 1)[-1]
         # These keep a fixed name when their contents change.
         immutable = path.startswith(("assets/", "data/osm-")) and not re.fullmatch(
-            r"assets/(relief\.png|elevation-[a-z]+\.png|scene-[a-z]+\.json)", path
+            r"assets/(relief(-[a-z]+)?\.png|elevation-[a-z]+\.png|scene-[a-z]+\.json)", path
         )
         headers["cache-control"] = (
             "public,max-age=31536000,immutable" if immutable else "public,max-age=120"

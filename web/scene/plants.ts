@@ -1,3 +1,4 @@
+import type { Feature } from "geojson";
 import type { Pair } from "../model.ts";
 
 export const kinds = {
@@ -93,4 +94,18 @@ export function pickColumn<T extends { base: Screen; top: Screen }>(
     }
   }
   return best;
+}
+
+/** Nameplate MW by kind, largest first. Each plant counts once. */
+export function installed(plants: Feature[]) {
+  const sums = new Map<Kind, { kind: Kind; mw: number; plants: number }>();
+  for (const { properties: p } of plants) {
+    if (!p || !(p.mw > 0)) continue;
+    const type = kind(p.technology);
+    const sum = sums.get(type) ?? { kind: type, mw: 0, plants: 0 };
+    sum.mw += p.mw;
+    sum.plants++;
+    sums.set(type, sum);
+  }
+  return [...sums.values()].sort((a, b) => b.mw - a.mw);
 }

@@ -18,6 +18,8 @@ PROFILE = json.loads(Path(__file__).with_name("texas.json").read_bytes())
 REGION = PROFILE["region"]
 FIPS = PROFILE["fips"]
 FRAME = box(-117, 18, -82, 44)
+# Alaska ends at 180° here. The few islands beyond it have no mapped lines.
+FRAMES = {"alaska": box(-180, 50, -125, 72.5), "hawaii": box(-164, 16, -151, 25)}
 QUERY = '[out:json][timeout:150];area["ISO3166-2"="US-TX"][admin_level=4]->.tx;way["power"="line"](area.tx);out geom; nwr["power"="substation"](area.tx);out center;'
 URLS = {
     "osm.json": "https://overpass-api.de/api/interpreter?data=" + quote(QUERY),
@@ -222,7 +224,7 @@ def regional_build(region, refresh):
     """Map state context separately from EIA balancing authority membership."""
     profile = json.loads(Path(__file__).with_name(f"{region}.json").read_bytes())
     states = profile["states"]
-    frame = box(-130, 18, -63, 55)
+    frame = FRAMES.get(region, box(-130, 18, -63, 55))
     CACHE.mkdir(exist_ok=True)
     for name in ["county.zip", "land.zip", "terrain.zip", "plants.xlsx"]:
         ensure(name, URLS[name], refresh)
@@ -255,7 +257,11 @@ def regional_build(region, refresh):
                     seen.add(ref)
         add_context(data, frame, state, fips, refresh)
         print("Prepared", state, flush=True)
-    data["plants"] = inventory(authority=profile.get("authorities", [profile["market"]]))
+    if region in FRAMES:
+        # These states have no balancing authority code to go by.
+        data["plants"] = inventory(state=next(iter(states)))
+    else:
+        data["plants"] = inventory(authority=profile.get("authorities", [profile["market"]]))
     if not all(data.values()) or {f["properties"]["ref"][:2] for f in data["counties"]} != set(
         states.values()
     ):
@@ -287,7 +293,18 @@ if __name__ == "__main__":
     parser.add_argument("--refresh", action="store_true", help="Replace cached source extracts")
     parser.add_argument(
         "--region",
-        choices=["texas", "miso", "spp", "pjm", "caiso", "nyiso", "isone", "national"],
+        choices=[
+            "texas",
+            "miso",
+            "spp",
+            "pjm",
+            "caiso",
+            "nyiso",
+            "isone",
+            "alaska",
+            "hawaii",
+            "national",
+        ],
         default="texas",
     )
     parser.add_argument(

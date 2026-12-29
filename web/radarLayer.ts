@@ -5,7 +5,7 @@ import type {
 } from "maplibre-gl";
 import { metresPerPixel, Programs, sheet } from "./globe/projection.ts";
 import type { Frame } from "./radar.ts";
-import { fine, level, spread } from "./radarScan.ts";
+import { areas, level, spread, type Area, type AreaId } from "./radarScan.ts";
 
 /** Reflectivity, color and opacity. The legend and the map share these. */
 export const stops: [number, string, number][] = [
@@ -46,8 +46,20 @@ export function ramp() {
 
 const merc = (lat: number) =>
   (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
-const box = [54 / 360, merc(50), 114 / 360, merc(24)];
-const vertex = `
+const frame = ({ west, north, across, down }: Area) => [
+  (west + 180) / 360,
+  merc(north),
+  (west + 180 + across) / 360,
+  merc(north - down),
+];
+/** Position inside an area from web Mercator. Rows are even in latitude. */
+const inside = `
+uniform vec4 span;
+vec2 within(vec2 at) {
+  float lat = degrees(atan(sinh(3.14159265359 * (1. - 2. * at.y))));
+  return vec2(at.x * 360. - span.x, span.y - lat) / span.zw;
+}`;
+const vertex = `${inside}
 uniform vec4 box; uniform sampler2D now, before; uniform float blend, lift, base;
 in vec2 corner; out vec2 at;
 float echo(sampler2D t, vec2 uv) { return smoothstep(.06, .82, textureLod(t, uv, 3.).r); }
@@ -55,15 +67,14 @@ void main() {
   at = mix(box.xy, box.zw, corner);
   float metres = base;
   if (lift > 0.) {
-    float lat = degrees(atan(sinh(PI * (1. - 2. * at.y))));
-    vec2 uv = vec2((at.x * 360. - 54.) / 60., (50. - lat) / 26.);
+    vec2 uv = within(at);
     metres += lift * mix(echo(before, uv), echo(now, uv), blend);
   }
   gl_Position = place(at, metres);
 }`;
-const fragment = `
+const fragment = `${inside}
 uniform sampler2D now, before, ramp; uniform float blend, strength, solid; in vec2 at; out vec4 color;
-const vec2 size = vec2(${fine.width}., ${fine.height}.);
+uniform vec2 size;
 // Cubic B-spline from four bilinear reads. It rounds the 1 km squares and
 // never exceeds the measured values around it.
 float smoothed(sampler2D t, vec2 uv, float wide) {
@@ -91,13 +102,12 @@ vec4 paint(sampler2D t, vec2 uv, vec2 px) {
   return vec4(c.rgb * c.a, c.a + dark * (1. - c.a));
 }
 void main() {
-  float lat = degrees(atan(sinh(3.14159265359 * (1. - 2. * at.y))));
-  vec2 uv = vec2((at.x * 360. - 54.) / 60., (50. - lat) / 26.);
+  vec2 uv = within(at);
   vec2 px = fwidth(uv);
   color = paint(now, uv, px);
   if (blend < 1.) color = mix(paint(before, uv, px), color, blend);
   // Ease out at the edge of the area, where a storm may continue.
-  vec2 edge = min(uv, 1. - uv) * vec2(60., 26.);
+  vec2 edge = min(uv, 1. - uv) * span.zw;
   color *= strength * smoothstep(0., .7, min(edge.x, edge.y));
   // Clear air must not hide what stands behind it.
   if (solid > 0. && color.a < .02) discard;
@@ -116,7 +126,7 @@ export type Raise = {
 
 /** Draws measured scans. Changing scans dissolves; it never moves an echo. */
 export class RadarLayer implements CustomLayerInterface {
-  id = "echo";
+  readonly id: string;
   type = "custom" as const;
   private map?: MapView;
   private gl?: WebGL2RenderingContext;
@@ -126,14 +136,18 @@ export class RadarLayer implements CustomLayerInterface {
   private faces?: WebGLBuffer | null;
   private count = 0;
   private textures: (WebGLTexture | null)[] = [];
-  private grid = new Uint8Array(fine.width * fine.height);
+  private area: Area;
+  private grid: Uint8Array;
   private next?: Frame | null;
   private shown = false;
   private had = false;
   private since = 0;
   private still: boolean;
   private raise?: Raise;
-  constructor(still: boolean, raise?: Raise) {
+  constructor(still: boolean, raise?: Raise, area: AreaId = "conus") {
+    this.id = area === "conus" ? "echo" : "echo-" + area;
+    this.area = areas[area];
+    this.grid = new Uint8Array(this.area.width * this.area.height);
     this.still = still;
     this.raise = raise;
     this.renderingMode = raise ? "3d" : "2d";
@@ -147,7 +161,12 @@ export class RadarLayer implements CustomLayerInterface {
     this.map = map;
     this.gl = gl;
     // A flat map needs one square. A globe or a raised surface needs many.
-    const { corners, faces } = this.raise ? sheet(300, 130) : sheet(1, 1);
+    const { corners, faces } = this.raise
+      ? sheet(
+          Math.max(100, this.area.across * 5),
+          Math.max(85, this.area.down * 5),
+        )
+      : sheet(1, 1);
     this.count = faces.length;
     this.buffer = gl.createBuffer();
     this.faces = gl.createBuffer();
@@ -189,8 +208,8 @@ export class RadarLayer implements CustomLayerInterface {
   }
   private upload(frame: Frame) {
     const gl = this.gl!;
-    let { width, height } = fine;
-    let grid = spread(frame.echo!, this.grid);
+    let { width, height } = this.area;
+    let grid = spread(frame.echo!, this.grid, width);
     // Older phones cap textures at 4096. Keep the strongest of each square.
     if (gl.getParameter(gl.MAX_TEXTURE_SIZE) < width) {
       const half = new Uint8Array((width * height) / 4);
@@ -253,7 +272,10 @@ export class RadarLayer implements CustomLayerInterface {
     gl.enableVertexAttribArray(corner);
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
     gl.vertexAttribDivisor(corner, 0);
-    gl.uniform4fv(where("box"), box);
+    gl.uniform4fv(where("box"), frame(this.area));
+    const { west, north, across, down, width, height } = this.area;
+    gl.uniform4f(where("span"), west + 180, north, across, down);
+    gl.uniform2f(where("size"), width, height);
     gl.uniform1f(where("blend"), blend);
     gl.uniform1f(where("strength"), strength);
     gl.uniform1f(where("solid"), raise ? 1 : 0);

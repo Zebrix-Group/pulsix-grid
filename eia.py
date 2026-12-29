@@ -14,6 +14,8 @@ from market_data import ERRORS, HOUR, download, number
 
 MARKETS = json.loads(Path(__file__).with_name("markets.json").read_bytes())
 AREAS = {k: v["codes"] for k, v in MARKETS.items()} | {"national": ["US48"]}
+# No hourly reports or market prices exist for these. They have maps and weather only.
+STATES = ("alaska", "hawaii")
 RESEARCH = {
     "api/research/" + ("ercot" if region == "texas" else region): market["label"]
     for region, market in MARKETS.items()
@@ -387,6 +389,7 @@ MAPS = {
     f"data/{region}.json"
     for region in (
         *MARKETS,
+        *STATES,
         "national",
         "utilities",
         "utility-rates",

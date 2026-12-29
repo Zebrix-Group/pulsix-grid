@@ -1,4 +1,5 @@
 import base64
+import gzip
 import json
 from datetime import UTC, datetime
 
@@ -124,3 +125,33 @@ def test_hosted_weather_routes_are_fixed(monkeypatch):
             assert r["statusCode"] == 404
         event["requestContext"]["http"]["method"] = "POST"
         assert hosted.handler(event, None)["statusCode"] == 405
+
+
+def test_national_weather_reaches_alaska_and_hawaii(monkeypatch):
+    now = weather.instant("2026-12-29T00:10:00Z") // 1000
+    names = "station_id,observation_time,latitude,longitude,temp_c,wind_speed_kt"
+    rows = [
+        "KAUS,2026-12-29T00:00:00Z,30.2,-97.7,20,5",
+        "PANC,2026-12-29T00:00:00Z,61.2,-150,-10,5",
+        "PHNL,2026-12-29T00:00:00Z,21.3,-157.9,26,5",
+        # Guam and Canada are outside this map.
+        "PGUM,2026-12-29T00:00:00Z,13.5,144.8,28,5",
+        "CYXY,2026-12-29T00:00:00Z,60.7,-135,-20,5",
+    ]
+    body = gzip.compress("\n".join([names, *rows]).encode())
+    monkeypatch.setattr(weather, "read", lambda url, **_: body)
+    found = weather.load("national/stations", now)["stations"]
+    assert {s["id"] for s in found} == {"kaus", "panc", "phnl"}
+
+
+def test_states_without_reports_have_weather_but_no_forecast(monkeypatch):
+    asked = []
+    empty = b'{"type":"FeatureCollection","features":[],"updated":"2026-12-29T00:00:00Z"}'
+    monkeypatch.setattr(weather, "read", lambda url, **_: asked.append(url) or empty)
+    weather.load("alaska/storms", 0)
+    weather.load("hawaii/storms", 0)
+    weather.load("national/storms", 0)
+    assert [u.split("area=")[1] for u in asked[:2]] == ["AK", "HI"]
+    assert asked[2].endswith(",AK,HI")
+    assert "api/weather/alaska/stations" in weather.paths
+    assert "api/weather/alaska/forecast" not in weather.paths

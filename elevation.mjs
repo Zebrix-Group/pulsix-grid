@@ -38,7 +38,12 @@ for (const [region, frame] of Object.entries(scenes)) {
       const v = 32768 + step * Math.round(m / step);
       out.data.set([v >> 8, v & 255, 0, 255], 4 * k);
     });
-    const body = PNG.sync.write(out, { colorType: 2, deflateLevel: 9 });
+    const body = PNG.sync.write(out, {
+      colorType: 2,
+      deflateLevel: 9,
+      deflateStrategy: 0,
+      filterType: 4, // Slopes predict well from their neighbors.
+    });
     if (body.length > limit) {
       if (step === 8) throw Error("Reduce the terrain frame of " + region);
       continue;

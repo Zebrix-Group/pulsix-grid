@@ -42,8 +42,7 @@ import {
 } from "lucide-react";
 import {
   profile,
-  ids,
-  markets,
+  unreported,
   hourly,
   regional,
   isSpp,
@@ -101,6 +100,9 @@ import { AIForecast, deepForecast } from "./AIForecast.tsx";
 import { National } from "./National.tsx";
 import { Carbon } from "./Carbon.tsx";
 import { HourlyPanel } from "./HourlyPanel.tsx";
+import { StatePanel } from "./StatePanel.tsx";
+import { RegionOptions } from "./RegionOptions.tsx";
+import { installed, kinds } from "./scene/plants.ts";
 import mark from "./pulsix-grid.svg?inline";
 document.title =
   region === "national"
@@ -162,36 +164,38 @@ const url = hourly
     : isMiso
       ? "https://public-api.misoenergy.org/api/"
       : "https://www.ercot.com/gridmktinfo/dashboards/";
-const links = hourly
-  ? {
-      demand: "about.html",
-      netGeneration: "about.html",
-      interchange: "about.html",
-      fuel: "about.html",
-    }
-  : isSpp
+const links = unreported
+  ? {}
+  : hourly
     ? {
-        demand: "stlf-vs-actual",
-        reserves: "operating-reserves",
-        fuel: "generation-mix-historical",
-        storage: "generation-mix-historical",
-        prices: "rtbm-lmp-by-location",
+        demand: "about.html",
+        netGeneration: "about.html",
+        interchange: "about.html",
+        fuel: "about.html",
       }
-    : isMiso
+    : isSpp
       ? {
-          demand: "RealTimeTotalLoad",
-          reserves: "CsatRealTimeReserveMargin",
-          fuel: "FuelMix/Today",
-          storage: "FuelMix/Today",
-          prices: "MarketPricing/GetLmpConsolidatedTable",
+          demand: "stlf-vs-actual",
+          reserves: "operating-reserves",
+          fuel: "generation-mix-historical",
+          storage: "generation-mix-historical",
+          prices: "rtbm-lmp-by-location",
         }
-      : {
-          demand: "supplyanddemand",
-          reserves: "gridconditions",
-          fuel: "fuelmix",
-          storage: "energystorageresources",
-          prices: "systemwideprices",
-        };
+      : isMiso
+        ? {
+            demand: "RealTimeTotalLoad",
+            reserves: "CsatRealTimeReserveMargin",
+            fuel: "FuelMix/Today",
+            storage: "FuelMix/Today",
+            prices: "MarketPricing/GetLmpConsolidatedTable",
+          }
+        : {
+            demand: "supplyanddemand",
+            reserves: "gridconditions",
+            fuel: "fuelmix",
+            storage: "energystorageresources",
+            prices: "systemwideprices",
+          };
 function Chart({ prices, z, t }: { prices: Prices; z: string; t: number }) {
   const data = prices.rt.map(([end]) => priceAt(prices, end, z));
   const vals = data.flatMap((a) => a).filter((n): n is number => n != null);
@@ -447,7 +451,7 @@ function Asset({ asset, close }: { asset: Picked; close: () => void }) {
       )}
       <p>Inventory only. Flow, loading and operating status are unavailable.</p>
       <button className="outline" onClick={close}>
-        Return to {hourly ? "reports" : "prices"}
+        Return to {unreported ? "plants" : hourly ? "reports" : "prices"}
       </button>
     </>
   );
@@ -661,7 +665,7 @@ function GridApp() {
         );
       first = false;
     }
-    poll();
+    if (!unreported) poll();
     return () => {
       stopped = true;
       clearTimeout(privateTimer);
@@ -1031,6 +1035,8 @@ function GridApp() {
     }
     if (input.current) input.current.value = "";
   }
+  const fuels = useMemo(() => (g ? installed(g.layers.plants) : []), [g]);
+  const total = g ? fuels.reduce((sum, f) => sum + f.mw, 0) : undefined;
   const now = replay ? t : Infinity;
   const fuel = sample(readings.fuel?.series, now, replay ? 0 : Infinity);
   const stats = hourly
@@ -1114,11 +1120,7 @@ function GridApp() {
           }}
         >
           <option value="national">National</option>
-          {ids.map((id) => (
-            <option key={id} value={id}>
-              {markets[id].label}
-            </option>
-          ))}
+          <RegionOptions />
         </select>
         <div className="search">
           <Search size={18} />
@@ -1166,17 +1168,19 @@ function GridApp() {
           <span>
             {replay
               ? "Replay"
-              : !online
-                ? "Offline"
-                : anyDelay
-                  ? "Check feeds"
-                  : ct(
-                      hourly
-                        ? feeds.demand?.updated
-                        : regional
-                          ? feeds.prices?.updated
-                          : feeds.reserves?.updated,
-                    )}
+              : unreported
+                ? "Mapped grid"
+                : !online
+                  ? "Offline"
+                  : anyDelay
+                    ? "Check feeds"
+                    : ct(
+                        hourly
+                          ? feeds.demand?.updated
+                          : regional
+                            ? feeds.prices?.updated
+                            : feeds.reserves?.updated,
+                      )}
           </span>
         </div>
         <button
@@ -1224,7 +1228,21 @@ function GridApp() {
         </button>
       </header>
       <div className={"stats " + (replay ? "replaying" : "")}>
-        {stats.map(([name, key, value]) => (
+        {unreported &&
+          [
+            { name: "Installed", mw: total },
+            ...fuels.slice(0, 4).map(({ kind, mw }) => ({
+              name: kinds[kind].name,
+              mw,
+            })),
+          ].map(({ name, mw }) => (
+            <div key={name} title="Nameplate capacity, not output">
+              <label>{name}</label>
+              <strong>{display(mw)}</strong> MW
+              <small className="hour-asof">nameplate</small>
+            </div>
+          ))}
+        {(unreported ? [] : stats).map(([name, key, value]) => (
           <div key={name} title={ct(replay ? t : feeds[key]?.updated, true)}>
             <label>
               {name}
@@ -1262,7 +1280,7 @@ function GridApp() {
           }}
         >
           {utilityControls}
-          {!replay && (
+          {!replay && !unreported && (
             <AIForecast
               focus={(value) => {
                 filterTech(value);
@@ -1279,11 +1297,13 @@ function GridApp() {
                 : stateCount === 1
                   ? "State map"
                   : `${stateCount}-state map`}{" "}
-              · Lines and substations include neighboring grids. Plants use{" "}
-              {market} balancing authority codes.
+              ·{" "}
+              {unreported
+                ? "Lines, substations and plants on public record. No hourly reports."
+                : `Lines and substations include neighboring grids. Plants use ${market} balancing authority codes.`}
             </small>
           )}
-          {(hosted || regional) && (
+          {(hosted || regional) && !unreported && (
             <a
               className="tryDemo"
               href={gridHref({
@@ -1390,7 +1410,9 @@ function GridApp() {
             ))}
           </div>
           <WeatherPanel weather={weather} inspect={inspectLayer} />
-          <ForecastPanel view={outlook} inspect={inspectLayer} />
+          {!unreported && (
+            <ForecastPanel view={outlook} inspect={inspectLayer} />
+          )}
           <LayerControls
             state={community}
             dispatch={(action) => {
@@ -1442,7 +1464,8 @@ function GridApp() {
                   : selected
                     ? "Building twin"
                     : "Asset details"
-                : market + (hourly ? " reports" : " prices")
+                : market +
+                  (unreported ? " plants" : hourly ? " reports" : " prices")
           }
           icon={picked ? <Box /> : <Bolt />}
           open={right}
@@ -1452,11 +1475,12 @@ function GridApp() {
             if (innerWidth <= 1050) L(false);
           }}
         >
-          {!picked && <Carbon />}
+          {!picked && !unreported && <Carbon />}
           {picked ? (
             <>
               <button className="back" onClick={() => pick(undefined)}>
-                ← {market} {hourly ? "reports" : "prices"}
+                ← {market}{" "}
+                {unreported ? "plants" : hourly ? "reports" : "prices"}
               </button>
               {selectedEntry &&
               communityFeature &&
@@ -1517,6 +1541,8 @@ function GridApp() {
                 <Asset asset={picked} close={() => pick(undefined)} />
               )}
             </>
+          ) : unreported ? (
+            <StatePanel grid={g} />
           ) : hourly ? (
             <HourlyPanel readings={readings} t={t} replay={replay} />
           ) : (
@@ -1604,51 +1630,53 @@ function GridApp() {
             select={(f) => show("plants", f.properties ?? {})}
           />
         )}
-        <div className="timeline panel">
-          <button
-            aria-label={playing ? "Pause" : "Play intervals"}
-            disabled={!timeline?.length}
-            onClick={() => {
-              if (!timeline?.length) return;
-              if (!playing) {
+        {!unreported && (
+          <div className="timeline panel">
+            <button
+              aria-label={playing ? "Pause" : "Play intervals"}
+              disabled={!timeline?.length}
+              onClick={() => {
+                if (!timeline?.length) return;
+                if (!playing) {
+                  freeze(readings);
+
+                  if (idx === last) setIndex(0);
+                }
+                play(!playing);
+              }}
+            >
+              {playing ? <Pause /> : <Play />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={last}
+              value={idx}
+              aria-label="Interval ending"
+              disabled={!timeline?.length}
+              onChange={(e) => {
                 freeze(readings);
 
-                if (idx === last) setIndex(0);
-              }
-              play(!playing);
-            }}
-          >
-            {playing ? <Pause /> : <Play />}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={last}
-            value={idx}
-            aria-label="Interval ending"
-            disabled={!timeline?.length}
-            onChange={(e) => {
-              freeze(readings);
-
-              setIndex(+e.target.value);
-              play(false);
-            }}
-          />
-          <time>
-            {replay ? "Replay · " : ""}
-            {ct(t, true)}
-          </time>
-          <button
-            className="live"
-            aria-pressed={!replay}
-            onClick={() => {
-              play(false);
-              freeze(undefined);
-            }}
-          >
-            {hourly || anyDelay ? "Latest" : "Live"}
-          </button>
-        </div>
+                setIndex(+e.target.value);
+                play(false);
+              }}
+            />
+            <time>
+              {replay ? "Replay · " : ""}
+              {ct(t, true)}
+            </time>
+            <button
+              className="live"
+              aria-pressed={!replay}
+              onClick={() => {
+                play(false);
+                freeze(undefined);
+              }}
+            >
+              {hourly || anyDelay ? "Latest" : "Live"}
+            </button>
+          </div>
+        )}
         <div className="credit">
           <a
             href="https://www.openstreetmap.org/copyright"
@@ -1659,7 +1687,7 @@ function GridApp() {
           </a>{" "}
           · EIA · Census · Natural Earth{" "}
           {scene && "· AWS Terrain Tiles · Overture Maps · ESA WorldCover"}{" "}
-          {regional && `· ${stateCount} states`}
+          {regional && !unreported && `· ${stateCount} states`}
         </div>
       </main>
       <dialog ref={dialog}>
@@ -1730,7 +1758,16 @@ function GridApp() {
           #help with a link to your public issue or pull request. You can also
           contribute directly on GitHub.
         </p>
-        {hourly ? (
+        {unreported ? (
+          <p>
+            {profile.name} has no wholesale market and is outside the{" "}
+            <a href={url + "about.html"}>EIA Hourly Electric Grid Monitor</a>,
+            so this view has no demand, prices or forecasts. Lines and
+            substations are community records in OpenStreetMap and can be
+            incomplete. Plants are all operating EIA-860M sites in the state. A
+            nearby line does not establish a service connection.
+          </p>
+        ) : hourly ? (
           <p>
             Source{" "}
             <a href={url + "about.html"}>EIA Hourly Electric Grid Monitor</a>.
@@ -1796,7 +1833,7 @@ function GridApp() {
             </small>
           </div>
         ))}
-        {hourly ? (
+        {unreported ? null : hourly ? (
           <p>
             Hourly averages use the end of each reporting hour. Wind and solar
             can lag demand. Day-ahead demand forecasts cover available hours

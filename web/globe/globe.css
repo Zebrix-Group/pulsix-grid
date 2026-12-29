@@ -72,3 +72,13 @@
 .globe ~ .controls [aria-pressed="true"] {
   background: linear-gradient(var(--tint), var(--tint)), var(--bg);
 }
+.globe-enter {
+  display: block;
+  margin: 4px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 12px;
+}

@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gridHref, opensGlobe } from "../web/region.ts";
+import {
+  gridHref,
+  ids,
+  opensGlobe,
+  parseRegion,
+  states,
+} from "../web/region.ts";
 
 const base = "/grid/map/";
 test("homepage preview stays embedded from the map through forecasts and back", () => {
@@ -45,4 +51,14 @@ test("the national page opens on the globe unless it is flat or embedded", () =>
   assert.equal(opensGlobe("?region=national&view=flat"), false);
   assert.equal(opensGlobe("?region=national&embed=1"), false);
   assert.equal(opensGlobe("?region=national&embed=1&view=3d"), true);
+});
+
+test("states without reports open their own map but never join the markets", () => {
+  assert.equal(parseRegion("alaska"), "alaska");
+  assert.equal(parseRegion("hawaii"), "hawaii");
+  assert.equal(parseRegion("toString"), "texas");
+  assert.deepEqual(
+    ids.filter((id) => id in states),
+    [],
+  );
 });

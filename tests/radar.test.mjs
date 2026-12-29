@@ -11,7 +11,14 @@ import {
   strong,
   width,
 } from "../web/radar.ts";
-import { decode, grids, level, spread, unfilter } from "../web/radarScan.ts";
+import {
+  areas,
+  decode,
+  grids,
+  level,
+  spread,
+  unfilter,
+} from "../web/radarScan.ts";
 import { ramp } from "../web/radarLayer.ts";
 import { deflateSync } from "node:zlib";
 
@@ -174,4 +181,26 @@ test("night echoes stay visible without implying daylight solar risk", () => {
   assert.equal(daylight(midnight, -100, 38), false);
   assert.equal(exposure([site(642)], night, null, false)[0].day, false);
   assert.deepEqual(exposure([site(642)], night, null, true), []);
+});
+test("Alaska and Hawaii scans keep their own grids", () => {
+  for (const [id, x, y] of [
+    ["alaska", 4999, 2199],
+    ["hawaii", 1230, 940],
+  ]) {
+    const area = areas[id],
+      stride = area.width * 2 + 1;
+    const out = new Uint8Array(stride * area.height);
+    out[y * stride + 1 + 2 * x] = 10340 >> 8;
+    out[y * stride + 2 + 2 * x] = 10340 & 255;
+    const { echo } = grids(out, area);
+    const full = spread(
+      echo,
+      new Uint8Array(area.width * area.height),
+      area.width,
+    );
+    assert.equal(full[y * area.width + x], level(35));
+    assert.equal(full.filter(Boolean).length, 1);
+    // A scan of another area must not decode as this one.
+    assert.throws(() => grids(out, areas.conus), /size/);
+  }
 });

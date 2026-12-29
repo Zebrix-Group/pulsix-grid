@@ -41,6 +41,8 @@ uv run --locked --group build python prepare.py --region pjm
 uv run --locked --group build python prepare.py --region caiso
 uv run --locked --group build python prepare.py --region nyiso
 uv run --locked --group build python prepare.py --region isone
+uv run --locked --group build python prepare.py --region alaska
+uv run --locked --group build python prepare.py --region hawaii
 uv run --locked --group build python prepare.py --region national
 uv run --locked --group build python utilities.py
 uv run --locked --group build python plant_fuels.py
@@ -65,7 +67,7 @@ Choose **National** to compare markets or select one of seven individual markets
 
 ## See the grid in 3D
 
-The national page opens on a [globe](http://127.0.0.1:4178/?region=national). Press **3D** for the [flat map](http://127.0.0.1:4178/?region=national&view=flat), which skips the 3D download. Every mapped plant in the 50 states stands on it, colored by market, with lines of 230 kV and above in the Lower 48. Press **Alaska** or **Hawaii** to visit them. Their plants are smaller, so their columns are drawn 8 times taller, and the panel says so. On **Latest** the sun keeps real time, so night creeps across the globe. Demand keeps its own label because reports arrive an hour or more later. Choose an earlier hour and the sun moves to it. Choose a market to fly into its own 3D view. The stars and shooting stars behind it are decoration, and they hold still if your device asks for reduced motion.
+The national page opens on a [globe](http://127.0.0.1:4178/?region=national). Press **3D** for the [flat map](http://127.0.0.1:4178/?region=national&view=flat), which skips the 3D download. Every mapped plant in the 50 states stands on it, colored by market, with lines of 230 kV and above in the Lower 48 and 50 kV and above in Alaska and Hawaii. Press **Alaska** or **Hawaii** to visit them, then open either one up close. Their plants are smaller, so their columns are drawn 8 times taller, and the panel says so. On **Latest** the sun keeps real time, so night creeps across the globe. Demand keeps its own label because reports arrive an hour or more later. Choose an earlier hour and the sun moves to it. Choose a market to fly into its own 3D view. The stars and shooting stars behind it are decoration, and they hold still if your device asks for reduced motion.
 
 - **Estimated output:** press it to see columns rise and fall by fuel, then press play to run the day. It is [an estimate](NATIONAL.md#estimated-plant-output), not a reading of any plant.
 - **Radar:** scans rise off the globe and off each market. Height shows echo strength, not storm altitude.
@@ -75,6 +77,8 @@ All seven markets have a 3D view, such as [Texas](http://127.0.0.1:4178/?view=3d
 
 Up close, the ground is real satellite imagery. Towers, wind turbines, solar rows, substation yards and the buildings of large power plants stand where they are mapped. Shadows follow the sun, trackers turn with it and turbine beacons flash after dark.
 
+[Alaska](http://127.0.0.1:4178/?region=alaska&view=3d) and [Hawaii](http://127.0.0.1:4178/?region=hawaii&view=3d) have the same maps, 3D view, radar and weather. Neither has a wholesale market or hourly EIA reports, so their panels show installed capacity and say that demand, fuel mix, prices and forecasts are unavailable.
+
 What is real and what is typical:
 
 - **Mapped:** positions, yard outlines and building footprints. Tower shape, turbine size and building height also come from the map where someone recorded them.
@@ -82,7 +86,7 @@ What is real and what is typical:
 - **Imagery:** 2021 composite. It is 10 m around the largest plants. Elsewhere it is about 130 m, or 260 m in MISO, SPP and PJM and 500 m on the globe, so newer sites can look empty.
 - **Not shown:** line flow and measured output of individual plants. In the market views, wind and solar brightness follows market-wide output. Terrain is raised 3× in the market views. The globe is smooth.
 
-Existing checkouts need the terrain and scenery once. Add `--region pjm` to the first command, and `pjm` to the second, for any other market. The second command reads public buckets, needs no account and takes several minutes per market. Without a name it builds all seven and the globe. Anything not prepared falls back to plain ground and typical models.
+Existing checkouts need the terrain and scenery once. Add `--region pjm` to the first command, and `pjm` to the second, for any other market or state. The second command reads public buckets, needs no account and takes several minutes per market. Without a name it builds all nine and the globe. Anything not prepared falls back to plain ground and typical models.
 
 ```bash
 uv run --locked --group build python prepare.py --elevation
@@ -177,9 +181,9 @@ The builder downloads missing files into `.cache/`, then writes a compressed Geo
 
 ## Architecture and release boundary
 
-- `markets.json` associates balancing authorities with markets. Individual region files define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds seven regions and the national overview. `eia.py` serves shared hourly reports. `miso.py` and `spp.py` adapt public market reports with shared history in `market_data.py`. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/scene/` adds the 3D view of a market with three.js and `web/globe/` the national globe. `scenes.json` sets the terrain frame and imagery detail of each. `web/app.tsx` hosts the controls and the local import boundary.
+- `markets.json` associates balancing authorities with markets. Individual region files define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds seven markets, two states and the national overview. `eia.py` serves shared hourly reports. `miso.py` and `spp.py` adapt public market reports with shared history in `market_data.py`. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/scene/` adds the 3D view of a market with three.js and `web/globe/` the national globe. `scenes.json` sets the terrain frame and imagery detail of each. `web/app.tsx` hosts the controls and the local import boundary.
 - For national coverage, partition the geometry by region into versioned vector tiles. Keep market adapters separate from state boundaries, since a state can span multiple balancing authorities. Preserve IDs, source dates, units, publication times, DST-aware interval ends and revisions. The two market views use different time steps, labels and data sources. This build is not a national data service.
-- The hosted build uses a separate read-only handler with public infrastructure layers, operator and EIA observations and opt-in synthetic twins. It has no private meter route. To build that package, run `npm run build:hosted` after preparing all eight maps, then `python package_hosted.py`. This produces an ignored `.cache/public.zip` for a Lambda HTTP API mounted at /grid/map. Run the regular build again before starting the local viewer.
+- The hosted build uses a separate read-only handler with public infrastructure layers, operator and EIA observations and opt-in synthetic twins. It has no private meter route. To build that package, run `npm run build:hosted` after preparing all ten maps, then `python package_hosted.py`. This produces an ignored `.cache/public.zip` for a Lambda HTTP API mounted at /grid/map. Run the regular build again before starting the local viewer.
 
 ## License and credits
 

@@ -97,7 +97,7 @@ def build():
             "market_reports.py",
             "eia.py",
             "markets.json",
-            *(name + ".json" for name in eia.HOURLY),
+            *(name + ".json" for name in (*eia.HOURLY, *eia.STATES)),
             "spp.py",
             "spp.json",
             "miso.py",
@@ -162,7 +162,7 @@ def build():
         if len(overview) > 4_200_000:
             raise ValueError("Reduce overview size")
         z.writestr("dist/data/national.json.gz", overview)
-        for region in eia.MARKETS:
+        for region in (*eia.MARKETS, *eia.STATES):
             with gzip.open(f".cache/{region}.json.gz") as src:
                 for name, blob in chunks(json.load(src), region).items():
                     z.writestr("dist/data/" + name + ".gz", blob)

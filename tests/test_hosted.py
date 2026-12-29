@@ -98,7 +98,10 @@ def test_every_market_has_a_terrain_frame_that_covers_it():
 
     scenes = json.loads(Path("scenes.json").read_text())
     regions = {k for k in scenes if k != "national"}
-    assert regions == {"texas", "miso", "spp", "pjm", "caiso", "nyiso", "isone"}
+    assert regions == {
+        *("texas", "miso", "spp", "pjm", "caiso", "nyiso", "isone"),
+        *("alaska", "hawaii"),
+    }
     for region in regions:
         frame, n = scenes[region], 2 ** scenes[region]["z"]
         tiles = prepare.terrain_tiles(region)

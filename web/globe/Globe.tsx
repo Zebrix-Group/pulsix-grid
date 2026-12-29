@@ -3,7 +3,14 @@ import maplibregl, {
   type Map as MapView,
   type MapMouseEvent,
 } from "maplibre-gl";
-import { ids, markets, switchRegion, type ISO } from "../region.ts";
+import {
+  ids,
+  markets,
+  states,
+  switchRegion,
+  type ISO,
+  type State,
+} from "../region.ts";
 import { display, type Grid } from "../model.ts";
 import {
   imagery,
@@ -49,10 +56,10 @@ export function country(map: MapView, duration = 2600) {
 }
 /** The two states beyond the Lower 48, with room for the panel below them. */
 const far = {
-  Alaska: { center: [-152, 57.5], low: 48, zoom: 3.5, pitch: 36 },
-  Hawaii: { center: [-157.4, 19.7], low: 16.6, zoom: 6.1, pitch: 40 },
-} as const;
-function visit(map: MapView, name: keyof typeof far) {
+  alaska: { center: [-152, 57.5], low: 48, zoom: 3.5, pitch: 36 },
+  hawaii: { center: [-157.4, 19.7], low: 16.6, zoom: 6.1, pitch: 40 },
+} satisfies Record<State, unknown>;
+function visit(map: MapView, name: State) {
   const { center, low, zoom, pitch } = far[name];
   const { clientWidth: width } = map.getContainer();
   map.flyTo({
@@ -66,12 +73,14 @@ function visit(map: MapView, name: keyof typeof far) {
   });
 }
 /** Fly toward a market, then open its own 3D view. */
-export function enter(map: MapView, id: ISO) {
+export function enter(map: MapView, id: ISO | State) {
   if (calm()) return switchRegion(id);
   map.once("moveend", () => switchRegion(id));
   map.flyTo({
-    center: markets[id].center as [number, number],
-    zoom: 6,
+    center: (id in far
+      ? far[id as State].center
+      : markets[id as ISO].center) as [number, number],
+    zoom: id === "alaska" ? 4.6 : id === "hawaii" ? 7 : 6,
     pitch: 52,
     bearing: -12,
     duration: 1700,
@@ -150,9 +159,12 @@ export function Globe({
   }>();
   const [ground, setGround] = useState<"loading" | "ready" | "none">("loading");
   const [open, setOpen] = useState(false);
-  const [away, setAway] = useState(false);
+  const [away, setAway] = useState<State>();
   useEffect(() => {
-    const look = () => setAway(beyond(map.getCenter().wrap().lng));
+    const look = () => {
+      const { lng, lat } = map.getCenter().wrap();
+      setAway(!beyond(lng) ? undefined : lat < 35 ? "hawaii" : "alaska");
+    };
     look();
     map.on("moveend", look);
     return () => {
@@ -349,9 +361,9 @@ export function Globe({
               {markets[id].label}
             </button>
           ))}
-          {(Object.keys(far) as (keyof typeof far)[]).map((name) => (
+          {(Object.keys(states) as State[]).map((name) => (
             <button key={name} onClick={() => visit(map, name)}>
-              {name}
+              {states[name].label}
             </button>
           ))}
           <button
@@ -384,6 +396,11 @@ export function Globe({
             </button>
           )}
         </div>
+        {away && (
+          <button className="globe-enter" onClick={() => enter(map, away)}>
+            Open {states[away].label} up close
+          </button>
+        )}
         {!companies && away && (
           <p>
             {output
@@ -428,10 +445,10 @@ export function Globe({
                   : output
                     ? "Column height is an estimate, not a reading of any plant. Each grid operator reports hourly generation by fuel. That total is shared across its plants of the same fuel by size, and never above nameplate. Width shows size. Plants whose fuel was not reported have no column, and storage sits flat while it charges."
                     : `Column height is ${solar ? "solar " : ""}nameplate MW, colored by market. Alaska and Hawaii have no market here, and their columns are drawn ${taller} times taller.`}{" "}
-              Lines are 230 kV and above in the Lower 48, with no live flow
-              shown. The dark side is in night. Raised radar shows echo
-              strength, not storm altitude, and covers the Lower 48. Stars and
-              shooting stars are decoration.
+              Lines are 230 kV and above in the Lower 48 and 50 kV and above in
+              Alaska and Hawaii, with no live flow shown. The dark side is in
+              night. Raised radar shows echo strength, not storm altitude. Stars
+              and shooting stars are decoration.
             </p>
           </>
         )}

@@ -23,13 +23,16 @@ def png(raw, width=2, height=2):
     )
 
 
-def grib(image, grid=radar.GRID, scale=radar.SCALE):
+CONUS = bytes.fromhex(radar.AREAS["conus"][3])
+
+
+def grib(image, grid=CONUS, scale=radar.SCALE):
     def section(number, body):
         return struct.pack(">IB", len(body) + 5, number) + body
 
     body = (
         section(1, bytes(7) + struct.pack(">HBBBBB", 2026, 12, 29, 0, 10, 0) + bytes(2))
-        + section(3, bytes(9) + grid)
+        + section(3, bytes(15) + grid)
         + section(4, bytes(29))
         + section(5, bytes(4) + b"\x00\x29" + scale + bytes(1))
         + section(6, b"\xff")
@@ -40,8 +43,8 @@ def grib(image, grid=radar.GRID, scale=radar.SCALE):
 
 @pytest.fixture
 def tiny(monkeypatch):
-    monkeypatch.setattr(radar, "WIDTH", 2)
-    monkeypatch.setattr(radar, "HEIGHT", 2)
+    small = {k: (v[0], 2, 2, v[3]) for k, v in radar.AREAS.items()}
+    monkeypatch.setattr(radar, "AREAS", small)
     return bytes(range(10))
 
 
@@ -67,11 +70,26 @@ def test_radar_rejects_a_changed_format(tiny):
     for bad in [
         b"",
         grib(good)[:-1],
-        grib(good, grid=radar.GRID[:-1] + b"\x01"),
+        grib(good, grid=CONUS[:-1] + b"\x01"),
         grib(good, scale=bytes(9)),
     ]:
         with pytest.raises(ValueError):
             radar.scan(bad)
+
+
+@pytest.mark.parametrize("area", ["alaska", "hawaii"])
+def test_radar_covers_each_state_with_its_own_grid(tiny, monkeypatch, area):
+    body = grib(png(tiny), grid=bytes.fromhex(radar.AREAS[area][3]))
+    assert zlib.decompress(radar.scan(body, area)[8:]) == tiny
+    # A scan of one area must never be drawn over another.
+    with pytest.raises(ValueError, match="grid"):
+        radar.scan(body)
+    asked = []
+    monkeypatch.setattr(radar.time, "time", lambda: 1800000000)
+    monkeypatch.setattr(radar, "frame", lambda *a: asked.append(a) or b"rows")
+    assert radar.get(f"{radar.PREFIX}{area}/1799999700") == b"rows"
+    assert radar.get(f"{radar.PREFIX}guam/1799999700") is None
+    assert asked == [(1799999700, area)]
 
 
 def test_radar_falls_back_one_scan(monkeypatch):
@@ -86,7 +104,7 @@ def test_radar_falls_back_one_scan(monkeypatch):
 
     monkeypatch.setattr(radar, "read", read)
     even = stamp - stamp % 120 - 120
-    monkeypatch.setattr(radar, "scan", lambda _: b"MRMS" + struct.pack(">I", even) + b"rows")
+    monkeypatch.setattr(radar, "scan", lambda *_: b"MRMS" + struct.pack(">I", even) + b"rows")
     radar.frame.cache_clear()
     assert radar.frame(stamp).endswith(b"rows")
     assert len(asked) == 2
@@ -98,7 +116,8 @@ def test_fixed_recent_radar_route(monkeypatch):
     monkeypatch.setattr(radar.time, "time", lambda: stamp + 90)
     calls = []
 
-    def frame(at):
+    def frame(at, area):
+        assert area == "conus"
         calls.append(at)
         return b"grid"
 

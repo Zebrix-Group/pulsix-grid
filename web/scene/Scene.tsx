@@ -5,7 +5,15 @@ import { fit, type Layers, type Solid } from "../map.ts";
 import { ct, display, type Feeds, type Grid } from "../model.ts";
 import { useClock } from "../useOutput.ts";
 import scenes from "../../scenes.json" with { type: "json" };
-import { hourly, market, profile, region } from "../region.ts";
+import {
+  hourly,
+  market,
+  profile,
+  region,
+  states,
+  unreported,
+  type State,
+} from "../region.ts";
 import { kind, kinds, share, type Kind } from "./plants.ts";
 import { bounds, loadElevation, relief } from "./terrain.ts";
 import {
@@ -20,6 +28,8 @@ import type { World } from "./world.ts";
 import "./scene.css";
 
 const scene = scenes[region === "national" ? "texas" : region];
+/** Where to look for the largest mapped lines, in kV. */
+const corridor = "corridor" in profile ? profile.corridor : 345;
 /** EIA markets report hourly. The others update every few minutes. */
 const oldest = hourly ? 3_600_000 : 900_000;
 const base = import.meta.env.BASE_URL;
@@ -108,10 +118,10 @@ function stops(grid: Grid): Stop[] {
       },
     });
   }
-  // The 0.1° cell with the most mapped 345 kV structures.
+  // The 0.1° cell with the most mapped structures at that voltage or above.
   const cells = new Map<string, { n: number; at: [number, number] }>();
   for (const f of grid.layers.lines) {
-    if (f.geometry.type !== "LineString" || (f.properties?.kv ?? 0) < 345)
+    if (f.geometry.type !== "LineString" || (f.properties?.kv ?? 0) < corridor)
       continue;
     const path = f.geometry.coordinates;
     for (let i = 1; i < path.length; i++) {
@@ -127,7 +137,7 @@ function stops(grid: Grid): Stop[] {
   const dense = [...cells.values()].sort((a, b) => b.n - a.n)[0];
   if (dense)
     list.push({
-      name: "345 kV lines",
+      name: corridor + " kV lines",
       go: (map) => fly(map, dense.at, 15.2, 74, 20),
     });
   return list;
@@ -135,17 +145,20 @@ function stops(grid: Grid): Stop[] {
 
 /** The latest radar scan, floating clear of the highest ground. */
 function useRain(map: MapView, enabled: boolean, clearance: number) {
-  const { frames, busy } = useFrames(enabled, 3);
+  const { frames, busy } = useFrames(
+    enabled,
+    3,
+    Object.hasOwn(states, region) ? (region as State) : "conus",
+  );
   const layer = useRef<RadarLayer>(null);
   const latest = frames.at(-1);
   useEffect(() => {
     if (!enabled) return;
-    const echo = new RadarLayer(calm(), {
-      pixels: 26,
-      base: clearance,
-      strength: 0.8,
-      fade: true,
-    });
+    const echo = new RadarLayer(
+      calm(),
+      { pixels: 26, base: clearance, strength: 0.8, fade: true },
+      Object.hasOwn(states, region) ? (region as State) : "conus",
+    );
     layer.current = echo;
     map.addLayer(echo);
     return () => {
@@ -416,8 +429,9 @@ export function Scene({
               <p>
                 Column height is nameplate MW.{" "}
                 {hourly ? "" : "Beam height is the RT price. "}
-                Brightness follows {market}-wide output, not each plant: wind{" "}
-                {percent(0)}, solar {percent(1)}.{" "}
+                {unreported
+                  ? "No output is reported here, so brightness has no meaning. "
+                  : `Brightness follows ${market}-wide output, not each plant: wind ${percent(0)}, solar ${percent(1)}. `}
                 {live ? "The sun is where it is now, " : "Sun at "}
                 {ct(daylight)}. Terrain is raised 3×.
               </p>

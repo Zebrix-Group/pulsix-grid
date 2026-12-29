@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, Leaf } from "lucide-react";
-import { ids, markets, region, switchRegion, carbonView } from "./region.ts";
+import {
+  ids,
+  markets,
+  region as place,
+  switchRegion,
+  carbonView,
+  type ISO,
+} from "./region.ts";
+
+// States without reports never open this panel.
+const region = place as ISO | "national";
 import { ct, display } from "./model.ts";
 import {
   carbonAt,

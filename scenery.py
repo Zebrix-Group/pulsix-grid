@@ -38,6 +38,8 @@ SCENES = json.loads(Path("scenes.json").read_text())
 WORLD = "https://naturalearth.s3.amazonaws.com/50m_raster/NE2_50M_SR_W.zip"
 WORLD_ZOOM = 4
 US = (-125.0, 24.4, -66.8, 49.5)
+# Each has its own extract and stops at 180°.
+BEYOND = {"alaska": (-180.0, 51.0, -129.0, 72.0), "hawaii": (-161.0, 18.0, -154.0, 23.0)}
 POWER = ["power_tower", "power_pole", "portal", "generator", "substation", "transformer"]
 # Codes for each line vertex, in bundle order. Must match web/scene/pack.ts.
 # 0 has no mapped shape, so the viewer draws one typical for the voltage.
@@ -211,7 +213,7 @@ def footprints():
     return cached("buildings-" + key, read)
 
 
-def buildings(grid):
+def buildings(grid, region):
     """Footprints, tanks and cooling towers beside a market's large plants."""
     import pyarrow.compute as pc
 
@@ -220,7 +222,7 @@ def buildings(grid):
     def equipment():
         kind = pc.field("class").isin(["storage_tank", "cooling"])
         return overture("theme=base/type=infrastructure").to_table(
-            filter=within(*US) & kind, columns=["id", "geometry", "class"]
+            filter=within(*BEYOND.get(region, US)) & kind, columns=["id", "geometry", "class"]
         )
 
     zone = shapely.union_all([shapely.box(*b) for b in boxes])
@@ -247,7 +249,7 @@ def buildings(grid):
             # Very low readings come from automated height estimates.
             known = height if height and height >= 3 else 0
             outlines.append((x, y, ring, known))
-    table, rounds = cached("equipment-us", equipment), []
+    table, rounds = cached("equipment-" + (region if region in BEYOND else "us"), equipment), []
     for _, wkb, kind in zip(*(table[c].to_pylist() for c in table.column_names), strict=True):
         shape = shapely.from_wkb(wkb)
         x, y = shape.centroid.coords[0]
@@ -260,14 +262,14 @@ def buildings(grid):
     return outlines, rounds
 
 
-def power(bounds):
-    """Mapped equipment in a box, from one national extract that all markets share."""
+def power(bounds, region):
+    """Mapped equipment in a box. All markets share one extract of the Lower 48."""
     import pyarrow.compute as pc
 
     table = cached(
-        "power-us",
+        "power-" + (region if region in BEYOND else "us"),
         lambda: overture("theme=base/type=infrastructure").to_table(
-            filter=within(*US) & pc.field("class").isin(POWER),
+            filter=within(*BEYOND.get(region, US)) & pc.field("class").isin(POWER),
             columns=["geometry", "class", "source_tags", "bbox"],
         ),
     )
@@ -289,7 +291,7 @@ def power(bounds):
 def structures(grid, state, region):
     points, turbines, panels, yards, transformers, units = {}, [], [], [], [], []
     shapely.prepare(state)
-    for kind, shape, tags in power(state.bounds):
+    for kind, shape, tags in power(state.bounds, region):
         spot = shape.centroid
         # A market's box also covers its neighbors.
         if kind == "generator" and not shapely.contains_xy(state, spot.x, spot.y):
@@ -323,7 +325,7 @@ def structures(grid, state, region):
             for x, y in line["geometry"]["coordinates"]:
                 codes.append(points.get((round(x, 5), round(y, 5)), 0))
 
-    outlines, rounds = buildings(grid)
+    outlines, rounds = buildings(grid, region)
 
     def degrees(rows, i):
         return np.array([r[i] * 1e7 for r in rows]).round().astype("<i4")
@@ -480,7 +482,7 @@ def write_parts(name, tiles, **extra):
 def state_tiles(state, region, pool):
     top_zoom = SCENES[region]["ground"]
     west, south, east, north = state.bounds
-    size = {10: 1000, 9: 500, 8: 250}[top_zoom]
+    size = {11: 2000, 10: 1000, 9: 500, 8: 250}[top_zoom]
     left, top = math.floor(west), math.ceil(north)
     across, down = math.ceil(east) - left, top - math.floor(south)
     # GEOS indexes a shape as it is queried, so threads must take turns.
@@ -543,11 +545,11 @@ def state_tiles(state, region, pool):
     write_parts(f"ground-{region}", list(zip(ordered, bodies, strict=True)))
 
 
-def corridor(lines):
-    """The densest 0.1° cell of 345 kV structures. Same rule as Scene.tsx."""
+def corridor(lines, least=345):
+    """The densest 0.1° cell of high-voltage structures. Same rule as Scene.tsx."""
     cells = {}
     for f in lines:
-        if f["geometry"]["type"] != "LineString" or (f["properties"].get("kv") or 0) < 345:
+        if f["geometry"]["type"] != "LineString" or (f["properties"].get("kv") or 0) < least:
             continue
         path = f["geometry"]["coordinates"]
         for a, b in itertools.pairwise(path):
@@ -581,7 +583,10 @@ def site_tiles(grid, mapped, region, pool):
     plants = sorted(grid["layers"]["plants"], key=lambda f: -f["properties"]["mw"])
     turbines, panels = mapped
     spots = [
-        corridor(grid["layers"]["lines"]),
+        corridor(
+            grid["layers"]["lines"],
+            json.loads(Path(region + ".json").read_text()).get("corridor", 345),
+        ),
         showcase(plants, "Wind", turbines, 9000, 24),
         showcase(plants, "Solar", panels, 2500, 600),
     ]
@@ -687,6 +692,8 @@ def national(pool):
             if len(part.coords) > 3
         ]
     )
+    # Alaska and Hawaii have their own packs. The globe shows Natural Earth there.
+    land = land.intersection(shapely.box(*US))
     if not 700 < land.area < 900:
         raise ValueError("Unexpected national outline")
     world_tiles(pool)
@@ -706,6 +713,8 @@ def build(region, imagery=True):
             for f in grid["layers"]["counties"]
         ]
     )
+    if region in BEYOND:
+        state = state.intersection(shapely.box(*BEYOND[region]))
     mapped = structures(grid, state, region)
     if imagery:
         with ThreadPoolExecutor(12) as pool:

@@ -38,6 +38,7 @@ import type { Layer } from "./layers/sdk.ts";
 import { syncLayers, layerId } from "./layers/render.ts";
 import mark from "./pulsix-grid.svg?inline";
 import "./national.css";
+import { RegionOptions } from "./RegionOptions.tsx";
 import "./radar.css";
 
 const base = import.meta.env.BASE_URL;
@@ -493,11 +494,7 @@ export function National() {
           onChange={(e) => switchRegion(e.target.value)}
         >
           <option value="national">National</option>
-          {ids.map((k) => (
-            <option key={k} value={k}>
-              {markets[k].label}
-            </option>
-          ))}
+          <RegionOptions />
         </select>
         <span className="us-meta">
           50 states · Hourly demand for the Lower 48
@@ -686,7 +683,7 @@ export function National() {
                 checked={lines}
                 onChange={(e) => setLines(e.target.checked)}
               />
-              Transmission ≥230 kV
+              Transmission ≥230 kV, ≥50 in AK and HI
             </label>
             <Trend
               points={

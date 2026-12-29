@@ -13,6 +13,7 @@ import {
   type Hit,
 } from "./radar.ts";
 import { RadarLayer, stops } from "./radarLayer.ts";
+import type { AreaId } from "./radarScan.ts";
 
 const base = import.meta.env.BASE_URL;
 const stamp = (t: number) => new Date(t).toISOString().slice(11, 16) + " UTC";
@@ -21,7 +22,7 @@ const legend = stops
   .join(",");
 
 /** Decode scans in turn on one background thread. */
-function decoder() {
+function decoder(area: AreaId) {
   const worker = new Worker(new URL("./radarWorker.ts", import.meta.url), {
     type: "module",
   });
@@ -39,13 +40,17 @@ function decoder() {
     decode: (body: ArrayBuffer) =>
       new Promise<Frame | null>((done) => {
         waiting.set(++id, done);
-        worker.postMessage([id, body], [body]);
+        worker.postMessage([id, body, area], [body]);
       }),
     stop: () => worker.terminate(),
   };
 }
 
-export function useFrames(enabled: boolean, count = 13) {
+export function useFrames(
+  enabled: boolean,
+  count = 13,
+  area: AreaId = "conus",
+) {
   const [frames, setFrames] = useState<Frame[]>([]);
   const [busy, setBusy] = useState(true);
   useEffect(() => {
@@ -54,9 +59,11 @@ export function useFrames(enabled: boolean, count = 13) {
       setBusy(true);
       return;
     }
+    const path =
+      base + "api/weather/radar/" + (area === "conus" ? "" : area + "/");
     const control = new AbortController();
     const cache = new Map<number, Frame>();
-    const { decode, stop } = decoder();
+    const { decode, stop } = decoder(area);
     let timer = 0;
     async function refresh() {
       if (document.hidden) {
@@ -76,7 +83,7 @@ export function useFrames(enabled: boolean, count = 13) {
         while (queue.length && !control.signal.aborted) {
           const at = queue.shift()!;
           try {
-            const res = await fetch(base + "api/weather/radar/" + at / 1000, {
+            const res = await fetch(path + at / 1000, {
               signal: AbortSignal.any([
                 control.signal,
                 AbortSignal.timeout(25000),
@@ -109,8 +116,42 @@ export function useFrames(enabled: boolean, count = 13) {
       stop();
       clearTimeout(timer);
     };
-  }, [enabled, count]);
+  }, [enabled, count, area]);
   return { frames, busy };
+}
+
+/** Scans of one state beyond the Lower 48, kept beside the main ones. */
+function useBeyond(
+  map: MapView | undefined,
+  enabled: boolean,
+  area: AreaId,
+  /** The time on show. Without one, the latest scan. */
+  at: number | undefined,
+  raised: boolean,
+) {
+  const { frames } = useFrames(enabled, 13, area);
+  // Scans are two minutes apart, and either area can fall back by one.
+  const frame =
+    at === undefined
+      ? frames.at(-1)
+      : frames.find((f) => Math.abs(f.at - at) <= 240000);
+  const layer = useRef<RadarLayer>(null);
+  useEffect(() => {
+    if (!map || !enabled) return;
+    const echo = new RadarLayer(
+      matchMedia("(prefers-reduced-motion: reduce)").matches,
+      raised ? { pixels: 34 } : undefined,
+      area,
+    );
+    layer.current = echo;
+    map.addLayer(echo, raised ? undefined : "borders");
+    return () => {
+      if (map.getStyle() && map.getLayer(echo.id)) map.removeLayer(echo.id);
+    };
+  }, [enabled, map, raised, area]);
+  useEffect(() => {
+    if (map && enabled) layer.current?.show(frame);
+  }, [enabled, map, frame, raised, area]);
 }
 
 function useOverlay(
@@ -270,6 +311,8 @@ export function useRadar(
     [frame, replay, selected, sun, hits, focusSolar],
   );
   useOverlay(map, enabled, frame, displayed, raised);
+  useBeyond(map, enabled, "alaska", frame?.at, raised);
+  useBeyond(map, enabled, "hawaii", frame?.at, raised);
   return {
     sites,
     selected,

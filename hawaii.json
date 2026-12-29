@@ -1,0 +1,26 @@
+{
+  "name": "Hawaii",
+  "market": "Hawaii",
+  "timezone": "Pacific/Honolulu",
+  "bounds": [
+    [-160.4, 18.8],
+    [-154.7, 22.35]
+  ],
+  "cities": {
+    "Honolulu": [-157.86, 21.31],
+    "Hilo": [-155.09, 19.71],
+    "Kahului": [-156.47, 20.89],
+    "Lihue": [-159.37, 21.98],
+    "Kailua-Kona": [-155.99, 19.64],
+    "Kaunakakai": [-157.02, 21.09],
+    "Lanai City": [-156.92, 20.83]
+  },
+  "airports": ["PHNL", "PHOG", "PHKO", "PHTO", "PHLI", "PHNY", "PHMK", "PHJR"],
+  "states": {
+    "HI": "15"
+  },
+  "region": "Hawaii",
+  "anchors": {},
+  "corridor": 138,
+  "solar": ["HI_Hilo_5_S", "HI_Mauna_Loa_5_NNE"]
+}
