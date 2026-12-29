@@ -41,8 +41,11 @@ uv run --locked --group build python prepare.py --region pjm
 uv run --locked --group build python prepare.py --region caiso
 uv run --locked --group build python prepare.py --region nyiso
 uv run --locked --group build python prepare.py --region isone
+uv run --locked --group build python prepare.py --region alaska
+uv run --locked --group build python prepare.py --region hawaii
 uv run --locked --group build python prepare.py --region national
 uv run --locked --group build python utilities.py
+uv run --locked --group build python plant_fuels.py
 npm run build
 uv run --locked --no-dev python server.py
 ```
@@ -62,6 +65,43 @@ Choose **National** to compare markets or select one of seven individual markets
 - Play or drag the timeline to freeze the currently available day and inspect interval ends. Metrics use matching observations, with up to 60 seconds of lookback for PRC. System readings are snapshots, not quarter-hour averages. Missing observations show a dash. Return to Live for current data. Battery charging is negative. A price is not a retail bill.
 - The public dashboard endpoints can change. The shared cache checks reserves at most every 30 seconds and the other sources at most every 90 seconds as viewers poll. It keeps only the latest successful response for each feed in `.cache`. The server rejects a regressing publication time. Warnings begin on request errors or after 3 minutes for reserves, 12 for five-minute products and 25 for prices. This is a prototype policy, not an ERCOT service guarantee.
 
+## See the grid in 3D
+
+The national page opens on a [globe](http://127.0.0.1:4178/?region=national). Press **3D** for the [flat map](http://127.0.0.1:4178/?region=national&view=flat), which skips the 3D download. Every mapped plant in the 50 states stands on it, colored by market, with lines of 230 kV and above in the Lower 48 and 50 kV and above in Alaska and Hawaii. Press **Alaska** or **Hawaii** to visit them, then open either one up close. Their plants are smaller, so their columns are drawn 8 times taller, and the panel says so. On **Latest** the sun keeps real time, so night creeps across the globe. Demand keeps its own label because reports arrive an hour or more later. Choose an earlier hour and the sun moves to it. Choose a market to fly into its own 3D view. The stars and shooting stars behind it are decoration, and they hold still if your device asks for reduced motion.
+
+- **Estimated output:** press it to see columns rise and fall by fuel, then press play to run the day. It is [an estimate](NATIONAL.md#estimated-plant-output), not a reading of any plant.
+- **Radar:** scans rise off the globe and off each market. Height shows echo strength, not storm altitude.
+- **Utilities:** open **Utilities** for a column per company. Choose what height shows: electricity, customers, home price, time without power or customer solar. Each stands at the middle of its reporting counties, or of its service area when **Map coverage** shows one. That is not an office or a plant. Select one to raise its area and turn its associated plants gold.
+
+All seven markets have a 3D view, such as [Texas](http://127.0.0.1:4178/?view=3d) or [California](http://127.0.0.1:4178/?region=caiso&view=3d). The land rises with real terrain under a sun that keeps real time, or follows the interval you replay. Column height is a plant's nameplate MW. Where a market publishes prices for the map's zones, beams show them, blue when negative and absent when missing. Zoom in for structures, wires, plants and substations.
+
+Up close, the ground is real satellite imagery. Towers, wind turbines, solar rows, substation yards and the buildings of large power plants stand where they are mapped. Shadows follow the sun, trackers turn with it and turbine beacons flash after dark.
+
+[Alaska](http://127.0.0.1:4178/?region=alaska&view=3d) and [Hawaii](http://127.0.0.1:4178/?region=hawaii&view=3d) have the same maps, 3D view, radar and weather. Neither has a wholesale market or hourly EIA reports, so their panels show installed capacity and say that demand, fuel mix, prices and forecasts are unavailable.
+
+What is real and what is typical:
+
+- **Mapped:** positions, yard outlines and building footprints. Tower shape, turbine size and building height also come from the map where someone recorded them.
+- **Typical:** untagged shapes and heights, wires, yard equipment, stacks and reactor domes. Where nothing is mapped, a plant gets an illustrative layout.
+- **Imagery:** 2021 composite. It is 10 m around the largest plants. Elsewhere it is about 130 m, or 260 m in MISO, SPP and PJM and 500 m on the globe, so newer sites can look empty.
+- **Not shown:** line flow and measured output of individual plants. In the market views, wind and solar brightness follows market-wide output. Terrain is raised 3× in the market views. The globe is smooth.
+
+Existing checkouts need the terrain and scenery once. Add `--region pjm` to the first command, and `pjm` to the second, for any other market or state. The second command reads public buckets, needs no account and takes several minutes per market. Without a name it builds all nine and the globe. Anything not prepared falls back to plain ground and typical models.
+
+```bash
+uv run --locked --group build python prepare.py --elevation
+```
+
+```bash
+uv run --locked --group scene python scenery.py texas
+```
+
+```bash
+npm run build
+```
+
+Terrain comes from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), mapped equipment from [Overture Maps](https://overturemaps.org/) and OpenStreetMap, and imagery from [ESA WorldCover](https://esa-worldcover.org/) with modified Copernicus Sentinel data 2021. The rest of the globe is [Natural Earth](https://www.naturalearthdata.com/). The viewer loads each pack whole once you turn 3D on, so no request reveals where you look. That is about 7 MB for the globe and 7 to 25 MB for a market.
+
 ## Forecast the next 24 hours
 
 Open **Layers → Grid forecast** in Live mode for hourly ERCOT demand, wind and solar forecasts. Jump to the peak or steepest rise in net load. Select a city to see forecast weather, nearby mapped substations and an experimental storm exposure indicator. See [sources and assumptions](FORECAST.md).
@@ -76,7 +116,7 @@ See the [offline Chronos-2 benchmark](benchmarks/README.md) and [Texas pilot res
 
 Try the [experimental storm impact outlook](IMPACT.md) under **National → Radar → Solar exposure → Grid impact**. Change the assumed reduction in solar output, inspect five-minute replacement ramps and compare a price stress scenario with public prices in ERCOT, MISO and SPP.
 
-Open **National → Radar** for a [local Lower 48 radar loop](http://127.0.0.1:4178/?region=national&radar=1). Press Play to replay up to an hour of NEXRAD scans. Choose Latest to see which solar sites may be in the next 30 minutes of a storm's path. Select a site to zoom in. These are experimental exposure estimates. Actual production and outages are unknown. Rebuild the national file with `uv run --locked --group build python prepare.py --region national` when upgrading an older checkout.
+Open **National → Radar** for a [local Lower 48 radar loop](http://127.0.0.1:4178/?region=national&radar=1). Press Play to replay up to an hour of 1 km NOAA radar scans. Choose Latest to see which solar sites may be in the next 30 minutes of a storm's path. Select a site to zoom in. These are experimental exposure estimates. Actual production and outages are unknown. Rebuild the national file with `uv run --locked --group build python prepare.py --region national` when upgrading an older checkout.
 
 Open **Layers → Weather** to color reporting stations by temperature, wind speed or solar irradiance. Select a station for its reading and time, or replay a past market interval. Storm alerts show live NWS areas when available. See [weather sources and limits](WEATHER.md) for coverage, publication delays and replay rules.
 
@@ -100,12 +140,29 @@ For new exports use the [Pulsix Grid Twin Standard v1 draft](standard/README.md)
   "site": {
     "key": "example",
     "name": "Synthetic building",
-    "origin": {"longitude": -97.74, "latitude": 30.27},
-    "footprints": [{"height": 12, "ring": [[0,0],[55,0],[55,45],[0,45]]}],
-    "parcels": [[[-20,-20],[80,-20],[80,70],[-20,70]]],
-    "trees": [[-5,10,3]]
+    "origin": { "longitude": -97.74, "latitude": 30.27 },
+    "footprints": [
+      {
+        "height": 12,
+        "ring": [
+          [0, 0],
+          [55, 0],
+          [55, 45],
+          [0, 45]
+        ]
+      }
+    ],
+    "parcels": [
+      [
+        [-20, -20],
+        [80, -20],
+        [80, 70],
+        [-20, 70]
+      ]
+    ],
+    "trees": [[-5, 10, 3]]
   },
-  "replay": {"lanes": {"fixed": {"kw": [50,46,42,65]}}}
+  "replay": { "lanes": { "fixed": { "kw": [50, 46, 42, 65] } } }
 }
 ```
 
@@ -117,16 +174,16 @@ For new exports use the [Pulsix Grid Twin Standard v1 draft](standard/README.md)
 
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Overpass](https://overpass-api.de/). © OpenStreetMap contributors, Open Database License 1.0. One state query retrieves mapped power=line ways and substation centers. Some overhead lines are lower voltage or missing tags. A way is a segment, not a unique circuit. Centers of polygons and relations are approximations. Coverage varies. This uses public OSM directly, with no customer records.
 - [EIA-860M](https://www.eia.gov/electricity/data/eia860m/) November 2026 Operating sheet. Generator MW summed by plant ID for Texas inventory, including standby units. The fixed workbook may move to the EIA archive. Update the source path if needed. The sheet is a dated inventory, not live plant output.
-- [Census cartographic boundaries](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) 2024 counties and places, with [TIGER](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) 2025 primary and secondary roads on zoom. [Natural Earth](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/) provides the land and shaded relief. The 3D button tilts the map. Relief is cartographic shading.
+- [Census cartographic boundaries](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) 2024 counties and places, with [TIGER](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) 2025 primary and secondary roads on zoom. [Natural Earth](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/) provides the land and shaded relief. The 3D button tilts the map outside Texas. Relief is cartographic shading.
 - [ERCOT](https://www.ercot.com/gridmktinfo/dashboards) public demand, PRC, fuel mix, storage and prices. See [ERCOT terms](https://www.ercot.com/help/terms). The app does not use participant credentials or submit actions.
 
 The builder downloads missing files into `.cache/`, then writes a compressed GeoJSON bundle. Rebuild after changing the source list. `prepare.py --refresh` redownloads all source files. Run `npm run build` after preparing data to reproject the shaded relief. Avoid frequent statewide queries. For large deployments switch from public Overpass to regional extracts. If a public service is unavailable, keep the previous generated bundle until refresh succeeds.
 
 ## Architecture and release boundary
 
-- `markets.json` associates balancing authorities with markets. Individual region files define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds seven regions and the national overview. `eia.py` serves shared hourly reports. `miso.py` and `spp.py` adapt public market reports with shared history in `market_data.py`. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/app.tsx` hosts the controls and the local import boundary.
+- `markets.json` associates balancing authorities with markets. Individual region files define bounds, state identifiers, nearby city labels, market anchors and time zone. `prepare.py` builds seven markets, two states and the national overview. `eia.py` serves shared hourly reports. `miso.py` and `spp.py` adapt public market reports with shared history in `market_data.py`. `server.py` contains the ERCOT adapter and allowlisted local server. `web/model.ts` handles market alignment, site projection and USD. `web/map.ts` renders GeoJSON with MapLibre GL. `web/scene/` adds the 3D view of a market with three.js and `web/globe/` the national globe. `scenes.json` sets the terrain frame and imagery detail of each. `web/app.tsx` hosts the controls and the local import boundary.
 - For national coverage, partition the geometry by region into versioned vector tiles. Keep market adapters separate from state boundaries, since a state can span multiple balancing authorities. Preserve IDs, source dates, units, publication times, DST-aware interval ends and revisions. The two market views use different time steps, labels and data sources. This build is not a national data service.
-- The hosted build uses a separate read-only handler with public infrastructure layers, operator and EIA observations and opt-in synthetic twins. It has no private meter route. To build that package, run `npm run build:hosted` after preparing all eight maps, then `python package_hosted.py`. This produces an ignored `.cache/public.zip` for a Lambda HTTP API mounted at /grid/map. Run the regular build again before starting the local viewer.
+- The hosted build uses a separate read-only handler with public infrastructure layers, operator and EIA observations and opt-in synthetic twins. It has no private meter route. To build that package, run `npm run build:hosted` after preparing all ten maps, then `python package_hosted.py`. This produces an ignored `.cache/public.zip` for a Lambda HTTP API mounted at /grid/map. Run the regular build again before starting the local viewer.
 
 ## License and credits
 
@@ -145,7 +202,6 @@ npm run build
 ```
 
 For interactive verification, check returned dates under Sources, replay a negative price interval where available, verify search and layer toggles, and drop a local scene. Check the network log for local GETs only during import. Verify the downloaded stage composes alongside its original campus and that the hour range is preserved.
-
 
 ## Metered site demo
 

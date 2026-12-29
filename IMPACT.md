@@ -21,7 +21,7 @@ The illustrative $100/MWh level is a configurable code constant, independent of 
 
 ## Reproduce the checks
 
-Run these from the repository root with the national inventory prepared. The following Python example downloads four fixed [IEM](https://mesonet.agron.iastate.edu/docs/nexrad_composites/) scans per date into the ignored cache. Keep bulk archives outside the public service. The live HTTP route continues to reject old timestamps.
+Run these from the repository root with the national inventory prepared. The following Python example downloads four fixed [NOAA MRMS](https://registry.opendata.aws/noaa-mrms-pds/) scans per date into the ignored cache. Keep bulk archives outside the public service. The live HTTP route continues to reject old timestamps.
 
 ```python
 from datetime import UTC, datetime
@@ -33,7 +33,7 @@ for day in (25, 26, 27):
     at = int(datetime(2026, 12, day, 18, tzinfo=UTC).timestamp())
     for offset in (-10, 0, 15, 30):
         stamp = at + 60 * offset
-        path = Path(".cache") / f"{stamp}.bin.gz"
+        path = Path(".cache") / f"{stamp}.mrms"
         if not path.exists():
             path.write_bytes(frame(stamp))
             sleep(1)
@@ -43,12 +43,12 @@ for day in (25, 26, 27):
 node --experimental-strip-types evaluate-impact.mjs radar 2026-12-25T18:00Z 2026-12-26T18:00Z 2026-12-27T18:00Z
 ```
 
-With the November 2026 inventory and three 18:00 UTC starts, compare the predicted footprint against subsequent ≥35 dBZ site observations. Persistence keeps the entire starting footprint fixed. Each site at each start counts separately.
+The results below were scored on the Iowa State N0R composite, the radar source before December 29, 2026. They have not been repeated on MRMS. With the November 2026 inventory and three 18:00 UTC starts, compare the predicted footprint against subsequent ≥35 dBZ site observations. Persistence keeps the entire starting footprint fixed. Each site at each start counts separately.
 
-| Lead | Observed | Predicted | Hits | False alarms | Misses | Persistence hits / predictions |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 15 min | 108 | 70 | 42 | 28 | 66 | 28 / 71 |
-| 30 min | 108 | 98 | 38 | 60 | 70 | 23 / 71 |
+| Lead   | Observed | Predicted | Hits | False alarms | Misses | Persistence hits / predictions |
+| ------ | -------: | --------: | ---: | -----------: | -----: | -----------------------------: |
+| 15 min |      108 |        70 |   42 |           28 |     66 |                        28 / 71 |
+| 30 min |      108 |        98 |   38 |           60 |     70 |                        23 / 71 |
 
 These small samples evaluate radar exposure only. Validation of lost MW needs metered plant production and an independently validated counterfactual. Balancing validation requires aligned system and dispatch data.
 

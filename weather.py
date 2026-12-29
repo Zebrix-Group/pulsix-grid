@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from hashlib import sha256
 from http.client import HTTPException
+from pathlib import Path
 from urllib.request import Request, urlopen
 
 import eia
@@ -168,15 +169,24 @@ def observations(kind, now, profile=None):
     sensors = profile["solar"] if profile else SOLAR
     bounds = profile["bounds"] if profile else ((-107, 25), (-93, 37))
 
+    # Replay needs a full day. States without hourly reports only show the latest.
+    hours = 3 if profile in STATES.values() else 26
+
     def batch(ids, index):
         # Space the METAR requests while bounding the overall wait.
         time.sleep(index * 1.55)
         url = (
             "https://aviationweather.gov/api/data/metar?ids="
             + ",".join(ids)
-            + "&format=json&hours=26"
+            + f"&format=json&hours={hours}"
         )
-        return reports(json.loads(read(url)), now, airports, bounds)
+        try:
+            data = read(url)
+        except ERRORS:
+            # The station service drops occasional requests. Ask once more.
+            time.sleep(0.5)
+            data = read(url)
+        return reports(json.loads(data), now, airports, bounds)
 
     def radiation(site):
         year = datetime.fromtimestamp(now, UTC).year
@@ -252,7 +262,8 @@ def alerts(doc, now):
     return {"alerts": events, "updated": instant(doc["updated"])}
 
 
-CONUS = ((-125, 24), (-66, 50))
+# The 50 states, east of 180°.
+UNITED_STATES = ((-180, 18), (-66, 72))
 NATIONAL_SOLAR = [
     "WA_Spokane_17_SSW",
     "OR_Corvallis_10_SSW",
@@ -282,6 +293,11 @@ NATIONAL_SOLAR = [
     "NY_Ithaca_13_E",
     "MA_Blue_Hill_0_W",
     "ME_Old_Town_2_W",
+    "AK_Fairbanks_11_NE",
+    "AK_Kenai_29_ENE",
+    "AK_Sitka_1_NE",
+    "AK_Bethel_87_WNW",
+    "HI_Hilo_5_S",
 ]
 
 
@@ -296,7 +312,8 @@ def national_stations(now):
     for row in csv.DictReader(raw.decode().splitlines()):
         try:
             code = row["station_id"]
-            if not re.fullmatch("K[A-Z0-9]{3}", code):
+            # Alaska uses PA, PF, PO and PP. Hawaii uses PH.
+            if not re.fullmatch("(K[A-Z0-9]|P[AFHOP])[A-Z0-9]{2}", code):
                 continue
             lon, lat = float(row["longitude"]), float(row["latitude"])
             stamp = instant(row["observation_time"]) // 1000
@@ -308,7 +325,7 @@ def national_stations(now):
                 "temp": float(row["temp_c"]) if row["temp_c"] else None,
                 "wspd": float(row["wind_speed_kt"]) if row["wind_speed_kt"] else None,
             }
-            if not reports([report], now, [code], CONUS):
+            if not reports([report], now, [code], UNITED_STATES):
                 continue
             key = (math.floor(lon), math.floor(lat))
             if key not in cells or cells[key]["obsTime"] < stamp:
@@ -317,7 +334,7 @@ def national_stations(now):
             continue
     if not cells:
         raise ValueError("No METAR observations")
-    stations = reports(cells.values(), now, {r["icaoId"] for r in cells.values()}, CONUS)
+    stations = reports(cells.values(), now, {r["icaoId"] for r in cells.values()}, UNITED_STATES)
     return {"stations": stations, "expected": len(stations)}
 
 
@@ -325,7 +342,7 @@ def load(kind, now):
     region, _, kind = kind.rpartition("/")
     if region == "national":
         if kind == "storms":
-            states = "AL,AZ,AR,CA,CO,CT,DE,DC,FL,GA,ID,IL,IN,IA,KS,KY,LA,ME,MD,MA,MI,MN,MS,MO,MT,NE,NV,NH,NJ,NM,NY,NC,ND,OH,OK,OR,PA,RI,SC,SD,TN,TX,UT,VT,VA,WA,WV,WI,WY"
+            states = "AL,AZ,AR,CA,CO,CT,DE,DC,FL,GA,ID,IL,IN,IA,KS,KY,LA,ME,MD,MA,MI,MN,MS,MO,MT,NE,NV,NH,NJ,NM,NY,NC,ND,OH,OK,OR,PA,RI,SC,SD,TN,TX,UT,VT,VA,WA,WV,WI,WY,AK,HI"
             return alerts(
                 json.loads(
                     read("https://api.weather.gov/alerts/active?area=" + states, limit=16_000_000)
@@ -335,10 +352,10 @@ def load(kind, now):
         if kind == "stations":
             return national_stations(now)
         return observations(
-            "solar", now, {"bounds": CONUS, "airports": [], "solar": NATIONAL_SOLAR}
+            "solar", now, {"bounds": UNITED_STATES, "airports": [], "solar": NATIONAL_SOLAR}
         )
     adapter = REGIONS.get(region)
-    profile = adapter.PROFILE if adapter else None
+    profile = adapter.PROFILE if adapter else STATES.get(region)
     if kind == "forecast":
         return outlook(now, read, ERRORS, adapter)
     if kind == "storms":
@@ -350,7 +367,18 @@ def load(kind, now):
 TTL = {"forecast": 900, "stations": 300, "solar": 1800, "storms": 120}
 REGIONS = {"miso": miso, "spp": spp, **eia.ADAPTERS}
 TTL.update({region + "/" + key: ttl for region in REGIONS for key, ttl in TTL.items()})
-TTL.update({"national/" + key: TTL[key] for key in ("stations", "storms", "solar")})
+STATES = {
+    region: json.loads(Path(__file__).with_name(region + ".json").read_bytes())
+    for region in eia.STATES
+}
+# There is no hourly demand to pair with a weather outlook for these.
+TTL.update(
+    {
+        f"{region}/{key}": TTL[key]
+        for region in ("national", *STATES)
+        for key in ("stations", "storms", "solar")
+    }
+)
 paths = {"api/weather/" + k: k for k in TTL}
 
 

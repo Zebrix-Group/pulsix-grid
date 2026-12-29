@@ -5,17 +5,35 @@ import pjm from "../pjm.json" with { type: "json" };
 import caiso from "../caiso.json" with { type: "json" };
 import nyiso from "../nyiso.json" with { type: "json" };
 import isone from "../isone.json" with { type: "json" };
+import alaska from "../alaska.json" with { type: "json" };
+import hawaii from "../hawaii.json" with { type: "json" };
 import markets from "../markets.json" with { type: "json" };
 
 export { markets };
 export type ISO = keyof typeof markets;
 export const ids = Object.keys(markets) as ISO[];
-const profiles = { texas, miso, spp, pjm, caiso, nyiso, isone };
+/** States with maps and weather but no hourly reports or market prices. */
+export const states = {
+  alaska: { label: "Alaska" },
+  hawaii: { label: "Hawaii" },
+};
+export type State = keyof typeof states;
+const profiles = {
+  texas,
+  miso,
+  spp,
+  pjm,
+  caiso,
+  nyiso,
+  isone,
+  alaska,
+  hawaii,
+};
 export function parseRegion(value: string | null) {
   return value === "national"
     ? value
-    : value && Object.hasOwn(markets, value)
-      ? (value as ISO)
+    : value && (Object.hasOwn(markets, value) || Object.hasOwn(states, value))
+      ? (value as ISO | State)
       : "texas";
 }
 // A full page transition keeps feed, replay, WebGL and local imports isolated.
@@ -27,7 +45,10 @@ export const region = parseRegion(
 export const isMiso = region === "miso";
 export const isSpp = region === "spp";
 export const regional = region !== "texas";
-export const hourly = ["pjm", "nyiso", "isone", "caiso"].includes(region);
+/** No operator reports for this place, so there is nothing to poll or replay. */
+export const unreported = Object.hasOwn(states, region);
+export const hourly =
+  unreported || ["pjm", "nyiso", "isone", "caiso"].includes(region);
 export const profile = profiles[region === "national" ? "texas" : region];
 export const stateCount =
   "states" in profile ? Object.keys(profile.states).length : 1;
@@ -50,6 +71,13 @@ export function gridHref(
     params.set("embed", "1");
   else params.delete("embed");
   return params.size ? base + "?" + params.toString() : base;
+}
+
+/** The national page opens on the globe. Embedded frames stay light unless asked. */
+export function opensGlobe(search: string) {
+  const params = new URLSearchParams(search),
+    view = params.get("view");
+  return view === "3d" || (view !== "flat" && params.get("embed") !== "1");
 }
 
 export function switchRegion(value: string, carbonEnd?: number) {

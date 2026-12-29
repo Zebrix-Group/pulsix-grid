@@ -148,7 +148,7 @@ def public_path(path):
         return CACHE / (path.split("/")[-1] + ".gz")
     if path == "/brand.png":
         return CACHE / "brand.png"
-    if re.fullmatch(r"/assets/[A-Za-z0-9_-]+[.](css|js|woff2|svg|png)", path):
+    if re.fullmatch(r"/assets/[A-Za-z0-9_-]+[.](css|js|woff2|svg|png|bin|json)", path):
         return ROOT / "dist" / path[1:]
     return None
 
@@ -240,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
-        if path[1:] in eia.MAPS or path[1:].startswith(radar.PREFIX):
+        if path[1:] in eia.MAPS:
             self.send_header("Content-Encoding", "gzip")
         self.send_header(
             "Content-Security-Policy",

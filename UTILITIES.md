@@ -4,6 +4,16 @@ Open [Utilities](https://pulsixenergy.ai/grid/map/?region=national&utilities=1) 
 
 Select **Rates, incentives & assets** for a shareable profile, for example [Austin Energy](https://pulsixenergy.ai/grid/map/?utility=1015-TX&region=texas). On small screens reopen Layers after the map zooms. Gold rings identify plants associated with the selected utility in the annual inventory. They use a separate layer independent of technology and market filters. A single plant can have several operators or owners at the generator level.
 
+On the [globe](README.md#see-the-grid-in-3d) each utility gets a column at the middle of its reporting counties. When **Map coverage** shows service areas, it stands at the middle of its area instead. Alaska and Hawaii are included. Search or filter to narrow them. A utility that did not report the chosen measure has no column.
+
+| Column height      | 2025 report                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Electricity        | Bundled, delivery and short-form MWh. A delivery company and the retailers it serves can report the same electricity, so do not add columns together.   |
+| Customers          | Customer counts from the same rows, with the same overlap.                                                                                              |
+| Home price         | Residential revenue divided by kWh for utilities that sell both power and delivery. This is an average, not a rate offer.                               |
+| Time without power | Average interruption time per customer (SAIDI), all events. Utilities use the IEEE or another standard, so compare with care. Columns stop at 31 hours. |
+| Customer solar     | Net-metered solar capacity.                                                                                                                             |
+
 ## National coverage
 
 The December 28, 2026 build adds the following sources to the 50-state and DC directory. A profile belongs to one state. An EIA utility ID can appear in several states.

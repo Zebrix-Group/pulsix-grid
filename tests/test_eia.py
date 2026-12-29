@@ -109,3 +109,40 @@ def test_public_maps_and_approved_report_routes(monkeypatch):
         assert api(invalid)["statusCode"] == 404
     monkeypatch.setitem(eia.ROUTES, "api/national", lambda: {"areas": {}})
     assert json.loads(base64.b64decode(api("national")["body"])) == {"areas": {}}
+
+
+def test_output_keeps_gaps_and_ends_when_most_areas_report(monkeypatch):
+    ends = {T - H: 40, T: 50}
+    seven = {("PJM", "NG"): ends, ("PJM", "SUN"): {T - H: 5}, ("PJM", "SNB"): {T - H: -9}}
+    seven |= {("US48", "NG"): ends, ("PJM", "BAT"): {T - H: -7, T: 3}}
+    rest = {(code, "WAT"): {T - H: 1.6} for code in ("BPAT", "TVA")}
+    monkeypatch.setattr(eia.time, "time", lambda: T / 1000)
+    monkeypatch.setattr(eia.generation, "read", lambda: (seven, T, False))
+    monkeypatch.setattr(eia.neighbors, "read", lambda: (rest, T, False))
+    day = eia.output()
+    # Only one of three areas has the last hour.
+    assert day["hours"] == [T - H] and not day["error"]
+    assert day["areas"]["PJM"] == {"BAT": [0], "NG": [40], "SUN": [5]}
+    assert day["areas"]["BPAT"] == {"WAT": [2]}
+    assert "US48" not in day["areas"]
+    # The seven markets still stand when the others fail.
+    monkeypatch.setattr(eia.neighbors, "read", lambda: ({}, 0, True))
+    day = eia.output()
+    assert day["error"] and day["hours"] == [T - H, T]
+    assert day["areas"]["PJM"]["SUN"] == [5, None]
+
+
+def test_neighbors_read_every_page(monkeypatch):
+    calls = []
+
+    def source(url, *_args, **_kwargs):
+        calls.append(url)
+        n = 5000 if "offset=0" in url else 10
+        row = {**reading("TVA", "4"), "fueltype": "NUC"}
+        return json.dumps({"response": {"total": "5010", "data": [row] * n}}).encode()
+
+    monkeypatch.setattr(eia, "download", source)
+    data, _, error = eia.Report(True, neighbors=True).read()
+    assert not error and data == {("TVA", "NUC"): {T: 4}}
+    assert len(calls) == 2 and "offset=5000" in calls[1]
+    assert not set(eia.NEIGHBORS) & set(eia.CODES)

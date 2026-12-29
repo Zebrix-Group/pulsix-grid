@@ -54,12 +54,15 @@ def notices():
         "OpenStreetMap contributors · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
         "Source: ERCOT public data. Terms of Use https://www.ercot.com/help/terms",
         "US EIA Hourly Electric Grid Monitor https://www.eia.gov/electricity/930-content/about.html, US Census Bureau, Natural Earth",
+        "AWS Terrain Tiles by Mapzen. USGS 3DEP, SRTM and GMTED2010, NOAA ETOPO1. https://registry.opendata.aws/terrain-tiles/",
+        "Overture Maps Foundation, overturemaps.org. Infrastructure and buildings from OpenStreetMap contributors, Microsoft, Google and others · ODbL 1.0",
+        "© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 https://esa-worldcover.org/en/data-access",
         "CAISO OASIS https://oasis.caiso.com/ · NYISO https://oasis.nyiso.com/ · ISO New England https://www.iso-ne.com/isoexpress/",
         "SPP Marketplace reports https://portal.spp.org/",
         "MISO public data https://www.misoenergy.org/markets-and-operations/rtdataapis/",
         "NOAA/NWS Aviation Weather Center METAR and NWS alerts and grid forecasts. https://www.weather.gov/disclaimer",
         "NOAA NCEI USCRN solar radiation. Diamond et al. (2013). https://www.ncei.noaa.gov/access/crn/products.html",
-        "Iowa Environmental Mesonet, Iowa State University · NEXRAD N0R https://mesonet.agron.iastate.edu/docs/nexrad_composites/",
+        "NOAA/NSSL Multi-Radar Multi-Sensor reflectivity. https://registry.opendata.aws/noaa-mrms-pds/",
     ]
     for folder, entry in json.loads(Path("package-lock.json").read_text())["packages"].items():
         if not folder or entry.get("dev"):
@@ -94,7 +97,7 @@ def build():
             "market_reports.py",
             "eia.py",
             "markets.json",
-            *(name + ".json" for name in eia.HOURLY),
+            *(name + ".json" for name in (*eia.HOURLY, *eia.STATES)),
             "spp.py",
             "spp.json",
             "miso.py",
@@ -131,6 +134,10 @@ def build():
             if len(payload) > 4_200_000 or not json.loads(gzip.decompress(payload)).get("byId"):
                 raise ValueError(f"Check {name}")
             z.writestr(f"dist/data/{name}.json.gz", payload)
+        fuels = Path(".cache/plant-fuels.json.gz").read_bytes()
+        if len(fuels) > 4_200_000 or not json.loads(gzip.decompress(fuels)).get("plants"):
+            raise ValueError("Run plant_fuels.py")
+        z.writestr("dist/data/plant-fuels.json.gz", fuels)
         profiles = json.loads(gzip.decompress(utilities))["profiles"]
         for state in eia.AREA_FILES:
             name = f"utility-areas-{state}.json.gz"
@@ -155,7 +162,7 @@ def build():
         if len(overview) > 4_200_000:
             raise ValueError("Reduce overview size")
         z.writestr("dist/data/national.json.gz", overview)
-        for region in eia.MARKETS:
+        for region in (*eia.MARKETS, *eia.STATES):
             with gzip.open(f".cache/{region}.json.gz") as src:
                 for name, blob in chunks(json.load(src), region).items():
                     z.writestr("dist/data/" + name + ".gz", blob)

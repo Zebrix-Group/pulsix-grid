@@ -9,6 +9,24 @@
 3. Select the arrow beside a market or a market label on the map to explore its regional layers. Choose **National** in the header to return. Region changes reload the page and clear local imports.
 4. **National** in the market list restores all market and other plants, the high-voltage layer and the map extent. **Latest** returns the slider to the most recent report.
 
+The map opens on a [globe](README.md#see-the-grid-in-3d). Press **3D** to switch to the [flat map](http://127.0.0.1:4178/?region=national&view=flat) and back. The market, radar, weather and utility controls work on both. Pages embedded with `embed=1` open flat unless the link has `view=3d`.
+
+## Estimated plant output
+
+Press **Estimated output** on the globe or open it [directly](http://127.0.0.1:4178/?region=national&view=3d&output=1). Columns take the color of each plant's main fuel. Their height is an estimated average MW for the hour and their width still shows size. EIA publishes generation by fuel about a day after demand, so the timeline moves to the latest full day of reports. Demand, sunlight and output then share the same hour.
+
+No public source reports each plant every hour. The estimate shares what is reported:
+
+1. Read hourly generation by fuel for about 60 balancing authorities from [EIA-930](https://www.eia.gov/electricity/930-content/about.html). This covers the seven markets and most of the Southeast and West.
+2. Add up nameplate MW by fuel for the plants in each authority, using [EIA-860M](https://www.eia.gov/electricity/data/eia860m/) units in service or on standby. `plant_fuels.py` builds this from the [PUDL](https://docs.catalyst.coop/pudl/) copy, which can be a month older than the map's inventory.
+3. Give each plant its share by size, never above nameplate. Every gas plant in an authority therefore runs at the same percentage. Real plants differ widely, and one may be off while its neighbor is full.
+
+- A plant with no report for its fuel has no column. It is never drawn at zero. EIA-930 does not cover Alaska or Hawaii, so none of their plants have an estimate. On December 28, 2026 the estimate covered 96% of mapped MW in the Lower 48. Most of the rest is in the new western SPP area, whose plants still carry older authority codes.
+- Storage sits flat while its authority's storage is charging as a whole. Solar and wind reported with their batteries count as solar and wind.
+- Where an authority has no pumped storage report, those plants share its hydro report.
+- A category that reports over 1.2 times its plants' nameplate covers something else and is left out. In California, "other" includes batteries.
+- `GET /api/output` returns `hours` and MW by authority and fuel, with `null` for a missing report. The day ends at the last hour that 80% of authorities have reported. Areas outside the seven markets are cached for 15 minutes and take two or three EIA requests, so set `EIA_API_KEY` for regular use.
+
 ## Radar and weather
 
 Select **Radar** to switch the timeline from hourly demand to five-minute radar scans. Choose **All plants** for geographic context or **Solar exposure** to explore sites near strong returns and possible arrivals through 30 minutes after the latest scan. See [weather sources, playback and limitations](WEATHER.md). The national **Weather** controls can also show station measurements and NWS alerts with either timeline.
@@ -28,9 +46,9 @@ This is a Pulsix estimate of **direct fossil CO₂ per kWh generated**. We use t
 
 ## Data and limits
 
-- The [EIA Hourly Electric Grid Monitor](https://www.eia.gov/electricity/930-content/about.html) supplies UTC hour-ending observations. Average MW equals MWh divided by the one-hour interval. The national series uses US48 directly. The seven regional series use [balancing authority codes](markets.json). SPP requires both SWPP and SWPW for each hour. National demand includes loads outside these seven markets. The view excludes Alaska, Hawaii and U.S. territories.
+- The [EIA Hourly Electric Grid Monitor](https://www.eia.gov/electricity/930-content/about.html) supplies UTC hour-ending observations. Average MW equals MWh divided by the one-hour interval. The national series uses US48 directly. The seven regional series use [balancing authority codes](markets.json). SPP requires both SWPP and SWPW for each hour. National demand includes loads outside these seven markets. Hourly demand and fuel mix exclude Alaska and Hawaii. The map shows their plants, which belong to no market here, along with their lines, weather and radar. U.S. territories are left out.
 - Plant colors follow the [EIA-860M](https://www.eia.gov/electricity/data/eia860m/) balancing authority field. The overview groups operating units by plant ID once. Gray indicates another or unassigned authority. ERCOT’s detailed Texas map retains statewide plant coverage. New western SPP membership may lag the inventory.
-- [OpenStreetMap](https://www.openstreetmap.org/copyright) transmission ways are deduplicated by object ID, simplified for the overview and shown at 230 kV and above. The transmission switch is independent of market selection. Geographic proximity cannot establish operator responsibility, electrical connectivity, flow or outages. The overview uses schematic market labels. Individual maps add the full mapped voltage range, substations and greater geographic detail across whole states.
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) transmission ways are deduplicated by object ID, simplified for the overview and shown at 230 kV and above. Alaska and Hawaii are shown at 50 kV and above, because most of their bulk lines run at 57 to 138 kV. The transmission switch is independent of market selection. Geographic proximity cannot establish operator responsibility, electrical connectivity, flow or outages. The overview uses schematic market labels. Individual maps add the full mapped voltage range, substations and greater geographic detail across whole states.
 - PJM, CAISO, NYISO and ISO-NE use hourly EIA demand, net generation, interchange, wind, solar and available day-ahead demand forecasts. Regional timestamps follow Eastern or Pacific time. Generation can lag demand by a day. Replay only pairs exact hours. NWS point weather and the experimental storm indicator run independently. See [direct market reports](DIRECT.md) for pricing locations, reserve products and local account requirements. Direct renewable forecasts remain out of scope for these four markets. [PJM website rules](https://www.pjm.com/markets-and-operations/etools/pjm-website) prohibit scraping Data Miner feeds from its website. Review redistribution rights before adding any direct operator feed.
 - ERCOT, MISO and SPP retain their operator-specific dashboards. Readings may differ from the national comparison because of source, cadence and reporting boundaries. Demo meters are synthetic and independent of the market timeline.
 
