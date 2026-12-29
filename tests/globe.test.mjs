@@ -6,6 +6,15 @@ import {
   project,
   sheet,
 } from "../web/globe/projection.ts";
+import {
+  camera,
+  loop,
+  meteor,
+  pole,
+  sky,
+  stride,
+  turn,
+} from "../web/globe/space.ts";
 import { prism, sunward } from "../web/globe/layers.ts";
 import {
   energy,
@@ -154,4 +163,34 @@ test("plant columns follow the filters, except for a chosen utility's own", () =
     owned.map((c) => c.color),
     ["#5d7672", "#ffbc4c"],
   );
+});
+
+test("the sky follows the camera, turns about its band and repeats", () => {
+  const dot = (a, b) => a.reduce((n, v, i) => n + v * b[i], 0);
+  const eye = camera({ lng: -96, lat: 35, pitch: 44, bearing: 30 });
+  for (const v of Object.values(eye)) near([dot(v, v)], [1]);
+  near([dot(eye.right, eye.up)], [0]);
+  near([dot(eye.up, eye.forward)], [0]);
+  // Looking straight down at 0, 0 the view points into the globe.
+  const down = camera({ lng: 0, lat: 0, pitch: 0, bearing: 0 });
+  near([down.forward[2]], [-1]);
+  near([down.right[0]], [1]);
+  near([down.up[1]], [1]);
+  near(turn(pole, 1), pole);
+  const a = sky(20, 20, 5);
+  assert.deepEqual(a, sky(20, 20, 5));
+  assert.equal(a.length, 45 * stride);
+  assert.ok(a.every(Number.isFinite));
+});
+
+test("shooting stars are brief, fall, and loop", () => {
+  let seen = 0;
+  for (let t = 0; t < loop; t += 0.05) {
+    const m = meteor(t);
+    if (!m) continue;
+    seen++;
+    assert.ok(m.step[1] < 0 && m.strength >= 0 && m.strength <= 1);
+    assert.equal(!!meteor(t + loop * 3 + 1e-9), true);
+  }
+  assert.ok(seen * 0.05 > 10 && seen * 0.05 < loop / 4);
 });

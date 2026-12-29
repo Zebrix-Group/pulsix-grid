@@ -35,6 +35,7 @@
 
 - **One settings file.** `scenes.json` holds the terrain frame, imagery zoom and close-up budget of each market. The builders and the viewer read the same numbers.
 - **Globe.** MapLibre's globe projection carries the national map. `web/globe/projection.ts` places columns, radar and night on it, and keeps heights continuous while the globe flattens near zoom 12. It is the default national view. `view=flat` and embedded frames open the flat map.
+- **Sky** is a second small canvas behind the map, so it can move without redrawing the map. It turns with the camera, runs at half rate, rests when zoomed in and holds still under reduced motion. It is not a star chart.
 - **Plants** are one instanced draw. Heights are proportional to MW, so small plants stay dots.
 - **Utilities** stand at the middle of their reporting counties because EIA-861 gives counties, not addresses. Those without reported MWh get no column. No arcs join a utility to its plants, since ownership is not power flow.
 - **Radar** lifts by echo strength in pixels, not metres, because reflectivity has no single altitude. Market views show only the latest scan and fade it near the ground.
@@ -50,6 +51,7 @@
 | `web/globe/projection.ts`     | Shader and screen placement on the globe                |
 | `web/globe/layers.ts`         | Column and night layers                                 |
 | `web/globe/columns.ts`        | Column sizes and utility positions (pure)               |
+| `web/globe/space.ts`          | Decorative animated sky                                 |
 | `web/globe/Globe.tsx`         | Enable and disable the globe, stops, key                |
 | `web/scene/sun.ts`            | Sun position and daylight (pure)                        |
 | `web/scene/terrain.ts`        | Elevation grid, sampling, MapLibre protocol             |

@@ -15,6 +15,7 @@ import {
 import type { Utilities } from "../Utilities.tsx";
 import { ColumnLayer, NightLayer } from "./layers.ts";
 import { energy, owners, plantColumns, utilityColumns } from "./columns.ts";
+import { openSpace } from "./space.ts";
 import { sun } from "../scene/sun.ts";
 import scenes from "../../scenes.json" with { type: "json" };
 import "../scene/scene.css";
@@ -123,6 +124,7 @@ export function Globe({
     const added: string[] = [];
     let stopped = false;
     box.classList.add("globe");
+    const closeSpace = openSpace(map, calm());
     map.setProjection({ type: "globe" });
     map.setSky({
       "atmosphere-blend": [
@@ -164,6 +166,7 @@ export function Globe({
     })();
     return () => {
       stopped = true;
+      closeSpace();
       box.classList.remove("globe");
       for (const id of added) maplibregl.removeProtocol(id);
       if (!map.style) return;
@@ -301,6 +304,7 @@ export function Globe({
                   : `Column height is ${solar ? "solar " : ""}nameplate MW, colored by market.`}{" "}
               Lines are 230 kV and above, with no live flow shown. The dark side
               is in night. Raised radar shows echo strength, not storm altitude.
+              Stars and shooting stars are decoration.
             </p>
           </>
         )}
