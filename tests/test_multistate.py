@@ -67,6 +67,7 @@ def test_publisher_names_and_truncation(tmp_path, monkeypatch):
     area.build("xx", folder, profiles, [{"geometry": shape}])
     monkeypatch.setattr(area, "ALASKA_PLACES", {})
     monkeypatch.setattr(area, "CITY_CHECKS", {})
+    monkeypatch.setattr(area.publishers, "PROVIDERS", {})
     (folder / "ak-places.txt").write_text("USPS")
     profiles.update({f"99-{i}": {"state": str(i), "territory": shape} for i in range(10, 59)})
     profiles["22-XX"] = {"state": "XX", "id": 22, "counties": [0]}

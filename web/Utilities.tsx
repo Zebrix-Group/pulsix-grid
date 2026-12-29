@@ -11,6 +11,10 @@ import {
   programs,
   areaSources,
   archiveSource,
+  territorySource,
+  sourcesFor,
+  inSource,
+  areaNote,
   areaMode,
   areaStates,
   hasArea,
@@ -21,20 +25,48 @@ import {
 import "./utilities.css";
 import { Offers, Tariffs, Wires } from "./UtilityRecords.tsx";
 import { offers, serviceMaps, stateMaps } from "./utilityEvidence.ts";
-function territorySource(code: string, p: Profile) {
-  if (p.archiveName) return archiveSource;
-  return areaSources[code.slice(-2).toLowerCase()];
+function resources(p: Profile): string[][] {
+  const links: string[][] = [];
+  if (p.state === "NY")
+    links.push([
+      "NYSERDA · Monthly county energy use",
+      "https://data.ny.gov/Energy-Environment/Utility-Energy-Registry-Monthly-County-Energy-Use-/46pe-aat9",
+    ]);
+  if (p.state === "CA")
+    links.push([
+      "California MIDAS · Time-varying rates and alerts",
+      "https://www.energy.ca.gov/proceedings/market-informed-demand-automation-server-midas",
+    ]);
+  if (p.id === 1738)
+    links.push([
+      "BPA · Five-minute balancing area load and generation",
+      "https://transmission.bpa.gov/business/operations/wind/baltwg3.aspx",
+    ]);
+  if (p.id === 4110)
+    links.push([
+      "ComEd · Hourly Pricing API",
+      "https://hourlypricing.comed.com/hp-api/",
+    ]);
+  if (p.id === 4226)
+    links.push([
+      "Con Edison · Hosting capacity",
+      "https://www.coned.com/en/business-partners/hosting-capacity",
+    ]);
+  if (p.id === 14328)
+    links.push([
+      "PG&E · Grid Resource Integration Portal",
+      "https://www.pge.com/en/about/doing-business-with-pge/interconnections/distributed-resource-planning-data-and-maps.html",
+    ]);
+  return links;
 }
 function AreaCredits({ mode }: { mode: string }) {
-  const tags = (mode === "us" ? areaStates : [mode])
-    .filter((k) => areaSources[k].url !== archiveSource.url)
-    .map((k) => (
-      <div key={k}>
-        <a href={areaSources[k].url} target="_blank" rel="noreferrer">
-          {areaSources[k].name} ↗
-        </a>
-      </div>
-    ));
+  const tags = sourcesFor(mode).map(({ url, name }) => (
+    <div key={url}>
+      <a href={url} target="_blank" rel="noreferrer">
+        {name} ↗
+      </a>
+    </div>
+  ));
   return (
     <details className="utility-credits">
       <summary>Boundary sources & limitations</summary>
@@ -44,8 +76,8 @@ function AreaCredits({ mode }: { mode: string }) {
       </a>
       <span>
         Archived polygons are historical estimates. The 2022 records predate
-        some mergers and may use Census place boundaries. State and city sources
-        take priority.
+        some mergers and may use Census place boundaries. Agency and utility
+        maps take priority.
       </span>
       <span>
         Adapted for display. Downloaded Dec 28, 2026. Source dates vary. Verify
@@ -172,8 +204,7 @@ export function useUtilities(
             (k) =>
               !overview ||
               (hasArea(data.profiles[k], atlas) &&
-                (!scope ||
-                  (scope === "archive") === !!data.profiles[k].archiveName)),
+                inSource(data.profiles[k], scope)),
           )
         : [],
     [data, q, state, market, county, enabled, overview, atlas, scope],
@@ -421,7 +452,7 @@ export function useUtilities(
               <>
                 <small>
                   {picked.territory || picked.territoryFile
-                    ? territorySource(selected, picked).label
+                    ? territorySource(picked).label
                     : picked.referencePlace
                       ? "Community reference"
                       : "Reporting counties · 2025"}
@@ -439,11 +470,11 @@ export function useUtilities(
                   <span>
                     {!waiting && "Blue outline · "}
                     <a
-                      href={territorySource(selected, picked).url}
+                      href={territorySource(picked).url}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      {territorySource(selected, picked).name}
+                      {territorySource(picked).name}
                     </a>
                     . Service exceptions apply.
                   </span>
@@ -453,6 +484,7 @@ export function useUtilities(
                     service by address.
                   </span>
                 )}
+                {areaNote(picked) && <span>{areaNote(picked)}</span>}
                 {picked.archiveName && (
                   <span>
                     Archive label · {picked.archiveName}. Check current service
@@ -568,7 +600,10 @@ export function useUtilities(
                       }}
                     >
                       <option value="">All boundary sources</option>
-                      <option value="local">State & city sources</option>
+                      <option value="local">Agency & utility maps</option>
+                      <option value="certificate">
+                        Certificate maps · AK, KS, MS
+                      </option>
                       <option value="archive">
                         Historical estimates · 2022
                       </option>
@@ -922,6 +957,22 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
             <p>No matched 2025 program rows. Other offers may exist.</p>
           )}
         </section>
+        {resources(p).length > 0 && (
+          <section>
+            <h2>Public data</h2>
+            <p>
+              Explore the publisher’s data and usage terms. These links open
+              external sites.
+            </p>
+            {resources(p).map(([title, url]) => (
+              <p key={url}>
+                <a target="_blank" rel="noreferrer" href={url}>
+                  {title} ↗
+                </a>
+              </p>
+            ))}
+          </section>
+        )}
         <section>
           <h2>Reliability</h2>
           <p>
@@ -958,6 +1009,7 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
               with the utility.
             </p>
           )}
+          {areaNote(p) && <p>{areaNote(p)}</p>}
           {p.archiveName && (
             <p>
               2022 archive · {p.archiveName}. Historical reference only. This
@@ -1008,11 +1060,9 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
           )}
           {p.territory || p.territoryFile ? (
             <p>
-              {territorySource(k, p).label} ·{" "}
-              <a href={territorySource(k, p).url}>
-                {territorySource(k, p).name}
-              </a>
-              . Geographic reference only. Individual service exceptions can
+              {territorySource(p).label} ·{" "}
+              <a href={territorySource(p).url}>{territorySource(p).name}</a>.
+              Geographic reference only. Individual service exceptions can
               apply.
             </p>
           ) : (
