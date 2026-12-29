@@ -1600,7 +1600,7 @@ function GridApp() {
           >
             © OpenStreetMap contributors · ODbL
           </a>{" "}
-          · EIA · Census · Natural Earth {scene && "· AWS Terrain Tiles"}{" "}
+          · EIA · Census · Natural Earth {scene && "· AWS Terrain Tiles · Overture Maps · ESA WorldCover"}{" "}
           {regional && `· ${stateCount} states`}
         </div>
       </main>

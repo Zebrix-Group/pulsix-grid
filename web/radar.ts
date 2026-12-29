@@ -1,12 +1,12 @@
 import type { Grid } from "./model.ts";
+import type { Echo } from "./radarScan.ts";
 
-// IEM 4326 world file: pixel (0,0) centered on 126°W 50°N, 0.01° spacing.
-// Preserve the strongest return in each 4×4 block (roughly 3–4 km).
+// The strongest return in each 0.04° cell (roughly 3–4 km) from 126°W 50°N.
 export const width = 1500,
   height = 650,
   step = 300000;
-export const strong = 14; // N0R palette: 0 missing, 1 = -30, each step +5 dBZ
-export type Frame = { at: number; cells: Uint8Array };
+export const strong = 14; // 0 is missing, 1 is -30 dBZ, each step adds 5 dBZ
+export type Frame = { at: number; cells: Uint8Array; echo?: Echo };
 export type Farm = {
   ref: string;
   name: string;
@@ -17,17 +17,6 @@ export type Farm = {
   index: number;
 };
 export type Hit = Farm & { minutes: number; day: boolean; origin: number };
-export function pool(raw: Uint8Array) {
-  if (raw.length !== width * height * 16) throw Error("Invalid radar size");
-  const cells = new Uint8Array(width * height);
-  for (let i = 0; i < raw.length; i += 4) {
-    const j = Math.floor(i / (width * 16)) * width + ((i / 4) % width);
-    const peak = Math.max(raw[i], raw[i + 1], raw[i + 2], raw[i + 3]);
-    if (peak > 22) throw Error("Unknown reflectivity bin");
-    if (peak > cells[j]) cells[j] = peak;
-  }
-  return cells;
-}
 export function farms(grid: Grid) {
   const sites: Farm[] = [];
   for (const { geometry, properties: p } of grid.layers.plants) {
@@ -39,8 +28,8 @@ export function farms(grid: Grid) {
     )
       continue;
     const [lon, lat] = geometry.coordinates;
-    const x = Math.floor((lon + 126.005) * 25),
-      y = Math.floor((50.005 - lat) * 25);
+    const x = Math.floor((lon + 126) * 25),
+      y = Math.floor((50 - lat) * 25);
     if (x >= 0 && x < width && y >= 0 && y < height)
       sites.push({
         name: p.name,

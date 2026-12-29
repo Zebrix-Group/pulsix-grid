@@ -50,11 +50,11 @@ const line = (ref, kv, coordinates) => ({
 });
 
 test("structure size follows voltage and unknown voltage stays small", () => {
-  assert.equal(spec(345).lattice, true);
+  assert.equal(spec(345).form, "lattice");
   assert.ok(spec(345).height > spec(138).height);
   assert.ok(spec(138).height > spec(69).height);
   assert.deepEqual(spec(null), spec(12));
-  assert.equal(spec(undefined).lattice, false);
+  assert.equal(spec(undefined).form, "steel");
 });
 
 test("nearby structures use mapped vertices once, facing along the line", () => {

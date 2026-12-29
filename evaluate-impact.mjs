@@ -1,28 +1,26 @@
 /** Score saved public observations offline. See IMPACT.md for file formats. */
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
-import { farms, outlook, pool, strong, step } from "./web/radar.ts";
+import { farms, outlook, strong, step } from "./web/radar.ts";
+import { decode } from "./web/radarScan.ts";
 import { priceMarkets, priceTrend, threshold } from "./web/impact.ts";
 
 const [kind, ...args] = process.argv.slice(2);
-function compareRadar(instant, sites) {
+async function compareRadar(instant, sites) {
   const at = Date.parse(instant);
   if (!instant.endsWith("Z") || !Number.isFinite(at) || at % step)
     throw Error("Use a five-minute UTC timestamp");
-  const frame = (minutes) => {
+  const frame = async (minutes) => {
     const t = at + minutes * 60000;
-    const bytes = gunzipSync(readFileSync(".cache/" + t / 1000 + ".bin.gz"), {
-      maxOutputLength: 15600000,
-    });
-    const cells = pool(bytes);
+    const bytes = readFileSync(".cache/" + t / 1000 + ".mrms");
+    const { cells } = await decode(new Uint8Array(bytes).buffer);
     if (!cells.some((x) => x > 0)) throw Error("Empty mosaic");
     return { at: t, cells };
   };
-  const current = frame(0);
-  const track = outlook([frame(-10), current], at);
+  const current = await frame(0);
+  const track = outlook([await frame(-10), current], at);
   if (!track) throw Error("Missing motion inputs");
   for (const horizon of [15, 30]) {
-    const observed = frame(horizon).cells;
+    const observed = (await frame(horizon)).cells;
     const result = {
       instant,
       horizon,

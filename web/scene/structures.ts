@@ -1,10 +1,11 @@
 import type { Feature } from "geojson";
 
 export type Point3 = [number, number, number];
+export type Form = "lattice" | "steel" | "hframe" | "wood" | "gantry";
 export type Spec = {
   height: number;
   arm: number;
-  lattice: boolean;
+  form: Form;
   /** Conductor attachments as [offset across the line, height] shares. */
   wires: [number, number][];
 };
@@ -16,6 +17,8 @@ export type Tower = {
   distance: number;
   /** Closely spaced points are equipment inside a yard, not line structures. */
   yard: boolean;
+  /** Shape code from scenery.py. 0 when nobody has recorded one. */
+  code: number;
 };
 
 const both = (offset: number, height: number): [number, number][] => [
@@ -29,7 +32,7 @@ const classes: [number, Spec][] = [
     {
       height: 44,
       arm: 10,
-      lattice: true,
+      form: "lattice",
       wires: [...both(0.72, 0.62), ...both(1, 0.76), ...both(0.72, 0.9)],
     },
   ],
@@ -38,7 +41,7 @@ const classes: [number, Spec][] = [
     {
       height: 36,
       arm: 8,
-      lattice: true,
+      form: "lattice",
       wires: [...both(0.72, 0.62), ...both(1, 0.76), ...both(0.72, 0.9)],
     },
   ],
@@ -47,7 +50,7 @@ const classes: [number, Spec][] = [
     {
       height: 26,
       arm: 3.4,
-      lattice: false,
+      form: "steel",
       wires: [
         [-1, 0.72],
         [1, 0.82],
@@ -60,7 +63,7 @@ const classes: [number, Spec][] = [
     {
       height: 17,
       arm: 2.2,
-      lattice: false,
+      form: "steel",
       wires: [
         [-1, 0.94],
         [0, 1],
@@ -71,6 +74,63 @@ const classes: [number, Spec][] = [
 ];
 export function spec(kv: number | null | undefined) {
   return classes.find(([min]) => (kv ?? 0) >= min)![1];
+}
+
+const coded: Record<number, Form> = {
+  1: "lattice",
+  2: "steel",
+  3: "hframe",
+  4: "wood",
+  5: "gantry",
+};
+const flat: Spec["wires"] = [
+  [-1, 0.9],
+  [0, 0.9],
+  [1, 0.9],
+];
+const built = new Map<string, Spec>();
+/** Mapped shape at a typical size for the voltage. */
+export function support(kv: number, code: number): Spec {
+  const base = spec(kv);
+  // An untagged pole is wood at low voltage and steel above it.
+  const form = code === 6 ? (kv >= 100 ? "steel" : "wood") : coded[code];
+  if (!form || form === base.form) return base;
+  const key = form + base.height;
+  const known = built.get(key);
+  if (known) return known;
+  const large = kv >= 200;
+  const made: Spec = {
+    lattice: {
+      ...spec(230),
+      height: large ? base.height : 28,
+      arm: large ? base.arm : 5,
+    },
+    steel: {
+      ...spec(138),
+      height: Math.max(17, base.height * 0.9),
+      arm: large ? 5.5 : spec(kv).arm,
+    },
+    hframe: {
+      height: large ? 27 : 20,
+      arm: large ? 7.5 : 4.6,
+      wires: flat,
+    },
+    wood: { ...spec(0), height: large ? 24 : kv >= 100 ? 21 : 15 },
+    gantry: { height: large ? 22 : 14, arm: large ? 9 : 5, wires: flat },
+  }[form] as Spec;
+  made.form = form;
+  built.set(key, made);
+  return made;
+}
+/** Insulator length in metres. */
+export const drop = (s: Spec) =>
+  s.form === "wood" ? 0.5 : s.height > 30 ? 3.4 : 1.6;
+/** Attachment points for a circuit count, so unlike supports can connect. */
+export function attach({ wires }: Spec, count: number) {
+  if (wires.length === count) return wires;
+  // One circuit uses one side of a double-circuit tower.
+  if (count === 3) return wires.filter(([side]) => side > 0);
+  return wires.flatMap((w) => [w, w]);
 }
 
 const cell = 0.1;
@@ -124,6 +184,7 @@ export function towers(
   [lng, lat]: [number, number],
   radius: number,
   limit: number,
+  code: (line: number, vertex: number) => number = () => 0,
 ) {
   const [mx, my] = metres(lat);
   const placed = new Map<string, Tower>();
@@ -151,6 +212,7 @@ export function towers(
         lat: y,
         kv,
         distance,
+        code: code(i, n),
         yard: Math.max(span(n), span(n + 1)) < 45,
         bearing: Math.atan2((b[0] - a[0]) * mx, (b[1] - a[1]) * my),
       });

@@ -58,7 +58,7 @@ def allowed(path):
         }
         or bool(
             re.fullmatch(
-                r"assets/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg)|data/(?:osm|roads)-[0-9a-f]{12}\.json",
+                r"assets/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg|bin|json)|data/(?:osm|roads)-[0-9a-f]{12}\.json",
                 path,
             )
         )
@@ -96,7 +96,6 @@ def handler(event, _context):
         if not body:
             return error(404)
         ext = "bin"
-        encoded = True
         headers["cache-control"] = "public,max-age=3600,immutable"
     elif path in weather_paths:
         body = weather.get(weather_paths[path])
@@ -170,10 +169,11 @@ def handler(event, _context):
             return error(404)
         body = file.read_bytes()
         ext = path.rsplit(".", 1)[-1]
-        # These two keep a fixed name when their contents change.
+        # These keep a fixed name when their contents change.
         immutable = path.startswith(("assets/", "data/osm-")) and path not in (
             "assets/relief.png",
             "assets/elevation-texas.png",
+            "assets/scene-texas.json",
         )
         headers["cache-control"] = (
             "public,max-age=31536000,immutable" if immutable else "public,max-age=120"

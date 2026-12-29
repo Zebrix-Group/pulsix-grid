@@ -79,13 +79,13 @@ def test_terrain_can_change_without_a_new_name(tmp_path, monkeypatch):
     monkeypatch.setattr(hosted, "ROOT", tmp_path)
     folder = tmp_path / "dist/assets"
     folder.mkdir(parents=True)
-    for name in ("elevation-texas.png", "index-abc.js"):
+    names = ("elevation-texas.png", "scene-texas.json", "scene-a-0-12ab.bin", "index-abc.js")
+    for name in names:
         (folder / name).write_bytes(b"x")
-    cache = {
-        n: request("/assets/" + n)["headers"]["cache-control"]
-        for n in ("elevation-texas.png", "index-abc.js")
-    }
+    cache = {n: request("/assets/" + n)["headers"]["cache-control"] for n in names}
     assert "immutable" not in cache["elevation-texas.png"]
+    assert "immutable" not in cache["scene-texas.json"]
+    assert "immutable" in cache["scene-a-0-12ab.bin"]
     assert "immutable" in cache["index-abc.js"]
 
 

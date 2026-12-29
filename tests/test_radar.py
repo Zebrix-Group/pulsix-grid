@@ -14,29 +14,83 @@ def chunk(tag, data):
     return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
 
-def png(raw):
+def png(raw, width=2, height=2):
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 3, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 16, 0, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(raw))
         + chunk(b"IEND", b"")
     )
 
 
-def test_radar_png_and_bounds(monkeypatch):
+def grib(image, grid=radar.GRID, scale=radar.SCALE):
+    def section(number, body):
+        return struct.pack(">IB", len(body) + 5, number) + body
+
+    body = (
+        section(1, bytes(7) + struct.pack(">HBBBBB", 2026, 12, 29, 0, 10, 0) + bytes(2))
+        + section(3, bytes(9) + grid)
+        + section(4, bytes(29))
+        + section(5, bytes(4) + b"\x00\x29" + scale + bytes(1))
+        + section(6, b"\xff")
+        + section(7, image)
+    )
+    return b"GRIB" + bytes(3) + b"\x02" + struct.pack(">Q", len(body) + 20) + body + b"7777"
+
+
+@pytest.fixture
+def tiny(monkeypatch):
     monkeypatch.setattr(radar, "WIDTH", 2)
     monkeypatch.setattr(radar, "HEIGHT", 2)
-    data = png(bytes([0, 1, 2, 0, 14, 22]))
-    assert radar.indices(data) == bytes([1, 2, 14, 22])
+    return bytes(range(10))
+
+
+def test_radar_scan_keeps_time_and_rows(tiny):
+    body = radar.scan(grib(png(tiny)))
+    assert body[:4] == b"MRMS"
+    assert struct.unpack(">I", body[4:8])[0] == weather.instant("2026-12-29T00:10:00Z") / 1000
+    assert zlib.decompress(body[8:]) == tiny
+
+
+def test_radar_rejects_a_changed_format(tiny):
+    good = png(tiny)
     for bad in [
         b"",
-        data[:-1],
-        data[:22] + b"broken" + data[28:],
-        png(bytes([0, 1, 2, 1, 3, 4])),
-        png(bytes(500)),
+        good[:-1],
+        good[:22] + b"broken" + good[28:],
+        png(tiny[:-1]),
+        png(bytes(5000)),
+        png(tiny, width=3),
     ]:
         with pytest.raises(ValueError):
-            radar.indices(bad)
+            radar.scan(grib(bad))
+    for bad in [
+        b"",
+        grib(good)[:-1],
+        grib(good, grid=radar.GRID[:-1] + b"\x01"),
+        grib(good, scale=bytes(9)),
+    ]:
+        with pytest.raises(ValueError):
+            radar.scan(bad)
+
+
+def test_radar_falls_back_one_scan(monkeypatch):
+    stamp = 1800000300
+    asked = []
+
+    def read(url, limit):
+        asked.append(url)
+        if len(asked) == 1:
+            raise OSError("404")
+        return gzip.compress(b"")
+
+    monkeypatch.setattr(radar, "read", read)
+    even = stamp - stamp % 120 - 120
+    monkeypatch.setattr(radar, "scan", lambda _: b"MRMS" + struct.pack(">I", even) + b"rows")
+    radar.frame.cache_clear()
+    assert radar.frame(stamp).endswith(b"rows")
+    assert len(asked) == 2
+    radar.frame.cache_clear()
 
 
 def test_fixed_recent_radar_route(monkeypatch):
@@ -46,15 +100,15 @@ def test_fixed_recent_radar_route(monkeypatch):
 
     def frame(at):
         calls.append(at)
-        return gzip.compress(b"grid")
+        return b"grid"
 
     monkeypatch.setattr(radar, "frame", frame)
     path = "/grid/map/" + radar.PREFIX
     event = {"requestContext": {"http": {"method": "GET"}}, "rawPath": path + str(stamp)}
     r = hosted.handler(event, None)
     assert r["statusCode"] == 200
-    assert r["headers"]["content-encoding"] == "gzip"
-    assert gzip.decompress(base64.b64decode(r["body"])) == b"grid"
+    assert "content-encoding" not in r["headers"]
+    assert base64.b64decode(r["body"]) == b"grid"
     for val in ["../", "secret", str(stamp - 4800), str(stamp + 300), str(stamp - 5)]:
         assert hosted.handler({**event, "rawPath": path + val}, None)["statusCode"] == 404
     assert calls == [stamp]

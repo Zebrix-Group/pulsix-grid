@@ -7,6 +7,7 @@ dependencies = [
 ]
 [dependency-groups]
 build = ["openpyxl>=3.1.5", "shapely>=2.1", "pyshp>=3.0"]
+scene = [{ include-group = "build" }, "pillow>=12", "pyarrow>=22", "rasterio>=1.4"]
 dev = ["pytest>=8", "ruff>=0.12"]
 [tool.pytest.ini_options]
 pythonpath = ["."]

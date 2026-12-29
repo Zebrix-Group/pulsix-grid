@@ -22,18 +22,27 @@
 - `prefers-reduced-motion` removes the camera flight and rotor spin.
 - If elevation is missing, 3D still works on flat ground.
 
+## Second round, December 29
+
+- **Ground** is ESA WorldCover's Sentinel-2 composite, about 130 m statewide and 10 m around the largest plants. Sharper 1 m aerial photos would need a paid bucket or a tile service that sees where visitors look.
+- **Equipment** comes from Overture Maps: turbines, solar rows, yards, transformers, tanks and buildings at large plants. Illustrative layouts remain only where nothing is mapped.
+- Imagery and equipment ship as whole files, for the same privacy reason as terrain. Without them 3D looks as it did in the first round.
+- **Shadows** are flattened copies on level ground. Towers beyond 2.4 km drop their bracing and shadows.
+- Flat map layers are grouped in 3D because MapLibre caches only 30 draped textures. `World.climb` works around a MapLibre 5.24 flight bug at high elevations. Remove it once fixed upstream.
+- **Radar** moved from the Iowa State N0R composite to NOAA MRMS. Playback dissolves between measured scans and never moves echoes.
+
 ## Files
 
-| File | Responsibility |
-| --- | --- |
-| `prepare.py`, `elevation.mjs` | Fetch elevation tiles, pack one PNG per region |
-| `web/scene/sun.ts` | Sun position and daylight (pure) |
-| `web/scene/terrain.ts` | Elevation grid, sampling, MapLibre protocol |
-| `web/scene/structures.ts` | Tower specs, nearby vertex index, wire sag (pure) |
-| `web/scene/plants.ts` | Technology classes, column sizes, screen picking (pure) |
-| `web/scene/models.ts` | three.js geometry for towers and plants |
-| `web/scene/world.ts` | The custom map layer: columns, beams, near scene |
-| `web/scene/Scene.tsx` | Enable and disable 3D, scenes, legend |
+| File                          | Responsibility                                          |
+| ----------------------------- | ------------------------------------------------------- |
+| `prepare.py`, `elevation.mjs` | Fetch elevation tiles, pack one PNG per region          |
+| `web/scene/sun.ts`            | Sun position and daylight (pure)                        |
+| `web/scene/terrain.ts`        | Elevation grid, sampling, MapLibre protocol             |
+| `web/scene/structures.ts`     | Tower specs, nearby vertex index, wire sag (pure)       |
+| `web/scene/plants.ts`         | Technology classes, column sizes, screen picking (pure) |
+| `web/scene/models.ts`         | three.js geometry for towers and plants                 |
+| `web/scene/world.ts`          | The custom map layer: columns, beams, near scene        |
+| `web/scene/Scene.tsx`         | Enable and disable 3D, scenes, legend                   |
 
 ## Tasks
 

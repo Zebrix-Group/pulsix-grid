@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build && node relief.mjs && node elevation.mjs",
+    "build": "tsc --noEmit && vite build && node relief.mjs && node elevation.mjs && node scenery.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "build:hosted": "tsc --noEmit && vite build --base=/grid/map/ && node relief.mjs && node elevation.mjs",
+    "build:hosted": "tsc --noEmit && vite build --base=/grid/map/ && node relief.mjs && node elevation.mjs && node scenery.mjs",
     "compile:twin": "node standard/compile.mjs",
     "pretest": "npm run compile:twin",
     "prebuild": "npm run compile:twin",

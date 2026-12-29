@@ -55,12 +55,14 @@ def notices():
         "Source: ERCOT public data. Terms of Use https://www.ercot.com/help/terms",
         "US EIA Hourly Electric Grid Monitor https://www.eia.gov/electricity/930-content/about.html, US Census Bureau, Natural Earth",
         "AWS Terrain Tiles by Mapzen. USGS 3DEP, SRTM and GMTED2010, NOAA ETOPO1. https://registry.opendata.aws/terrain-tiles/",
+        "Overture Maps Foundation, overturemaps.org. Infrastructure and buildings from OpenStreetMap contributors, Microsoft, Google and others · ODbL 1.0",
+        "© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 https://esa-worldcover.org/en/data-access",
         "CAISO OASIS https://oasis.caiso.com/ · NYISO https://oasis.nyiso.com/ · ISO New England https://www.iso-ne.com/isoexpress/",
         "SPP Marketplace reports https://portal.spp.org/",
         "MISO public data https://www.misoenergy.org/markets-and-operations/rtdataapis/",
         "NOAA/NWS Aviation Weather Center METAR and NWS alerts and grid forecasts. https://www.weather.gov/disclaimer",
         "NOAA NCEI USCRN solar radiation. Diamond et al. (2013). https://www.ncei.noaa.gov/access/crn/products.html",
-        "Iowa Environmental Mesonet, Iowa State University · NEXRAD N0R https://mesonet.agron.iastate.edu/docs/nexrad_composites/",
+        "NOAA/NSSL Multi-Radar Multi-Sensor reflectivity. https://registry.opendata.aws/noaa-mrms-pds/",
     ]
     for folder, entry in json.loads(Path("package-lock.json").read_text())["packages"].items():
         if not folder or entry.get("dev"):

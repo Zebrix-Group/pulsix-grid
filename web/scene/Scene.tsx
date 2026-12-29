@@ -6,6 +6,7 @@ import { ct, display, type Feeds, type Grid } from "../model.ts";
 import { profile, region } from "../region.ts";
 import { kind, kinds, share, type Kind } from "./plants.ts";
 import { loadElevation } from "./terrain.ts";
+import { loadManifest, loadStructures, loadTiles } from "./pack.ts";
 import type { World } from "./world.ts";
 import "./scene.css";
 
@@ -47,7 +48,11 @@ export function overview(map: MapView) {
   );
 }
 
-type Stop = { name: string; go: (map: MapView) => void; feature?: Feature };
+type Stop = {
+  name: string;
+  /** Move there and return the plant on show, if any. */
+  go: (map: MapView, world: World) => Feature | void;
+};
 function stops(grid: Grid): Stop[] {
   const largest = (type: Kind) =>
     grid.layers.plants
@@ -59,7 +64,7 @@ function stops(grid: Grid): Stop[] {
       .sort((a, b) => b.properties!.mw - a.properties!.mw)[0];
   const list: Stop[] = [{ name: "Texas", go: overview }];
   for (const [type, name, zoom, bearing] of [
-    ["wind", "Wind farm", 14.1, 28],
+    ["wind", "Wind farm", 14.7, 28],
     ["solar", "Solar farm", 15.1, -32],
     ["nuclear", "Nuclear plant", 15.2, 34],
   ] as const) {
@@ -68,8 +73,17 @@ function stops(grid: Grid): Stop[] {
     const [lng, lat] = feature.geometry.coordinates;
     list.push({
       name,
-      feature,
-      go: (map) => fly(map, [lng, lat], zoom, 70, bearing),
+      go: (map, world) => {
+        const best = type === "nuclear" ? undefined : world.showcase(type);
+        fly(
+          map,
+          best?.at ?? [lng, lat],
+          zoom,
+          type === "wind" ? 74 : 70,
+          bearing,
+        );
+        return best?.feature ?? feature;
+      },
     });
   }
   // The 0.1° cell with the most mapped 345 kV structures.
@@ -126,6 +140,7 @@ export function Scene({
   );
   const [open, setOpen] = useState(false);
   const [close, setClose] = useState(false);
+  const [real, setReal] = useState<"none" | "loading" | "ready">("none");
   const label = useRef<HTMLDivElement>(null);
   const scenes = useMemo(() => stops(grid), [grid]);
 
@@ -143,10 +158,34 @@ export function Scene({
         setWorld(current);
         setStatus(elevation ? "ready" : "flat");
         overview(map);
+        void dress(current);
       })
       .catch(() => {
         if (!stopped) setStatus("failed");
       });
+    /** Ground imagery first, then mapped equipment and the sharper sites. */
+    async function dress(world: World) {
+      const assets = base + "assets/";
+      const files = await loadManifest(assets);
+      if (!files || stopped) return;
+      setReal("loading");
+      try {
+        const ground = await loadTiles(assets, files.ground);
+        if (stopped) return;
+        world.addPhoto("photo", ground, 5, 10);
+        const [structures, detail] = await Promise.all([
+          loadStructures(assets, files.structures),
+          loadTiles(assets, files.detail),
+        ]);
+        if (stopped) return;
+        world.addStructures(structures);
+        world.addPhoto("photo-sites", detail, 14, 14);
+        setReal("ready");
+      } catch {
+        // Keep whatever already arrived.
+        if (!stopped) setReal("none");
+      }
+    }
     return () => {
       stopped = true;
       solid.current = null;
@@ -189,6 +228,32 @@ export function Scene({
     };
   }, [map, world]);
 
+  // A stop chosen while the equipment loads is worth a second look after it.
+  const early = useRef<{ stop: Stop; picked?: string }>(null);
+  const visit = (stop: Stop) => {
+    if (!world) return;
+    let shown = stop.go(map, world) ?? undefined;
+    if (innerWidth <= 1050) shown = undefined;
+    if (shown) select(shown);
+    early.current =
+      real === "ready"
+        ? null
+        : { stop, picked: shown ? shown.properties!.ref : picked };
+  };
+  useEffect(() => {
+    const moved = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) early.current = null;
+    };
+    map.on("movestart", moved);
+    return () => void map.off("movestart", moved);
+  }, [map]);
+  useEffect(() => {
+    const last = early.current;
+    if (real !== "ready" || !last) return;
+    if (last.picked === picked) visit(last.stop);
+    early.current = null;
+  }, [real]);
+
   const percent = (column: number) => {
     const s = share(feeds.fuel?.series, time, column);
     return s == null ? "no reading" : Math.round(s * 100) + "% of loaded peak";
@@ -199,14 +264,7 @@ export function Scene({
       <section className="scene panel" aria-label="3D view">
         <div className="scene-stops">
           {scenes.map((s) => (
-            <button
-              key={s.name}
-              disabled={!world}
-              onClick={() => {
-                s.go(map);
-                if (s.feature && innerWidth > 1050) select(s.feature);
-              }}
-            >
+            <button key={s.name} disabled={!world} onClick={() => visit(s)}>
               {s.name}
             </button>
           ))}
@@ -229,14 +287,29 @@ export function Scene({
             }
           </p>
         )}
+        {status === "ready" && real === "loading" && (
+          <p role="status">Loading satellite ground and mapped equipment…</p>
+        )}
         {open &&
           (close ? (
-            <p>
-              Structures stand on points mapped in OpenStreetMap. Their shape,
-              height and wires are typical for the voltage. Plant and substation
-              models are illustrative, not site plans. No live line flow is
-              shown.
-            </p>
+            real === "ready" ? (
+              <p>
+                Towers, turbines, solar rows, substation yards and large plant
+                buildings stand where they are mapped. Untagged shapes and
+                heights, wires, yard equipment, stacks and domes are typical,
+                not surveyed. Sites with nothing mapped get an illustrative
+                layout. The ground is 2021 satellite imagery, so newer sites may
+                look empty. Shadows follow the sun. Terrain is raised 3×. No
+                live line flow is shown.
+              </p>
+            ) : (
+              <p>
+                Structures stand on points mapped in OpenStreetMap. Their shape,
+                height and wires are typical for the voltage. Plant and
+                substation models are illustrative, not site plans. No live line
+                flow is shown.
+              </p>
+            )
           ) : (
             <>
               <ul>

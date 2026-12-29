@@ -63,16 +63,30 @@ Choose **National** to compare markets or select one of seven individual markets
 
 Press **3D** in ERCOT or open the [3D view](http://127.0.0.1:4178/?view=3d). Texas rises with real terrain under a sun set by the selected interval. Column height is a plant's nameplate MW. Beams show the RT price at each zone label, blue when negative and absent when missing. Zoom in for structures, wires, plants and substations.
 
-Structures stand on points mapped in OpenStreetMap. Their shape, height and wires are typical for the voltage. Plant and substation models are illustrative. Wind and solar brightness follows ERCOT-wide output, not each plant. The view shows no line flow. Terrain is raised 3×.
+Up close, the ground is real satellite imagery. Towers, wind turbines, solar rows, substation yards and the buildings of large power plants stand where they are mapped. Shadows follow the sun, trackers turn with it and turbine beacons flash after dark.
 
-Existing checkouts need the terrain once:
+What is real and what is typical:
+
+- **Mapped:** positions, yard outlines and building footprints. Tower shape, turbine size and building height also come from the map where someone recorded them.
+- **Typical:** untagged shapes and heights, wires, yard equipment, stacks and reactor domes. Where nothing is mapped, a plant gets an illustrative layout.
+- **Imagery:** 2021 composite. It is 10 m around the largest plants and about 130 m elsewhere, so newer sites can look empty.
+- **Not shown:** line flow and the output of individual plants. Wind and solar brightness follows ERCOT-wide output. Terrain is raised 3×.
+
+Existing checkouts need the terrain and scenery once. The second command reads public buckets, needs no account and can take ten minutes or more. Without it the 3D view keeps the earlier plain ground and typical models.
 
 ```bash
 uv run --locked --group build python prepare.py --elevation
+```
+
+```bash
+uv run --locked --group scene python scenery.py
+```
+
+```bash
 npm run build
 ```
 
-Terrain comes from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). The viewer loads it as one file, so no request reveals where you look.
+Terrain comes from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), mapped equipment from [Overture Maps](https://overturemaps.org/) and OpenStreetMap, and imagery from [ESA WorldCover](https://esa-worldcover.org/) with modified Copernicus Sentinel data 2021. The viewer loads each pack whole, about 17 MB once you turn 3D on, so no request reveals where you look.
 
 ## Forecast the next 24 hours
 
@@ -88,7 +102,7 @@ See the [offline Chronos-2 benchmark](benchmarks/README.md) and [Texas pilot res
 
 Try the [experimental storm impact outlook](IMPACT.md) under **National → Radar → Solar exposure → Grid impact**. Change the assumed reduction in solar output, inspect five-minute replacement ramps and compare a price stress scenario with public prices in ERCOT, MISO and SPP.
 
-Open **National → Radar** for a [local Lower 48 radar loop](http://127.0.0.1:4178/?region=national&radar=1). Press Play to replay up to an hour of NEXRAD scans. Choose Latest to see which solar sites may be in the next 30 minutes of a storm's path. Select a site to zoom in. These are experimental exposure estimates. Actual production and outages are unknown. Rebuild the national file with `uv run --locked --group build python prepare.py --region national` when upgrading an older checkout.
+Open **National → Radar** for a [local Lower 48 radar loop](http://127.0.0.1:4178/?region=national&radar=1). Press Play to replay up to an hour of 1 km NOAA radar scans. Choose Latest to see which solar sites may be in the next 30 minutes of a storm's path. Select a site to zoom in. These are experimental exposure estimates. Actual production and outages are unknown. Rebuild the national file with `uv run --locked --group build python prepare.py --region national` when upgrading an older checkout.
 
 Open **Layers → Weather** to color reporting stations by temperature, wind speed or solar irradiance. Select a station for its reading and time, or replay a past market interval. Storm alerts show live NWS areas when available. See [weather sources and limits](WEATHER.md) for coverage, publication delays and replay rules.
 
@@ -157,7 +171,6 @@ npm run build
 ```
 
 For interactive verification, check returned dates under Sources, replay a negative price interval where available, verify search and layer toggles, and drop a local scene. Check the network log for local GETs only during import. Verify the downloaded stage composes alongside its original campus and that the hour range is preserved.
-
 
 ## Metered site demo
 

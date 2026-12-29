@@ -1,4 +1,4 @@
-"""Recent Iowa Environmental Mesonet N0R mosaics, fixed grid and source."""
+"""Recent NOAA MRMS seamless reflectivity scans, fixed grid and source."""
 
 import gzip
 import re
@@ -12,51 +12,99 @@ from functools import lru_cache
 from weather import ERRORS, read
 
 PREFIX = "api/weather/radar/"
-WIDTH, HEIGHT = 6000, 2600
+WIDTH, HEIGHT = 7000, 3500
+MAGIC = b"MRMS"
+# 0.01° rows from 54.995°N 129.995°W, scanned west to east then north to south.
+GRID = bytes.fromhex(
+    "0001010060ff2700001b5800000dac00000001000f4240034728380db59908300131408911e18f76000027100000271000"
+)
+# Decimal scale 1, 16-bit values, reference −9990. dBZ is (value − 9990) / 10.
+SCALE = bytes.fromhex("c61c18000000000110")
 _LOCKS = [threading.Lock() for _ in range(2)]
 
 
-def indices(data):
-    """Extract palette indices, never RGB colors. Reject changed PNG encoding."""
-    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+def scanlines(png):
+    """Return the compressed rows of a 16-bit grey PNG after checking its layout."""
+    if not png.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Missing PNG")
     pos = 8
-    chunks = bytearray()
-    header = struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, 3, 0, 0, 0)
-    while pos + 12 <= len(data):
-        length, tag = struct.unpack_from(">I4s", data, pos)
+    rows = bytearray()
+    header = struct.pack(">IIBBBBB", WIDTH, HEIGHT, 16, 0, 0, 0, 0)
+    while pos + 12 <= len(png):
+        length, tag = struct.unpack_from(">I4s", png, pos)
         end = pos + 8 + length
         if (
-            end + 4 > len(data)
-            or zlib.crc32(data[pos + 4 : end]) != struct.unpack_from(">I", data, end)[0]
+            end + 4 > len(png)
+            or zlib.crc32(png[pos + 4 : end]) != struct.unpack_from(">I", png, end)[0]
         ):
             raise ValueError("Bad radar chunk")
-        if pos == 8 and (tag != b"IHDR" or data[pos + 8 : end] != header):
+        if pos == 8 and (tag != b"IHDR" or png[pos + 8 : end] != header):
             raise ValueError("Unexpected radar format")
         if tag == b"IDAT":
-            chunks.extend(data[pos + 8 : end])
+            rows.extend(png[pos + 8 : end])
         if tag == b"IEND":
             break
         pos = end + 4
     else:
         raise ValueError("Truncated radar")
-    size = (WIDTH + 1) * HEIGHT
+    # The browser inflates the rows. Check the size here without keeping them.
     decoder = zlib.decompressobj()
-    rows = decoder.decompress(chunks, size + 1)
-    if not decoder.eof or len(rows) != size or any(rows[:: WIDTH + 1]):
+    size, data = 0, bytes(rows)
+    while data and not decoder.eof:
+        size += len(decoder.decompress(data, 1 << 20))
+        data = decoder.unconsumed_tail
+        if size > (2 * WIDTH + 1) * HEIGHT:
+            break
+    size += len(decoder.flush()) if decoder.eof else 0
+    if not decoder.eof or size != (2 * WIDTH + 1) * HEIGHT:
         raise ValueError("Unexpected radar scanlines")
-    # PNG filter byte zero per scanline. Keep all original pixels for max pooling.
-    return b"".join(rows[i + 1 : i + WIDTH + 1] for i in range(0, size, WIDTH + 1))
+    return bytes(rows)
+
+
+def scan(grib):
+    """Convert one GRIB2 message to the viewer format: tag, time, zlib rows."""
+    if grib[:4] != b"GRIB" or grib[7:8] != b"\x02" or grib[-4:] != b"7777":
+        raise ValueError("Missing GRIB2")
+    pos, parts = 16, {}
+    while pos < len(grib) - 4:
+        length, number = struct.unpack_from(">IB", grib, pos)
+        if length < 5 or pos + length > len(grib) - 4 or number in parts:
+            raise ValueError("Bad GRIB2 section")
+        parts[number] = grib[pos + 5 : pos + length]
+        pos += length
+    if not {1, 3, 5, 6, 7} <= parts.keys():
+        raise ValueError("Incomplete GRIB2")
+    # Skip the ellipsoid, which does not move any grid point.
+    if not parts[3].endswith(GRID[6:]) or not parts[5][6:].startswith(SCALE):
+        raise ValueError("Unexpected radar grid")
+    if parts[5][4:6] != b"\x00\x29" or parts[6] != b"\xff":
+        raise ValueError("Unexpected radar packing")
+    at = datetime(*struct.unpack_from(">HBBBBB", parts[1], 7), tzinfo=UTC)
+    return MAGIC + struct.pack(">I", int(at.timestamp())) + scanlines(parts[7])
 
 
 @lru_cache(maxsize=16)
 def frame(stamp):
-    dt = datetime.fromtimestamp(stamp, UTC)
-    url = f"https://mesonet.agron.iastate.edu/archive/data/{dt:%Y/%m/%d}/GIS/uscomp/n0r_{dt:%Y%m%d%H%M}.png"
-    body = gzip.compress(indices(read(url, limit=5_000_000)), compresslevel=2)
-    if len(body) > 4_200_000:
-        raise ValueError("Oversize radar")
-    return body
+    """The scan at a five-minute stamp. MRMS runs on even minutes, a minute behind."""
+    even = stamp - stamp % 120
+    for at in (even, even - 120):
+        dt = datetime.fromtimestamp(at, UTC)
+        url = (
+            "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/SeamlessHSR_00.00/"
+            f"{dt:%Y%m%d}/MRMS_SeamlessHSR_00.00_{dt:%Y%m%d-%H%M%S}.grib2.gz"
+        )
+        try:
+            grib = gzip.decompress(read(url, limit=4_500_000))
+        except OSError:
+            if at != even:
+                raise
+            continue
+        body = scan(grib)
+        if struct.unpack_from(">I", body, 4)[0] != at:
+            raise ValueError("Unexpected scan time")
+        if len(body) > 4_200_000:
+            raise ValueError("Oversize radar")
+        return body
 
 
 def get(path):

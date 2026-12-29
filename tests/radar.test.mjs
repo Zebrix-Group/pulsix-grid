@@ -7,11 +7,13 @@ import {
   height,
   motion,
   outlook,
-  pool,
   step,
   strong,
   width,
 } from "../web/radar.ts";
+import { decode, grids, level, spread, unfilter } from "../web/radarScan.ts";
+import { ramp } from "../web/radarLayer.ts";
+import { deflateSync } from "node:zlib";
 
 const t = Date.parse("2026-06-21T18:00:00Z");
 const frame = (at) => ({ at, cells: new Uint8Array(width * height) });
@@ -29,21 +31,90 @@ const site = (x) => ({
   lat: 37.55,
   solarMW: 25,
 });
-test("N0R max pooling keeps a single strong return and respects row boundaries", () => {
-  const source = new Uint8Array(width * height * 16);
-  source[3 * 6000 + 3] = strong;
-  source[4 * 6000] = 8;
-  source[source.length - 1] = 22;
-  const a = pool(source);
-  assert.equal(a[0], strong);
-  assert.equal(a[width], 8);
-  assert.equal(a[1], 0);
-  assert.equal(a.at(-1), 22);
-  assert.throws(() => pool(source.slice(0, 2)));
-  source[7] = 23;
-  assert.throws(() => pool(source));
+// A full-size scan holding dBZ × 10 at chosen display pixels.
+function rows(values) {
+  const out = new Uint8Array(14001 * 3500);
+  for (const [x, y, dbz] of values) {
+    const k = (y + 500) * 14001 + 1 + 2 * (x + 400),
+      v = Math.round(dbz * 10) + 9990;
+    out[k] = v >> 8;
+    out[k + 1] = v & 255;
+  }
+  return out;
+}
+test("scans keep the strongest return per analysis cell and full display detail", () => {
+  const { cells, echo } = grids(
+    rows([
+      [3, 3, 35],
+      [2, 2, 34.9],
+      [0, 4, 9],
+      [5999, 2599, 78],
+      [700, 700, -12],
+    ]),
+  );
+  assert.equal(cells[0], strong);
+  assert.equal(cells[width], 8);
+  assert.equal(cells[1], 0);
+  assert.equal(cells.at(-1), 22);
+  // Weak clutter counts as a reading but draws nothing.
+  assert.equal(cells[175 * width + 175], 4);
+  assert.deepEqual([...echo.index], [0, 1559]);
+  const grid = spread(echo, new Uint8Array(6000 * 2600).fill(9));
+  assert.equal(grid[3 * 6000 + 3], level(35));
+  assert.equal(grid.at(-1), level(78));
+  assert.equal(grid[700 * 6000 + 700], 0);
+  assert.throws(() => grids(new Uint8Array(4)));
+  assert.throws(() => grids(rows([[1, 1, 120]])));
 });
-test("site indexing uses the IEM world file and solar capacity only", () => {
+test("every PNG row filter restores the same samples", () => {
+  const image = Uint8Array.from({ length: 40 }, (_, i) => (i * 37) % 251);
+  for (let kind = 0; kind < 5; kind++) {
+    const packed = [];
+    for (let y = 0; y < 5; y++) {
+      packed.push(kind);
+      for (let i = 0; i < 8; i++) {
+        const at = (j, n) => (j < 0 || n < 0 ? 0 : image[j * 8 + n]);
+        const a = at(y, i - 2),
+          b = at(y - 1, i),
+          c = at(y - 1, i - 2),
+          p = a + b - c;
+        const near = [a, b, c].sort(
+          (m, n) => Math.abs(p - m) - Math.abs(p - n),
+        )[0];
+        const guess = [0, a, b, (a + b) >> 1, near][kind];
+        packed.push((at(y, i) - guess) & 255);
+      }
+    }
+    const out = Uint8Array.from(packed);
+    unfilter(out, 8, 5);
+    assert.deepEqual(
+      [...out].filter((_, i) => i % 9),
+      [...image],
+    );
+  }
+});
+test("a served scan reports its own measurement time", async () => {
+  const body = Buffer.concat([
+    Buffer.from("MRMS"),
+    Buffer.from([0x6a, 0, 0, 0]),
+    deflateSync(rows([[3, 3, 40]])),
+  ]);
+  const frame = await decode(new Uint8Array(body).buffer);
+  assert.equal(frame.at, 0x6a000000 * 1000);
+  assert.equal(frame.cells[0], 15);
+  await assert.rejects(decode(new ArrayBuffer(12)));
+});
+test("radar colors are clear below 5 dBZ and grow more opaque", () => {
+  const colors = ramp();
+  assert.equal(colors[4 * level(4) + 3], 0);
+  let last = 0;
+  for (let v = 0; v < 256; v++) {
+    assert.ok(colors[4 * v + 3] >= last);
+    last = colors[4 * v + 3];
+  }
+  assert.equal(last, 255);
+});
+test("site indexing uses the radar grid and solar capacity only", () => {
   const plant = {
     geometry: { type: "Point", coordinates: [-100, 38] },
     properties: { solarMW: 20, mw: 70 },

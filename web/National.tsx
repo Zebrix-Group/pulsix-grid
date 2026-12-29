@@ -713,8 +713,8 @@ export function National() {
           <div className="credit">
             {radar && (
               <>
-                <a href="https://mesonet.agron.iastate.edu/docs/nexrad_composites/">
-                  Iowa State IEM · NEXRAD
+                <a href="https://registry.opendata.aws/noaa-mrms-pds/">
+                  NOAA MRMS radar
                 </a>{" "}
                 ·{" "}
               </>
