@@ -46,6 +46,8 @@ All Texas profiles link to the [Texas commission](https://gis.puc.texas.gov/). I
 
 ### Browse service areas
 
+On a market or state map, the utility list starts with that map's own: first those in its states that report its ISO, then others in those states. Utilities elsewhere follow and stay searchable. The national map lists all by name.
+
 Select **Utilities → Map coverage → All published service areas** or use `?region=national&utilities=1&areas=us`. Replace `us` with any two-letter state code or dc to open a state view. Choose **Reporting counties** to restore the full directory. The profile counts below describe matched utility-state records. They say nothing about the fraction of land, customers or load served.
 
 | State | Agency and utility maps | Source and scope |

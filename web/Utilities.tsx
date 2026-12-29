@@ -1,7 +1,7 @@
 import { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import type { Map as MapView, MapMouseEvent } from "maplibre-gl";
 import { Building2, ArrowUpRight, ArrowLeft, ChevronDown } from "lucide-react";
-import { gridHref, region } from "./region.ts";
+import { gridHref, localStates, market as operator, region } from "./region.ts";
 import {
   searchUtilities,
   checkAreas,
@@ -171,6 +171,7 @@ function profile(data: Directory | undefined, key: string) {
     ? data.profiles[key]
     : undefined;
 }
+const here = { states: localStates, market: operator };
 export function useUtilities(
   map: MapView | undefined,
   expand: () => void,
@@ -201,7 +202,7 @@ export function useUtilities(
   const results = useMemo(
     () =>
       data && enabled
-        ? searchUtilities(data, q, state, market, county).filter(
+        ? searchUtilities(data, q, state, market, county, here).filter(
             (k) =>
               !overview ||
               (hasArea(data.profiles[k], atlas) &&
@@ -753,14 +754,16 @@ export function useUtilities(
                       utilities. ISO flags are self-reported. Service varies by
                       address.
                     </span>
-                    <button
-                      onClick={() => {
-                        reset();
-                        choose("1015-TX");
-                      }}
-                    >
-                      Explore Austin Energy boundary ↗
-                    </button>
+                    {["texas", "national"].includes(region) && (
+                      <button
+                        onClick={() => {
+                          reset();
+                          choose("1015-TX");
+                        }}
+                      >
+                        Explore Austin Energy boundary ↗
+                      </button>
+                    )}
                   </>
                 )}
               </>
