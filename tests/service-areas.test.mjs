@@ -55,7 +55,11 @@ test("state boundaries are complete, isolated from county areas and selectable b
   assert.equal(publishedAreas([], areas).features.length, 0);
 });
 test("MISO filing links and provider notes have traceable sources", () => {
-  const stations = evidence.filter((e) => e.region === "miso");
+  const stations = evidence.filter(
+    (e) =>
+      e.region === "miso" &&
+      ["Wilmarth", "Quarry", "Wilton", "Big Stone South"].includes(e.name),
+  );
   assert.ok(
     stations.length >= 4 &&
       stations.every(

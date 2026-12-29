@@ -15,6 +15,7 @@ import openpyxl
 import shapefile
 import shapely as sh
 
+import service_areas
 from utility_supplements import SOURCES, build_supplements
 
 CACHE = Path(".cache/utilities")
@@ -23,6 +24,7 @@ CENSUS = "https://www2.census.gov/geo/tiger/"
 MN = "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/util_eusa/FeatureServer/0"
 FILES = {
     **SOURCES,
+    **service_areas.FILES,
     "austin-energy.geojson": (
         "https://services.arcgis.com/0L95CJ0VTaxqcmED/arcgis/rest/services/UTILITIESCOMMUNICATION_austin_energy_service_area/FeatureServer/0/query?where=1%3D1&outFields=OBJECTID&outSR=4326&geometryPrecision=6&f=geojson",
         "fc95677d36c19ebd75fee4e90f627e21dfc4abde2a67f81a68016f5d789f16ad",
@@ -371,6 +373,9 @@ def build(core_only=False):
     codes, counties = geography()
     directory = profiles(codes)
     boundaries(directory, counties)
+    for state in service_areas.STATES:
+        service_areas.build(state, CACHE, directory, counties)
+    service_areas.national(CACHE, directory)
     attach_generators(directory)
     if not core_only:
         build_supplements(CACHE, directory)

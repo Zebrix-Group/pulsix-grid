@@ -9,7 +9,10 @@ import {
   type Shapes,
   reportingAreas,
   programs,
-  sourceMN,
+  areaSources,
+  areaMode,
+  areaStates,
+  hasArea,
   aliases,
   type Directory,
   type Profile,
@@ -18,17 +21,36 @@ import "./utilities.css";
 import { Offers, Tariffs, Wires } from "./UtilityRecords.tsx";
 import { offers, serviceMaps, stateMaps } from "./utilityEvidence.ts";
 function territorySource(code: string) {
-  return code === "1015-TX"
-    ? {
-        name: "City of Austin",
-        label: "City service area · Dec 2023",
-        url: "https://datahub.austintexas.gov/Locations-and-Maps/UTILITIESCOMMUNICATION_austin_energy_service_area/w5fd-ctq4",
-      }
-    : {
-        name: "Minnesota PUC",
-        label: "State service area · MN 2026",
-        url: sourceMN,
-      };
+  return areaSources[code.slice(-2).toLowerCase()];
+}
+function AreaCredits({ mode }: { mode: string }) {
+  const tags = (mode === "us" ? areaStates : [mode]).map((k) => (
+    <div key={k}>
+      <a href={areaSources[k].url} target="_blank" rel="noreferrer">
+        {areaSources[k].name} ↗
+      </a>
+    </div>
+  ));
+  return (
+    <details className="utility-credits">
+      <summary>Boundary sources & limitations</summary>
+      {tags}
+      <span>
+        Adapted for display. Downloaded Dec 28, 2026. Source dates vary. Verify
+        service with the utility. Boundaries are approximate and carry no
+        warranty.{" "}
+        {["us", "ut"].includes(mode) && (
+          <a
+            href="https://creativecommons.org/licenses/by/4.0/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Utah license ↗
+          </a>
+        )}
+      </span>
+    </details>
+  );
 }
 
 const params = new URLSearchParams(location.search);
@@ -119,23 +141,31 @@ export function useUtilities(
     [county, setCounty] = useState(""),
     [limit, more] = useState(30);
   const { data, status } = useDirectory(enabled);
-  const [atlas, setAtlas] = useState(params.get("areas") === "mn" && !!initial);
+  const [atlas, setAtlas] = useState(
+    initial ? areaMode(params.get("areas")) : "",
+  );
   const picked = profile(data, selected);
-  const overview = atlas && !picked;
-  const file = enabled ? (overview ? "mn" : picked?.territoryFile) : undefined;
+  const overview = !!atlas && !picked;
+  const file = enabled
+    ? overview
+      ? atlas === "tx"
+        ? "us"
+        : atlas
+      : picked?.territoryFile
+    : undefined;
   const { shapes, status: areaStatus } = useAreaFile(data, file);
   const waiting = !!file && !shapes;
-  const focus = useRef(!!selected || atlas);
+  const focus = useRef(!!selected || !!atlas);
   const open = useRef(expand);
   open.current = expand;
   const results = useMemo(
     () =>
       data && enabled
         ? searchUtilities(data, q, state, market, county).filter(
-            (k) => !overview || data.profiles[k].territoryFile === "mn",
+            (k) => !overview || hasArea(data.profiles[k], atlas),
           )
         : [],
-    [data, q, state, market, county, enabled, overview],
+    [data, q, state, market, county, enabled, overview, atlas],
   );
   const states = useMemo(
     () =>
@@ -157,7 +187,7 @@ export function useUtilities(
     const url = new URL(location.href);
     if (enabled) url.searchParams.set("utilities", picked ? selected : "1");
     else url.searchParams.delete("utilities");
-    if (enabled && atlas) url.searchParams.set("areas", "mn");
+    if (enabled && atlas) url.searchParams.set("areas", atlas);
     else url.searchParams.delete("areas");
     if (!enabled || data) history.replaceState(history.state, "", url);
   }, [enabled, selected, picked, data, atlas]);
@@ -246,7 +276,7 @@ export function useUtilities(
         "plants",
       );
     }
-    if (focus.current && (picked || overview)) {
+    if (focus.current && (picked || overview) && areas.features.length) {
       const coords = areas.features.flatMap(({ geometry: g }) =>
         g.type === "Polygon" ? g.coordinates.flat() : g.coordinates.flat(2),
       );
@@ -267,7 +297,12 @@ export function useUtilities(
             [east, north],
           ],
           {
-            padding: Math.min(78, map.getContainer().clientWidth / 6),
+            padding: {
+              top: 42,
+              bottom: Math.min(120, map.getContainer().clientHeight / 4),
+              left: Math.min(78, map.getContainer().clientWidth / 6),
+              right: Math.min(78, map.getContainer().clientWidth / 6),
+            },
             maxZoom: 12,
             duration: 600,
           },
@@ -316,7 +351,7 @@ export function useUtilities(
     select("");
     more(30);
     setCounty("");
-    focus.current = atlas;
+    focus.current = !!atlas;
   }
   function choose(k: string) {
     focus.current = true;
@@ -381,35 +416,50 @@ export function useUtilities(
                 >
                   Rates, incentives & assets <ArrowUpRight size={15} />
                 </a>
+                {(picked.territoryFile || picked.territory) && (
+                  <AreaCredits mode={picked.state.toLowerCase()} />
+                )}
                 <button onClick={reset}>Browse utilities</button>
               </>
             ) : (
               <>
-                <button
-                  className="utility-go"
-                  aria-pressed={overview}
-                  onClick={() => {
-                    reset();
-                    query("");
-                    setMarket("");
-                    setState("");
-                    setAtlas(!atlas);
-                    focus.current = !atlas;
-                  }}
-                >
-                  {overview
-                    ? "Back to reporting counties"
-                    : "Explore Minnesota service areas"}
-                </button>
+                <label className="utility-geography">
+                  Map coverage
+                  <select
+                    aria-label="Map coverage"
+                    value={atlas}
+                    onChange={(e) => {
+                      reset();
+                      query("");
+                      setMarket("");
+                      setState("");
+                      setAtlas(e.target.value);
+                      focus.current = !!e.target.value;
+                    }}
+                  >
+                    <option value="">Reporting counties</option>
+                    <option value="us">All published service areas</option>
+                    <optgroup label="By state">
+                      {areaStates.map((k) => (
+                        <option value={k} key={k}>
+                          {areaSources[k].state}
+                          {k === "tx" ? " · Austin only" : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
                 {overview && (
-                  <span>
-                    State boundaries · January 2026 ·{" "}
-                    <a href={sourceMN} target="_blank" rel="noreferrer">
-                      Minnesota PUC ↗
-                    </a>
-                    . Select a colored area. Gaps include joint areas and
-                    unmatched providers.
-                  </span>
+                  <>
+                    <span>
+                      {atlas === "us"
+                        ? "8 states · Simplified preview"
+                        : areaSources[atlas].label}
+                      . Select an area for a detailed outline. Gaps indicate
+                      incomplete coverage.
+                    </span>
+                    <AreaCredits mode={atlas} />
+                  </>
                 )}
                 {county ? (
                   <button onClick={reset}>
@@ -468,7 +518,10 @@ export function useUtilities(
                     </div>
                   </>
                 )}
-                <span>{format(results.length)} profiles · EIA 2025</span>
+                <span>
+                  {format(results.length)}{" "}
+                  {results.length === 1 ? "profile" : "profiles"} · EIA 2025
+                </span>
                 <div className="utility-list">
                   {results.map((k, i) =>
                     i >= limit ? null : (
@@ -544,9 +597,13 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
             region:
               p.state === "TX"
                 ? "texas"
-                : p.state === "MN"
+                : ["MN", "IA", "MI", "IN"].includes(p.state)
                   ? "miso"
-                  : "national",
+                  : p.state === "VT"
+                    ? "isone"
+                    : p.state === "KY"
+                      ? "pjm"
+                      : "national",
             utilities: k,
           })}
         >
@@ -690,6 +747,9 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
         </section>
         <section>
           <h2>Service geography</h2>
+          {(p.territory || p.territoryFile) && (
+            <AreaCredits mode={p.state.toLowerCase()} />
+          )}
           {stateMaps[p.state] && !p.territoryFile && (
             <p>
               <a href={stateMaps[p.state][1]} target="_blank" rel="noreferrer">

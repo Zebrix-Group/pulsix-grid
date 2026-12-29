@@ -32,7 +32,7 @@ export type Profile = {
     operator: boolean,
     share: Metric,
   ][];
-  territoryFile?: "mn";
+  territoryFile?: string;
   territory?: Polygon | MultiPolygon;
 };
 export type Directory = {
@@ -57,6 +57,7 @@ export const aliases: Record<number, string> = {
   54913: "Eversource",
   1009: "Austin Utilities",
   13781: "Xcel Energy",
+  14354: "PacifiCorp · Rocky Mountain Power / Pacific Power",
   12647: "Minnesota Power",
 };
 export const sourceMN = "https://mn.gov/puc/activities/maps/";
@@ -190,14 +191,83 @@ export function searchUtilities(
         data.profiles[a].name.localeCompare(data.profiles[b].name),
     );
 }
+export const areaSources: Record<
+  string,
+  { state: string; name: string; label: string; url: string }
+> = {
+  mn: {
+    state: "Minnesota",
+    name: "Minnesota Commerce",
+    label: "MN · January 2026",
+    url: "https://www.arcgis.com/home/item.html?id=f1b545bcc02f42fcb9b9eada85c32494",
+  },
+  ia: {
+    state: "Iowa",
+    name: "Iowa Utilities Board · CC BY",
+    label: "IA · Electric service areas",
+    url: "https://www.arcgis.com/home/item.html?id=8352a5af1f854f0ab6138e2c6d26b2f3",
+  },
+  in: {
+    state: "Indiana",
+    name: "Indiana Utility Regulatory Commission",
+    label: "IN · Reference only",
+    url: "https://www.arcgis.com/home/item.html?id=9573d22f7d544b6d82e4c4c483868d52",
+  },
+  ky: {
+    state: "Kentucky",
+    name: "Kentucky Public Service Commission · CC0",
+    label: "KY · Electric service areas",
+    url: "https://www.arcgis.com/home/item.html?id=4b3dabc379344a39bd4a4c320a00c506",
+  },
+  mi: {
+    state: "Michigan",
+    name: "State of Michigan",
+    label: "MI · Electric service areas",
+    url: "https://www.arcgis.com/home/item.html?id=0e5d879b789d496f96d7dba37259b9bd",
+  },
+  ut: {
+    state: "Utah",
+    name: "UGRC, UDPU, Rocky Mountain Power, Murray City, City of Hurricane, Heber Light and Power · CC BY 4.0",
+    label: "UT · Electric service areas",
+    url: "https://www.arcgis.com/home/item.html?id=92916071272248d48dcd546dd2ec72ec",
+  },
+  vt: {
+    state: "Vermont",
+    name: "Vermont Department of Public Service",
+    label: "VT · Generalized franchises",
+    url: "https://www.arcgis.com/home/item.html?id=3c32cb858027401a8505fc4b04848544",
+  },
+  tx: {
+    state: "Texas",
+    name: "City of Austin",
+    label: "City service area · Dec 2023",
+    url: "https://datahub.austintexas.gov/Locations-and-Maps/UTILITIESCOMMUNICATION_austin_energy_service_area/w5fd-ctq4",
+  },
+};
+export const areaStates = Object.keys(areaSources).sort((a, b) =>
+  areaSources[a].state.localeCompare(areaSources[b].state),
+);
+export function areaMode(value: string | null) {
+  return value === "us" || (value && Object.hasOwn(areaSources, value))
+    ? value
+    : "";
+}
+export function hasArea(p: Profile, mode: string) {
+  return (
+    !!(p.territory || p.territoryFile) &&
+    (mode === "us" || mode === p.state.toLowerCase())
+  );
+}
 export type Shapes = Record<string, Polygon | MultiPolygon>;
 export function checkAreas(
   data: Directory,
   state: string,
   doc: { state: string; areas: Shapes },
 ) {
-  const keys = Object.keys(data.profiles).filter(
-    (k) => data.profiles[k].territoryFile === state,
+  const keys = Object.keys(data.profiles).filter((k) =>
+    state === "us"
+      ? hasArea(data.profiles[k], state)
+      : data.profiles[k].territoryFile === state,
   );
   if (
     !keys.length ||

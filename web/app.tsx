@@ -1,4 +1,4 @@
-import { filedOwner } from "./utilityEvidence.ts";
+import { filedOwner, ownershipMatch } from "./utilityEvidence.ts";
 import { useUtilities, UtilityPage } from "./Utilities.tsx";
 import {
   ForecastPanel,
@@ -941,7 +941,9 @@ function GridApp() {
     for (const layer of ["places", "plants", "stations", "lines"]) {
       for (const f of g.layers[layer]) {
         const p = f.properties!;
-        if ((p.name && p.name.toLowerCase().includes(key)) || p.ref === key)
+        const match = ownershipMatch(layer, p, key);
+        const byName = p.name?.toLowerCase().includes(key);
+        if (match || byName || p.ref === key)
           list.push({
             layer,
             p,
@@ -952,7 +954,13 @@ function GridApp() {
                 p.name?.toLowerCase().split(", ")[0] === key) ||
               p.ref === key
                 ? 0
-                : 1,
+                : match.startsWith("Filing")
+                  ? 1
+                  : byName
+                    ? 2
+                    : match.startsWith("OSM")
+                      ? 3
+                      : 4,
           });
       }
     }
@@ -973,7 +981,12 @@ function GridApp() {
     } else pick(undefined);
   }
   useEffect(() => {
-    if (!map || !g || (region !== "texas" && region !== "miso")) return;
+    if (
+      !map ||
+      !g ||
+      (region !== "texas" && region !== "miso" && region !== "isone")
+    )
+      return;
     const ref = new URLSearchParams(location.search).get("filing");
     if (!ref) return;
     for (const layer of ["stations", "lines"] as const) {
@@ -1104,7 +1117,7 @@ function GridApp() {
         <div className="search">
           <Search size={18} />
           <input
-            placeholder="Search places and assets"
+            placeholder="Places, assets, owners"
             aria-label="Search places and assets"
             value={q}
             onChange={(e) => search(e.target.value)}
@@ -1128,6 +1141,11 @@ function GridApp() {
                             ? "Place"
                             : layers[layer as keyof Layers]}{" "}
                           · {p.ref}
+                          {ownershipMatch(layer, p, q.trim().toLowerCase()) && (
+                            <span style={{ display: "block" }}>
+                              {ownershipMatch(layer, p, q.trim().toLowerCase())}
+                            </span>
+                          )}
                         </small>
                       </button>
                     ))
