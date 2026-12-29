@@ -973,7 +973,7 @@ function GridApp() {
     } else pick(undefined);
   }
   useEffect(() => {
-    if (!map || !g || region !== "texas") return;
+    if (!map || !g || (region !== "texas" && region !== "miso")) return;
     const ref = new URLSearchParams(location.search).get("filing");
     if (!ref) return;
     for (const layer of ["stations", "lines"] as const) {

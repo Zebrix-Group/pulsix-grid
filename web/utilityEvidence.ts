@@ -1,5 +1,6 @@
 export type Evidence = {
   utility?: string;
+  region?: "miso" | "texas";
   name: string;
   kind: "Line" | "Substation";
   owner: string;
@@ -35,6 +36,57 @@ export const serviceMaps: Record<string, [string, string]> = {
 const docket = "https://interchange.puc.texas.gov/Documents/";
 const filings = docket + "52933_31_1233203.PDF#page=4";
 export const evidence: Evidence[] = [
+  {
+    name: "Wilmarth",
+    utility: "13781-MN",
+    region: "miso",
+    kind: "Substation",
+    owner: "Xcel Energy",
+    reference: "MN 65-2500-40099 · 2025",
+    source:
+      "https://mn.gov/cah/assets/65-2500-40099-itm-application-of-xcel-energy-for-route-permit-for-the-mankato-to-mississippi-river-345-kv-transmission-line_tcm19-711865.pdf#page=24",
+    refs: ["way/107336795"],
+    mapping: "Wilmarth Substation",
+    voltage: 345,
+  },
+  {
+    name: "Quarry",
+    utility: "13781-MN",
+    region: "miso",
+    kind: "Substation",
+    owner: "Xcel Energy",
+    reference: "Big Stone South application · 2023",
+    source:
+      "https://puc.eip.mn.gov/sites/default/files/2025-05/CN%20app%209.29.23.pdf#page=35",
+    refs: ["relation/9094967"],
+    mapping: "Quarry Substation",
+    voltage: 345,
+  },
+  {
+    name: "Wilton",
+    utility: "14232-MN",
+    region: "miso",
+    kind: "Substation",
+    owner: "Otter Tail Power and Minnkota Power (joint)",
+    reference: "Minnesota transmission report · 2009",
+    source: "https://www.lrl.mn.gov/docs/2009/mandated/091049.pdf#page=55",
+    refs: ["way/158134365"],
+    mapping: "Wilton Substation",
+    voltage: 230,
+  },
+  {
+    name: "Big Stone South",
+    utility: "14232-SD",
+    region: "miso",
+    kind: "Substation",
+    owner: "Otter Tail Power",
+    reference: "Big Stone South application · 2023",
+    source:
+      "https://puc.eip.mn.gov/sites/default/files/2025-05/CN%20app%209.29.23%20%281%29.pdf#page=36",
+    refs: ["way/641025665"],
+    mapping: "Big Stone South Substation",
+    voltage: 345,
+  },
   {
     name: "Gilleland Creek",
     utility: "1015-TX",
@@ -199,12 +251,96 @@ export function austinEstimate(kwh: number) {
     Math.round(cents + riders.reduce((sum, [, r]) => sum + r * kwh, 0)) / 100
   );
 }
+export const stateMaps: Record<string, [string, string]> = {
+  IA: [
+    "Iowa Utilities Commission · service boundaries",
+    "https://iuc.iowa.gov/regulated-industries/electric/electric-service-area-boundary-map",
+  ],
+  WI: [
+    "Wisconsin PSC · interactive service maps",
+    "https://psc.wi.gov/Pages/ForConsumers/Maps.aspx",
+  ],
+  MN: ["Minnesota PUC · service maps", "https://mn.gov/puc/activities/maps/"],
+  MA: [
+    "Massachusetts DPU · find a provider",
+    "https://www.mass.gov/info-details/find-my-electric-gas-and-water-company",
+  ],
+  NY: [
+    "New York DPS · electricity territory map",
+    "https://data.ny.gov/Energy-Environment/NYS-Electric-Utility-Service-Territories/q5m9-rahr/about",
+  ],
+  FL: [
+    "Florida PSC · service lookup",
+    "https://www.floridapsc.com/find-utility-service",
+  ],
+  OR: [
+    "Oregon PUC · regulated electric companies only",
+    "https://www.oregon.gov/puc/utilities/Documents/MAP-Electric-Company.pdf",
+  ],
+};
+export const rateNotes: Record<string, [string, string, string]> = {
+  "13781-MN": [
+    "Xcel Energy · regular residential",
+    "The utility summary lists a $6 monthly basic charge and rounded energy prices of 13¢/kWh June–September and 11¢ October–May. Electric space heating has separate winter terms.",
+    "https://mn.my.xcelenergy.com/s/billing-payment/residential-rates/residential-plan",
+  ],
+  "12647-MN": [
+    "Minnesota Power · residential",
+    "The flat energy charge effective January 1, 2026 is 10.772¢/kWh. Income-qualified customers may receive a discount.",
+    "https://www.mnpower.com/ResidentialRates",
+  ],
+  "689-MN": [
+    "Connexus · residential",
+    "Monthly service is $16.50 plus 13.90¢/kWh June–September and 12.90¢ October–May before the power cost adjustment.",
+    "https://www.connexusenergy.com/residential/billing-and-rates/rates-and-conditions",
+  ],
+  "14232-MN": [
+    "Otter Tail · Rate 101",
+    "The standard residential customer charge is $10.75 monthly. Energy charges apply separately. Meter opt-out customers have a different schedule.",
+    "https://www.otpco.com/pricing/minnesota-pricing/residential-rate-summary-mn/",
+  ],
+};
 const aep = [
   "Residential standard offer",
   "Contractors earn incentives for qualifying upgrades such as a complete high-efficiency AC or heat pump replacement. Ask for an adjusted installation quote.",
   "https://aeptxsaves.com/residential-programs/residential-standard-offer/",
 ];
 export const offers: Record<string, string[][]> = {
+  "13781-MN": [
+    [
+      "Saver’s Switch",
+      "Participating households allow cycling of central air during peak events in exchange for summer bill credits from June through September.",
+      "https://mn.my.xcelenergy.com/s/residential/heating-cooling/savers-switch",
+    ],
+  ],
+  "12647-MN": [
+    [
+      "Heat pump rebates · 2026",
+      "Through December 31, 2026, eligible air-source units qualify for $400 or $1,000 for cold-climate models. Use a participating contractor.",
+      "https://www.mnpower.com/ProgramsRebates/ASHPRebates",
+    ],
+  ],
+  "25177-MN": [
+    [
+      "Energy Wise solar rebate",
+      "Eligible residential accounts can apply for $500 once per property after installation and commissioning. Funding is limited.",
+      "https://www.dakotaelectric.com/member-services/programs-rebates/for-your-home/energy-wise-rebates/",
+    ],
+  ],
+  "689-MN": [
+    [
+      "Heating and cooling rebates",
+      "Check eligibility for central and ductless air-source heat pumps before choosing equipment or a contractor.",
+      "https://www.connexusenergy.com/residential/save-money-and-energy/rebates-and-programs/heating-and-cooling",
+    ],
+  ],
+  "14232-MN": [
+    [
+      "Heat pump incentives",
+      "Compare per-ton rebates by equipment type, efficiency, contractor and energy control enrollment.",
+      "https://www.otpco.com/rebates-and-efficiency-programs/programs/heat-pump/",
+    ],
+  ],
   "1015-TX": [
     [
       "AC and heat pump rebates",

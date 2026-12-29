@@ -7,6 +7,7 @@ import {
   delivery,
   evidence,
   offers,
+  rateNotes,
 } from "./utilityEvidence.ts";
 
 type Plan = {
@@ -117,6 +118,21 @@ function AustinBill() {
 }
 
 function LocalRate({ code }: { code: string }) {
+  const note = rateNotes[code];
+  if (note)
+    return (
+      <div className="ud-row">
+        <h3>{note[0]}</h3>
+        <p>{note[1]}</p>
+        <p>
+          December 2026 snapshot · Selected charges only. Check fees,
+          adjustments and tax.
+        </p>
+        <a href={note[2]} target="_blank" rel="noreferrer">
+          Provider rate schedule ↗
+        </a>
+      </div>
+    );
   if (code === "1015-TX") return <AustinBill />;
   if (code === "5078-TX")
     return (
@@ -293,7 +309,12 @@ export function Wires({ code, id }: { code: string; id: number }) {
               </strong>
               <span>{e.owner}</span>
               {e.refs.length > 0 && (
-                <a href={gridHref({ region: "texas", filing: e.refs[0] })}>
+                <a
+                  href={gridHref({
+                    region: e.region ?? "texas",
+                    filing: e.refs[0],
+                  })}
+                >
                   Locate on grid ↗
                 </a>
               )}

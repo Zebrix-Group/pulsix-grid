@@ -4,6 +4,9 @@ import { Building2, ArrowUpRight, ArrowLeft, ChevronDown } from "lucide-react";
 import { gridHref, region } from "./region.ts";
 import {
   searchUtilities,
+  checkAreas,
+  publishedAreas,
+  type Shapes,
   reportingAreas,
   programs,
   sourceMN,
@@ -13,7 +16,7 @@ import {
 } from "./utilityData.ts";
 import "./utilities.css";
 import { Offers, Tariffs, Wires } from "./UtilityRecords.tsx";
-import { offers, serviceMaps } from "./utilityEvidence.ts";
+import { offers, serviceMaps, stateMaps } from "./utilityEvidence.ts";
 function territorySource(code: string) {
   return code === "1015-TX"
     ? {
@@ -64,6 +67,39 @@ function useDirectory(enabled: boolean) {
     ),
   };
 }
+function useAreaFile(data: Directory | undefined, file?: string) {
+  const [saved, save] = useState<{ file: string; shapes: Shapes }>();
+  const [failed, fail] = useState(false);
+  const [retry, again] = useState(0);
+  useEffect(() => {
+    if (!data || !file || saved?.file === file) return;
+    fail(false);
+    const ctl = new AbortController();
+    fetch(import.meta.env.BASE_URL + "data/utility-areas-" + file + ".json", {
+      signal: ctl.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw Error();
+        const shapes = checkAreas(data, file, await response.json());
+        if (!ctl.signal.aborted) save({ file, shapes });
+      })
+      .catch(() => {
+        if (!ctl.signal.aborted) fail(true);
+      });
+    return () => ctl.abort();
+  }, [data, file, retry, saved]);
+  return {
+    shapes: saved?.file === file ? saved?.shapes : undefined,
+    status: failed ? (
+      <button onClick={() => again(retry + 1)}>
+        Boundary file unavailable · Retry
+      </button>
+    ) : (
+      <small>Loading service boundaries…</small>
+    ),
+  };
+}
+
 function profile(data: Directory | undefined, key: string) {
   return data && Object.hasOwn(data.profiles, key)
     ? data.profiles[key]
@@ -83,14 +119,23 @@ export function useUtilities(
     [county, setCounty] = useState(""),
     [limit, more] = useState(30);
   const { data, status } = useDirectory(enabled);
+  const [atlas, setAtlas] = useState(params.get("areas") === "mn" && !!initial);
   const picked = profile(data, selected);
-  const focus = useRef(!!selected);
+  const overview = atlas && !picked;
+  const file = enabled ? (overview ? "mn" : picked?.territoryFile) : undefined;
+  const { shapes, status: areaStatus } = useAreaFile(data, file);
+  const waiting = !!file && !shapes;
+  const focus = useRef(!!selected || atlas);
   const open = useRef(expand);
   open.current = expand;
   const results = useMemo(
     () =>
-      data && enabled ? searchUtilities(data, q, state, market, county) : [],
-    [data, q, state, market, county, enabled],
+      data && enabled
+        ? searchUtilities(data, q, state, market, county).filter(
+            (k) => !overview || data.profiles[k].territoryFile === "mn",
+          )
+        : [],
+    [data, q, state, market, county, enabled, overview],
   );
   const states = useMemo(
     () =>
@@ -101,17 +146,21 @@ export function useUtilities(
   );
   const areas = useMemo(
     () =>
-      data && enabled
-        ? reportingAreas(data, results, picked ? selected : "")
+      data && enabled && !waiting
+        ? file && shapes
+          ? publishedAreas(picked ? [selected] : results, shapes)
+          : reportingAreas(data, results, picked ? selected : "")
         : undefined,
-    [data, results, enabled, picked, selected],
+    [data, results, enabled, picked, selected, waiting, file, shapes],
   );
   useEffect(() => {
     const url = new URL(location.href);
     if (enabled) url.searchParams.set("utilities", picked ? selected : "1");
     else url.searchParams.delete("utilities");
+    if (enabled && atlas) url.searchParams.set("areas", "mn");
+    else url.searchParams.delete("areas");
     if (!enabled || data) history.replaceState(history.state, "", url);
-  }, [enabled, selected, picked, data]);
+  }, [enabled, selected, picked, data, atlas]);
   useEffect(() => {
     if (!map || !areas) return;
     const source = "utility-areas";
@@ -122,22 +171,42 @@ export function useUtilities(
         type: "fill",
         source,
         paint: {
-          "fill-color": picked?.territory
-            ? "#55ccff"
-            : picked
-              ? "#22ff88"
-              : [
-                  "step",
-                  ["get", "count"],
-                  "#448c92",
-                  2,
-                  "#3bc5ae",
-                  4,
-                  "#22ff88",
-                  6,
-                  "#c7ff6b",
-                ],
-          "fill-opacity": picked?.territory ? 0.44 : picked ? 0.36 : 0.24,
+          "fill-color": overview
+            ? [
+                "match",
+                ["get", "color"],
+                0,
+                "#36d6c3",
+                1,
+                "#5daaff",
+                2,
+                "#be9bff",
+                3,
+                "#c7ed73",
+                "#f7ba64",
+              ]
+            : picked?.territory || picked?.territoryFile
+              ? "#55ccff"
+              : picked
+                ? "#22ff88"
+                : [
+                    "step",
+                    ["get", "count"],
+                    "#448c92",
+                    2,
+                    "#3bc5ae",
+                    4,
+                    "#22ff88",
+                    6,
+                    "#c7ff6b",
+                  ],
+          "fill-opacity": overview
+            ? 0.63
+            : picked?.territory || picked?.territoryFile
+              ? 0.44
+              : picked
+                ? 0.36
+                : 0.24,
         },
       },
       "borders",
@@ -148,7 +217,11 @@ export function useUtilities(
         type: "line",
         source,
         paint: {
-          "line-color": picked?.territory ? "#72dfff" : "#7efec3",
+          "line-color": overview
+            ? "#cedfff"
+            : picked?.territory || picked?.territoryFile
+              ? "#72dfff"
+              : "#7efec3",
           "line-width": picked ? 1.5 : 0.55,
           "line-opacity": picked ? 0.97 : 0.48,
         },
@@ -173,7 +246,7 @@ export function useUtilities(
         "plants",
       );
     }
-    if (focus.current && picked) {
+    if (focus.current && (picked || overview)) {
       const coords = areas.features.flatMap(({ geometry: g }) =>
         g.type === "Polygon" ? g.coordinates.flat() : g.coordinates.flat(2),
       );
@@ -202,7 +275,7 @@ export function useUtilities(
       focus.current = false;
     }
     function click(e: MapMouseEvent) {
-      if (picked?.territory || !map) return;
+      if (picked?.territory || picked?.territoryFile || !map) return;
       const hits = map.queryRenderedFeatures(e.point);
       if (
         hits.some((h) =>
@@ -218,6 +291,10 @@ export function useUtilities(
         return;
       const code = hits.find((h) => h.layer.id === source)?.properties.id;
       if (!code) return;
+      if (overview) {
+        choose(code);
+        return;
+      }
       setCounty(code);
       setState("");
       setMarket("");
@@ -234,12 +311,12 @@ export function useUtilities(
         if (map.getLayer(name)) map.removeLayer(name);
       if (map.getSource(source)) map.removeSource(source);
     };
-  }, [map, areas, picked]);
+  }, [map, areas, picked, overview]);
   function reset() {
     select("");
     more(30);
     setCounty("");
-    focus.current = false;
+    focus.current = atlas;
   }
   function choose(k: string) {
     focus.current = true;
@@ -262,10 +339,11 @@ export function useUtilities(
           status
         ) : (
           <div className="utility-inner">
+            {waiting && areaStatus}
             {picked ? (
               <>
                 <small>
-                  {picked.territory
+                  {picked.territory || picked.territoryFile
                     ? territorySource(selected).label
                     : "Reporting counties · 2025"}
                 </small>
@@ -273,9 +351,9 @@ export function useUtilities(
                 <span>
                   {picked.state} · EIA {picked.id} · {picked.type}
                 </span>
-                {picked.territory ? (
+                {picked.territory || picked.territoryFile ? (
                   <span>
-                    Blue outline ·{" "}
+                    {!waiting && "Blue outline · "}
                     <a
                       href={territorySource(selected).url}
                       target="_blank"
@@ -307,6 +385,32 @@ export function useUtilities(
               </>
             ) : (
               <>
+                <button
+                  className="utility-go"
+                  aria-pressed={overview}
+                  onClick={() => {
+                    reset();
+                    query("");
+                    setMarket("");
+                    setState("");
+                    setAtlas(!atlas);
+                    focus.current = !atlas;
+                  }}
+                >
+                  {overview
+                    ? "Back to reporting counties"
+                    : "Explore Minnesota service areas"}
+                </button>
+                {overview && (
+                  <span>
+                    State boundaries · January 2026 ·{" "}
+                    <a href={sourceMN} target="_blank" rel="noreferrer">
+                      Minnesota PUC ↗
+                    </a>
+                    . Select a colored area. Gaps include joint areas and
+                    unmatched providers.
+                  </span>
+                )}
                 {county ? (
                   <button onClick={reset}>
                     {data.counties[county].name}, {data.counties[county].state}{" "}
@@ -325,19 +429,21 @@ export function useUtilities(
                       }}
                     />
                     <div className="utility-filters">
-                      <select
-                        aria-label="Utility state"
-                        value={state}
-                        onChange={(e) => {
-                          reset();
-                          setState(e.target.value);
-                        }}
-                      >
-                        <option value="">All states</option>
-                        {states.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
+                      {!overview && (
+                        <select
+                          aria-label="Utility state"
+                          value={state}
+                          onChange={(e) => {
+                            reset();
+                            setState(e.target.value);
+                          }}
+                        >
+                          <option value="">All states</option>
+                          {states.map((s) => (
+                            <option key={s}>{s}</option>
+                          ))}
+                        </select>
+                      )}
                       <select
                         aria-label="Reported ISO"
                         value={market}
@@ -367,7 +473,7 @@ export function useUtilities(
                   {results.map((k, i) =>
                     i >= limit ? null : (
                       <button key={k} onClick={() => choose(k)}>
-                        {data.profiles[k].name}
+                        {aliases[data.profiles[k].id] ?? data.profiles[k].name}
                         <small>{data.profiles[k].state}</small>
                       </button>
                     ),
@@ -376,27 +482,23 @@ export function useUtilities(
                     <button onClick={() => more(limit + 50)}>Show more</button>
                   )}
                 </div>
-                <span>
-                  Pick a reporting county. Brighter fills show more matching
-                  utilities. ISO flags are self-reported. Service varies by
-                  address.
-                </span>
-                <button
-                  onClick={() => {
-                    reset();
-                    choose("1015-TX");
-                  }}
-                >
-                  Explore Austin Energy boundary ↗
-                </button>
-                <button
-                  onClick={() => {
-                    reset();
-                    choose("16181-MN");
-                  }}
-                >
-                  Explore Minnesota boundary ↗
-                </button>
+                {!overview && (
+                  <>
+                    <span>
+                      Pick a reporting county. Brighter fills show more matching
+                      utilities. ISO flags are self-reported. Service varies by
+                      address.
+                    </span>
+                    <button
+                      onClick={() => {
+                        reset();
+                        choose("1015-TX");
+                      }}
+                    >
+                      Explore Austin Energy boundary ↗
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -439,12 +541,17 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
         <a
           className="utility-go"
           href={gridHref({
-            region: p.state === "TX" ? "texas" : "national",
+            region:
+              p.state === "TX"
+                ? "texas"
+                : p.state === "MN"
+                  ? "miso"
+                  : "national",
             utilities: k,
           })}
         >
-          View {p.territory ? "service area" : "counties"} on map{" "}
-          <ArrowUpRight size={16} />
+          View {p.territory || p.territoryFile ? "service area" : "counties"} on
+          map <ArrowUpRight size={16} />
         </a>
       </div>
       <div className="ud-panels">
@@ -583,6 +690,13 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
         </section>
         <section>
           <h2>Service geography</h2>
+          {stateMaps[p.state] && !p.territoryFile && (
+            <p>
+              <a href={stateMaps[p.state][1]} target="_blank" rel="noreferrer">
+                {stateMaps[p.state][0]} ↗
+              </a>
+            </p>
+          )}
           {serviceMaps[k] && (
             <a target="_blank" rel="noreferrer" href={serviceMaps[k][1]}>
               {serviceMaps[k][0]} ↗
@@ -609,7 +723,7 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
               for commission-approved county maps.
             </p>
           )}
-          {p.territory ? (
+          {p.territory || p.territoryFile ? (
             <p>
               {territorySource(k).label} ·{" "}
               <a href={territorySource(k).url}>{territorySource(k).name}</a>.
