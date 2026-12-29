@@ -40,6 +40,8 @@ export type Profile = {
   ][];
   legacyAreas?: string[];
   archiveName?: string;
+  publisher?: string;
+  certificates?: number[];
   referencePlace?: [string, number, number];
   circuits?: [Metric, Metric];
   connections?: [number, string, string, string, Metric][];
@@ -401,4 +403,164 @@ export function reportingAreas(
       geometry: data.counties[id].geometry,
     })),
   };
+}
+
+type AreaSource = Pick<typeof archiveSource, "name" | "url" | "label">;
+const publishers: Record<string, AreaSource> = {
+  ak1: {
+    name: "Regulatory Commission of Alaska · DCCED",
+    label: "AK · Certificate area",
+    url: "https://maps.commerce.alaska.gov/server/rest/services/Services/CDO_Utilities/MapServer/90",
+  },
+  al: {
+    name: "Alabama Power",
+    label: "AL · Distribution territory",
+    url: "https://www.arcgis.com/home/item.html?id=c3b82f947d0247fcb22313f432d58c57",
+  },
+  ar: {
+    name: "Arkansas Geographic Information Office",
+    label: "AR · Service area reference",
+    url: "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Utilities/FeatureServer/12",
+  },
+  az: {
+    name: "Maricopa County GIS · AZCC providers",
+    label: "AZ · Jurisdictional providers",
+    url: "https://www.arcgis.com/home/item.html?id=5f5df33815d64c10a5a8e87cd5fe91c6",
+  },
+  ca: {
+    name: "California Energy Commission · IOU & POU",
+    label: "CA · Approximate planning area",
+    url: "https://www.arcgis.com/home/item.html?id=30410214d637434ba1003cbdcc32cf55",
+  },
+  ca1: {
+    name: "California Energy Commission · Other",
+    label: "CA · Approximate planning area",
+    url: "https://www.arcgis.com/home/item.html?id=07224640a2fe42f89399be796e7b8810",
+  },
+  fl: {
+    name: "Orlando Utilities Commission",
+    label: "FL · Orlando electric area only",
+    url: "https://www.arcgis.com/home/item.html?id=eff19c07db894db8800e61a3e9b29b53",
+  },
+  ga: {
+    name: "Blue Ridge Mountain EMC",
+    label: "GA & NC · Service area",
+    url: "https://www.arcgis.com/home/item.html?id=419cf664610b4a21b7a15f6bb69b86aa",
+  },
+  id1: {
+    name: "State of Idaho · Provider GIS files",
+    label: "ID · Geographic reference",
+    url: "https://www.arcgis.com/home/item.html?id=88b876b91ca14dc6b94d7794522c7373",
+  },
+  ks1: {
+    name: "Kansas Corporation Commission · DASC",
+    label: "KS · Certified areas · 2025",
+    url: "https://www.arcgis.com/home/item.html?id=ae6d07b64df14fd3874d8823afbcfde2",
+  },
+  ma1: {
+    name: "MassGIS · Massachusetts DPU",
+    label: "MA · Town reference · Oct 2025",
+    url: "https://www.arcgis.com/home/item.html?id=1710ebf6cf614b5fa97c0a269cece375",
+  },
+  me: {
+    name: "Maine PUC",
+    label: "ME · Reference map · 2020",
+    url: "https://www.arcgis.com/home/item.html?id=03cb7df975ef488f8a248ef55e6c6470",
+  },
+  ms1: {
+    name: "Mississippi Public Utilities Staff · CAMIS / MARIS",
+    label: "MS · Certificated areas",
+    url: "https://www.arcgis.com/home/item.html?id=5a08ea9c3f6140479260f1f15e115bd1",
+  },
+  nm: {
+    name: "NM DoIT · Rural Electric Cooperative Association",
+    label: "NM · Cooperative reference",
+    url: "https://www.arcgis.com/home/item.html?id=0220614f61d64382af9aa2e7dfa84233",
+  },
+  oh1: {
+    name: "Public Utilities Commission of Ohio · ODOT",
+    label: "OH · Service area reference",
+    url: "https://tims.dot.state.oh.us/ags/rest/services/Boundaries/PUCO_Electric_Service_Areas/MapServer/0",
+  },
+  ok: {
+    name: "Ozarks Electric Cooperative",
+    label: "OK · Distribution territory",
+    url: "https://www.arcgis.com/home/item.html?id=335ef3a66ed847b6a91b3f7bef23f80c",
+  },
+  or: {
+    name: "Oregon Department of Energy",
+    label: "OR · Overlaps possible",
+    url: "https://www.arcgis.com/home/item.html?id=ad388a7d1456473da7d6a3b2baec7039",
+  },
+  tx1: {
+    name: "New Braunfels Utilities",
+    label: "TX · Electric service boundary",
+    url: "https://maps.nbutexas.com/arcgis/rest/services/AGO/Service_Boundaries/MapServer/2",
+  },
+  tx2: {
+    name: "Bryan Texas Utilities",
+    label: "TX · BTU service area",
+    url: "https://maps.bryantx.gov/server/rest/services/Service_Territory/BTU_Service_Territory/MapServer/3",
+  },
+  wa: {
+    name: "Washington UTC",
+    label: "WA · Display only",
+    url: "https://www.arcgis.com/home/item.html?id=ef94dd5f2fa747f3ba3e70ba7413add7",
+  },
+  wi0: {
+    name: "Public Service Commission of Wisconsin",
+    label: "WI · Electric service territory",
+    url: "https://www.arcgis.com/home/item.html?id=a5015cdc6c03438e839b55473d45fa6f",
+  },
+};
+
+function sourceKey(p: Profile) {
+  return p.publisher === "wi1" || p.publisher === "wi2" ? "wi0" : p.publisher;
+}
+
+export function territorySource(p: Profile): AreaSource {
+  if (p.archiveName) return archiveSource;
+  const key = sourceKey(p);
+  return key ? publishers[key] : areaSources[p.state.toLowerCase()];
+}
+
+export function sourcesFor(mode: string): AreaSource[] {
+  const local: AreaSource[] = (mode === "us" ? areaStates : [mode])
+    .map((k) => areaSources[k])
+    .filter((source) => source.url !== archiveSource.url);
+  return local.concat(
+    Object.entries(publishers)
+      .filter(
+        ([k]) =>
+          mode === "us" || k.startsWith(mode) || (mode === "nc" && k === "ga"),
+      )
+      .map(([, source]) => source),
+  );
+}
+
+export function inSource(p: Profile, scope: string) {
+  if (!scope) return true;
+  if (scope === "archive") return !!p.archiveName;
+  if (scope === "certificate")
+    return !p.archiveName && ["ak1", "ks1", "ms1"].includes(p.publisher ?? "");
+  return !p.archiveName;
+}
+
+export function areaNote(p: Profile) {
+  if (p.certificates?.length)
+    return (
+      "RCA certificate" +
+      (p.certificates.length > 1 ? "s" : "") +
+      " · " +
+      p.certificates.join(", ")
+    );
+  if (p.publisher === "ma1")
+    return "Town-level reference. Shared towns are omitted.";
+  if (p.publisher === "ca" || p.publisher === "ca1")
+    return "Planning reference only. Confirm service with the load-serving entity.";
+  if (p.publisher === "fl")
+    return "Only the Orlando layer is included. St. Cloud is separate.";
+  if (p.publisher === "or")
+    return "The state combines provider and map sources. Service areas may overlap.";
+  return "";
 }
