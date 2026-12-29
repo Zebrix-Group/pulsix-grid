@@ -1,3 +1,4 @@
+import { useUtilities, UtilityPage } from "./Utilities.tsx";
 import {
   ForecastPanel,
   ForecastDetails,
@@ -468,6 +469,16 @@ function GridApp() {
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
+  const utilityControls = useUtilities(
+    map,
+    () => {
+      L(true);
+      if (innerWidth <= 1050) R(false);
+    },
+    () => {
+      if (innerWidth <= 1050) L(false);
+    },
+  );
   const readings = frozen ?? feeds;
   const prices = readings.prices?.series;
   const timeline = hourly ? readings.demand?.series : prices?.rt;
@@ -1188,6 +1199,7 @@ function GridApp() {
             if (innerWidth <= 1050) R(false);
           }}
         >
+          {utilityControls}
           {!replay && (
             <AIForecast
               focus={(value) => {
@@ -1774,7 +1786,9 @@ function GridApp() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  new URLSearchParams(location.search).get("models") === "1" ? (
+  new URLSearchParams(location.search).has("utility") ? (
+    <UtilityPage />
+  ) : new URLSearchParams(location.search).get("models") === "1" ? (
     <Models />
   ) : region === "national" ? (
     <National />
