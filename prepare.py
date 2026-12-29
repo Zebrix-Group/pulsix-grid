@@ -92,6 +92,7 @@ def osm_features(rows):
         props = {
             "name": tags.get("name") or tags.get("ref") or "",
             "operator": tags.get("operator", ""),
+            "owner": tags.get("owner", ""),
             "kv": max(kv, default=None),
             "volts": volts,
             "ref": f"{row['type']}/{row['id']}",

@@ -4,14 +4,67 @@ import { Building2, ArrowUpRight, ArrowLeft, ChevronDown } from "lucide-react";
 import { gridHref, region } from "./region.ts";
 import {
   searchUtilities,
+  checkAreas,
+  publishedAreas,
+  type Shapes,
   reportingAreas,
   programs,
-  sourceMN,
+  areaSources,
+  archiveSource,
+  areaMode,
+  areaStates,
+  hasArea,
   aliases,
   type Directory,
   type Profile,
 } from "./utilityData.ts";
 import "./utilities.css";
+import { Offers, Tariffs, Wires } from "./UtilityRecords.tsx";
+import { offers, serviceMaps, stateMaps } from "./utilityEvidence.ts";
+function territorySource(code: string, p: Profile) {
+  if (p.archiveName) return archiveSource;
+  return areaSources[code.slice(-2).toLowerCase()];
+}
+function AreaCredits({ mode }: { mode: string }) {
+  const tags = (mode === "us" ? areaStates : [mode])
+    .filter((k) => areaSources[k].url !== archiveSource.url)
+    .map((k) => (
+      <div key={k}>
+        <a href={areaSources[k].url} target="_blank" rel="noreferrer">
+          {areaSources[k].name} ↗
+        </a>
+      </div>
+    ));
+  return (
+    <details className="utility-credits">
+      <summary>Boundary sources & limitations</summary>
+      {tags}
+      <a href={archiveSource.url} target="_blank" rel="noreferrer">
+        {archiveSource.name} ↗
+      </a>
+      <span>
+        Archived polygons are historical estimates. The 2022 records predate
+        some mergers and may use Census place boundaries. State and city sources
+        take priority.
+      </span>
+      <span>
+        Adapted for display. Downloaded Dec 28, 2026. Source dates vary. Verify
+        service with the utility. Boundaries are approximate and carry no
+        warranty.{" "}
+        {["us", "ut"].includes(mode) && (
+          <a
+            href="https://creativecommons.org/licenses/by/4.0/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Utah license ↗
+          </a>
+        )}
+      </span>
+    </details>
+  );
+}
+
 const params = new URLSearchParams(location.search);
 const format = (v: number | null | undefined) =>
   v == null ? "—" : v.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -48,6 +101,39 @@ function useDirectory(enabled: boolean) {
     ),
   };
 }
+function useAreaFile(data: Directory | undefined, file?: string) {
+  const [saved, save] = useState<{ file: string; shapes: Shapes }>();
+  const [failed, fail] = useState(false);
+  const [retry, again] = useState(0);
+  useEffect(() => {
+    if (!data || !file || saved?.file === file) return;
+    fail(false);
+    const ctl = new AbortController();
+    fetch(import.meta.env.BASE_URL + "data/utility-areas-" + file + ".json", {
+      signal: ctl.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw Error();
+        const shapes = checkAreas(data, file, await response.json());
+        if (!ctl.signal.aborted) save({ file, shapes });
+      })
+      .catch(() => {
+        if (!ctl.signal.aborted) fail(true);
+      });
+    return () => ctl.abort();
+  }, [data, file, retry, saved]);
+  return {
+    shapes: saved?.file === file ? saved?.shapes : undefined,
+    status: failed ? (
+      <button onClick={() => again(retry + 1)}>
+        Boundary file unavailable · Retry
+      </button>
+    ) : (
+      <small>Loading service boundaries…</small>
+    ),
+  };
+}
+
 function profile(data: Directory | undefined, key: string) {
   return data && Object.hasOwn(data.profiles, key)
     ? data.profiles[key]
@@ -68,14 +154,30 @@ export function useUtilities(
     [county, setCounty] = useState(""),
     [limit, more] = useState(30);
   const { data, status } = useDirectory(enabled);
+  const [atlas, setAtlas] = useState(
+    initial ? areaMode(params.get("areas")) : "",
+  );
+  const [scope, setScope] = useState("");
   const picked = profile(data, selected);
-  const focus = useRef(!!selected);
+  const overview = !!atlas && !picked;
+  const file = enabled ? (overview ? atlas : picked?.territoryFile) : undefined;
+  const { shapes, status: areaStatus } = useAreaFile(data, file);
+  const waiting = !!file && !shapes;
+  const focus = useRef(!!selected || !!atlas);
   const open = useRef(expand);
   open.current = expand;
   const results = useMemo(
     () =>
-      data && enabled ? searchUtilities(data, q, state, market, county) : [],
-    [data, q, state, market, county, enabled],
+      data && enabled
+        ? searchUtilities(data, q, state, market, county).filter(
+            (k) =>
+              !overview ||
+              (hasArea(data.profiles[k], atlas) &&
+                (!scope ||
+                  (scope === "archive") === !!data.profiles[k].archiveName)),
+          )
+        : [],
+    [data, q, state, market, county, enabled, overview, atlas, scope],
   );
   const states = useMemo(
     () =>
@@ -86,17 +188,21 @@ export function useUtilities(
   );
   const areas = useMemo(
     () =>
-      data && enabled
-        ? reportingAreas(data, results, picked ? selected : "")
+      data && enabled && !waiting
+        ? file && shapes
+          ? publishedAreas(picked ? [selected] : results, shapes)
+          : reportingAreas(data, results, picked ? selected : "")
         : undefined,
-    [data, results, enabled, picked, selected],
+    [data, results, enabled, picked, selected, waiting, file, shapes],
   );
   useEffect(() => {
     const url = new URL(location.href);
     if (enabled) url.searchParams.set("utilities", picked ? selected : "1");
     else url.searchParams.delete("utilities");
+    if (enabled && atlas) url.searchParams.set("areas", atlas);
+    else url.searchParams.delete("areas");
     if (!enabled || data) history.replaceState(history.state, "", url);
-  }, [enabled, selected, picked, data]);
+  }, [enabled, selected, picked, data, atlas]);
   useEffect(() => {
     if (!map || !areas) return;
     const source = "utility-areas";
@@ -107,28 +213,46 @@ export function useUtilities(
         type: "fill",
         source,
         paint: {
-          "fill-color": picked?.territory
-            ? "#55ccff"
-            : picked
-              ? "#22ff88"
-              : [
-                  "step",
-                  ["get", "count"],
-                  "#448c92",
-                  2,
-                  "#3bc5ae",
-                  4,
-                  "#22ff88",
-                  6,
-                  "#c7ff6b",
-                ],
-          "fill-opacity": picked?.territory
-            ? 0.44
-            : picked
-              ? 0.36
-              : raised
-                ? 0.1
-                : 0.24,
+          "fill-color": overview
+            ? [
+                "match",
+                ["get", "color"],
+                0,
+                "#36d6c3",
+                1,
+                "#5daaff",
+                2,
+                "#be9bff",
+                3,
+                "#c7ed73",
+                "#f7ba64",
+              ]
+            : picked?.territory || picked?.territoryFile
+              ? "#55ccff"
+              : picked
+                ? "#22ff88"
+                : [
+                    "step",
+                    ["get", "count"],
+                    "#448c92",
+                    2,
+                    "#3bc5ae",
+                    4,
+                    "#22ff88",
+                    6,
+                    "#c7ff6b",
+                  ],
+          "fill-opacity": overview
+            ? raised
+              ? 0.34
+              : 0.63
+            : picked?.territory || picked?.territoryFile
+              ? 0.44
+              : picked
+                ? 0.36
+                : raised
+                  ? 0.1
+                  : 0.24,
         },
       },
       "borders",
@@ -139,7 +263,11 @@ export function useUtilities(
         type: "line",
         source,
         paint: {
-          "line-color": picked?.territory ? "#72dfff" : "#7efec3",
+          "line-color": overview
+            ? "#cedfff"
+            : picked?.territory || picked?.territoryFile
+              ? "#72dfff"
+              : "#7efec3",
           "line-width": picked ? 1.5 : 0.55,
           "line-opacity": picked ? 0.97 : raised ? 0.16 : 0.48,
         },
@@ -186,7 +314,32 @@ export function useUtilities(
         "plants",
       );
     }
-    if (focus.current && picked) {
+    if (picked?.referencePlace && !picked.territoryFile) {
+      const [name, lng, lat] = picked.referencePlace;
+      map.addSource("utility-place", {
+        type: "geojson",
+        data: {
+          type: "Feature",
+          properties: { name },
+          geometry: { type: "Point", coordinates: [lng, lat] },
+        },
+      });
+      map.addLayer({
+        id: "utility-place",
+        type: "circle",
+        source: "utility-place",
+        paint: {
+          "circle-color": "#55ccff",
+          "circle-radius": 7,
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+      if (focus.current)
+        map.easeTo({ center: [lng, lat], zoom: 8, duration: 550 });
+      focus.current = false;
+    }
+    if (focus.current && (picked || overview) && areas.features.length) {
       const coords = areas.features.flatMap(({ geometry: g }) =>
         g.type === "Polygon" ? g.coordinates.flat() : g.coordinates.flat(2),
       );
@@ -194,7 +347,11 @@ export function useUtilities(
         east = -180,
         north = -90,
         south = 90;
+      const western = coords.some(([lng]) => lng < 0);
       for (const [x, y] of coords) {
+        // World copies are off. Keep Alaska's western Aleutians from
+        // expanding an otherwise US-only viewport to the whole planet.
+        if (x > 0 && western) continue;
         west = Math.min(west, x);
         east = Math.max(east, x);
         north = Math.max(north, y);
@@ -207,7 +364,12 @@ export function useUtilities(
             [east, north],
           ],
           {
-            padding: Math.min(78, map.getContainer().clientWidth / 6),
+            padding: {
+              top: 42,
+              bottom: Math.min(120, map.getContainer().clientHeight / 4),
+              left: Math.min(78, map.getContainer().clientWidth / 6),
+              right: Math.min(78, map.getContainer().clientWidth / 6),
+            },
             maxZoom: 12,
             duration: 600,
           },
@@ -215,16 +377,26 @@ export function useUtilities(
       focus.current = false;
     }
     function click(e: MapMouseEvent) {
-      if (picked?.territory || !map) return;
+      if (picked?.territory || picked?.territoryFile || !map) return;
       const hits = map.queryRenderedFeatures(e.point);
       if (
         hits.some((h) =>
-          ["plants", "stations", "twins", "exposure"].includes(h.layer.id),
+          [
+            "plants",
+            "stations",
+            "twins",
+            "exposure",
+            ...(region === "national" ? [] : ["lines"]),
+          ].includes(h.layer.id),
         )
       )
         return;
       const code = hits.find((h) => h.layer.id === source)?.properties.id;
       if (!code) return;
+      if (overview) {
+        choose(code);
+        return;
+      }
       setCounty(code);
       setState("");
       setMarket("");
@@ -244,14 +416,16 @@ export function useUtilities(
         source,
       ])
         if (map.getLayer(name)) map.removeLayer(name);
+      if (map.getLayer("utility-place")) map.removeLayer("utility-place");
+      if (map.getSource("utility-place")) map.removeSource("utility-place");
       if (map.getSource(source)) map.removeSource(source);
     };
-  }, [map, areas, picked, raised]);
+  }, [map, areas, picked, raised, overview]);
   function reset() {
     select("");
     more(30);
     setCounty("");
-    focus.current = false;
+    focus.current = !!atlas;
   }
   const close = useRef(collapse);
   close.current = collapse;
@@ -276,22 +450,34 @@ export function useUtilities(
           status
         ) : (
           <div className="utility-inner">
+            {waiting && areaStatus}
             {picked ? (
               <>
                 <small>
-                  {picked.territory
-                    ? "State service area · MN 2026"
-                    : "Reporting counties · 2025"}
+                  {picked.territory || picked.territoryFile
+                    ? territorySource(selected, picked).label
+                    : picked.referencePlace
+                      ? "Community reference"
+                      : "Reporting counties · 2025"}
                 </small>
                 <strong>{picked.name}</strong>
                 <span>
                   {picked.state} · EIA {picked.id} · {picked.type}
                 </span>
-                {picked.territory ? (
+                {picked.referencePlace && !picked.territoryFile ? (
                   <span>
-                    Blue outline ·{" "}
-                    <a href={sourceMN} target="_blank" rel="noreferrer">
-                      Minnesota PUC
+                    Blue dot · {picked.referencePlace[0]} · Census place only.
+                    Service area unavailable.
+                  </span>
+                ) : picked.territory || picked.territoryFile ? (
+                  <span>
+                    {!waiting && "Blue outline · "}
+                    <a
+                      href={territorySource(selected, picked).url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {territorySource(selected, picked).name}
                     </a>
                     . Service exceptions apply.
                   </span>
@@ -301,22 +487,147 @@ export function useUtilities(
                     service by address.
                   </span>
                 )}
-                {picked.assets.length > 0 && (
+                {picked.archiveName && (
                   <span>
-                    Gold rings mark associated plants on this map, independent
-                    of plant filters.
+                    Archive label · {picked.archiveName}. Check current service
+                    directly.
                   </span>
                 )}
+                {picked.assets.length > 0 &&
+                  !["AK", "HI"].includes(picked.state) && (
+                    <span>
+                      Gold rings mark associated plants on this map, independent
+                      of plant filters.
+                    </span>
+                  )}
                 <a
                   className="utility-go"
                   href={gridHref({ utility: selected, region })}
                 >
                   Rates, incentives & assets <ArrowUpRight size={15} />
                 </a>
+                {(picked.territoryFile || picked.territory) && (
+                  <AreaCredits mode={picked.state.toLowerCase()} />
+                )}
                 <button onClick={reset}>Browse utilities</button>
               </>
             ) : (
               <>
+                <label className="utility-geography">
+                  Map coverage
+                  <select
+                    aria-label="Map coverage"
+                    value={atlas}
+                    onChange={(e) => {
+                      reset();
+                      query("");
+                      setMarket("");
+                      setState("");
+                      setScope("");
+                      setAtlas(e.target.value);
+                      focus.current = !!e.target.value;
+                    }}
+                  >
+                    <option value="">Reporting counties</option>
+                    <option value="us">All published service areas</option>
+                    <optgroup label="By state">
+                      {areaStates.map((k) => (
+                        <option value={k} key={k}>
+                          {areaSources[k].state}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
+                {overview && (
+                  <>
+                    {region === "national" && (
+                      <div className="utility-jump">
+                        {["us", "48", "ak", "hi"].map((k) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => {
+                              const next = k === "48" ? "us" : k;
+                              reset();
+                              query("");
+                              setMarket("");
+                              setState("");
+                              setScope("");
+                              setAtlas(next);
+                              focus.current = false;
+                              const extent: Record<
+                                string,
+                                [[number, number], [number, number]]
+                              > = {
+                                us: [
+                                  [-179, 18],
+                                  [-66, 72],
+                                ],
+                                "48": [
+                                  [-125, 24],
+                                  [-66, 50],
+                                ],
+                                ak: [
+                                  [-179, 51],
+                                  [-130, 72],
+                                ],
+                                hi: [
+                                  [-160.5, 18.7],
+                                  [-154.7, 22.3],
+                                ],
+                              };
+                              map?.fitBounds(extent[k], {
+                                padding: 32,
+                                duration: 500,
+                              });
+                            }}
+                          >
+                            {k === "48"
+                              ? "Lower 48"
+                              : k === "us"
+                                ? "All US"
+                                : k.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <select
+                      aria-label="Boundary source"
+                      value={scope}
+                      onChange={(e) => {
+                        setScope(e.target.value);
+                        more(30);
+                        focus.current = true;
+                      }}
+                    >
+                      <option value="">All boundary sources</option>
+                      <option value="local">State & city sources</option>
+                      <option value="archive">
+                        Historical estimates · 2022
+                      </option>
+                    </select>
+                    <span>
+                      {atlas === "us"
+                        ? "50 states + DC · Simplified preview"
+                        : areaSources[atlas].state}
+                      .{" "}
+                      {format(
+                        results.filter((k) => data.profiles[k].archiveName)
+                          .length,
+                      )}{" "}
+                      historical estimates. Gaps indicate missing data. Select
+                      an area to check its source.
+                    </span>
+                    {!results.length && (
+                      <span>
+                        No outlines for this filter. Choose all sources or
+                        reporting counties.
+                      </span>
+                    )}
+                    <AreaCredits mode={atlas} />
+                  </>
+                )}
                 {county ? (
                   <button onClick={reset}>
                     {data.counties[county].name}, {data.counties[county].state}{" "}
@@ -335,19 +646,21 @@ export function useUtilities(
                       }}
                     />
                     <div className="utility-filters">
-                      <select
-                        aria-label="Utility state"
-                        value={state}
-                        onChange={(e) => {
-                          reset();
-                          setState(e.target.value);
-                        }}
-                      >
-                        <option value="">All states</option>
-                        {states.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
+                      {!overview && (
+                        <select
+                          aria-label="Utility state"
+                          value={state}
+                          onChange={(e) => {
+                            reset();
+                            setState(e.target.value);
+                          }}
+                        >
+                          <option value="">All states</option>
+                          {states.map((s) => (
+                            <option key={s}>{s}</option>
+                          ))}
+                        </select>
+                      )}
                       <select
                         aria-label="Reported ISO"
                         value={market}
@@ -372,13 +685,21 @@ export function useUtilities(
                     </div>
                   </>
                 )}
-                <span>{format(results.length)} profiles · EIA 2025</span>
+                <span>
+                  {format(results.length)}{" "}
+                  {results.length === 1 ? "profile" : "profiles"} · EIA 2025
+                </span>
                 <div className="utility-list">
                   {results.map((k, i) =>
                     i >= limit ? null : (
                       <button key={k} onClick={() => choose(k)}>
-                        {data.profiles[k].name}
-                        <small>{data.profiles[k].state}</small>
+                        {aliases[data.profiles[k].id] ?? data.profiles[k].name}
+                        <small>
+                          {overview && data.profiles[k].archiveName
+                            ? "2022 · "
+                            : ""}
+                          {data.profiles[k].state}
+                        </small>
                       </button>
                     ),
                   )}
@@ -386,19 +707,23 @@ export function useUtilities(
                     <button onClick={() => more(limit + 50)}>Show more</button>
                   )}
                 </div>
-                <span>
-                  Pick a reporting county. Brighter fills show more matching
-                  utilities. ISO flags are self-reported. Service varies by
-                  address.
-                </span>
-                <button
-                  onClick={() => {
-                    reset();
-                    choose("16181-MN");
-                  }}
-                >
-                  Explore Minnesota boundary ↗
-                </button>
+                {!overview && (
+                  <>
+                    <span>
+                      Pick a reporting county. Brighter fills show more matching
+                      utilities. ISO flags are self-reported. Service varies by
+                      address.
+                    </span>
+                    <button
+                      onClick={() => {
+                        reset();
+                        choose("1015-TX");
+                      }}
+                    >
+                      Explore Austin Energy boundary ↗
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -409,7 +734,9 @@ export function useUtilities(
 }
 export type Utilities = ReturnType<typeof useUtilities>;
 function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
-  const links = programs[k] ?? [];
+  const links = (programs[k] ?? []).filter(
+    ([, url]) => !offers[k]?.some((offer) => offer[2] === url),
+  );
   const others = Object.keys(data.profiles).filter(
     (x) => x !== k && data.profiles[x].id === p.id,
   );
@@ -440,15 +767,33 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
         </div>
         <a
           className="utility-go"
-          href={gridHref({ region: "national", utilities: k })}
+          href={gridHref({
+            region:
+              p.state === "TX"
+                ? "texas"
+                : ["MN", "IA", "MI", "IN"].includes(p.state)
+                  ? "miso"
+                  : p.state === "VT"
+                    ? "isone"
+                    : p.state === "KY"
+                      ? "pjm"
+                      : "national",
+            utilities: k,
+          })}
         >
-          View {p.territory ? "state boundary" : "counties"} on map{" "}
-          <ArrowUpRight size={16} />
+          View{" "}
+          {p.territory || p.territoryFile
+            ? "service area"
+            : p.referencePlace
+              ? "community"
+              : "counties"}{" "}
+          on map <ArrowUpRight size={16} />
         </a>
       </div>
       <div className="ud-panels">
         <section>
           <h2>Rates & usage</h2>
+          <Tariffs code={k} id={p.id} />
           <p>
             Annual revenue per kWh in cents, by service and balancing authority.
             These averages exclude individual contract terms.
@@ -495,12 +840,33 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
         </section>
         <section>
           <h2>Incentives & programs</h2>
-          {links.length ? (
+          {p.charging && (
+            <div className="ud-row">
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href={"https://afdc.energy.gov/laws/utilities/" + p.charging.id}
+              >
+                EV programs · DOE directory ↗
+              </a>
+              {Object.entries(p.charging.topics).map(([sector, items]) => (
+                <p key={sector}>
+                  <b>{sector}</b> · {items.join(" · ")}
+                </p>
+              ))}
+              <p>
+                Provider listing across service areas. Confirm local
+                eligibility, funding and rate terms.
+              </p>
+            </div>
+          )}
+          {links.length || offers[k] ? (
             <>
               <p>
                 Check eligibility, availability and current terms with the
                 provider.
               </p>
+              <Offers code={k} />
               {links.map(([label, url]) => (
                 <a
                   className="ud-link"
@@ -514,10 +880,16 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
               ))}
             </>
           ) : (
-            <p>
-              Current program links have yet to be verified for this utility.
-            </p>
+            <p>Check the provider for current efficiency and rebate offers.</p>
           )}
+          <a
+            className="ud-link"
+            href={"https://afdc.energy.gov/laws/state_summary?state=" + p.state}
+            target="_blank"
+            rel="noreferrer"
+          >
+            State transportation incentives · {p.state} ↗
+          </a>
           {p.programs.length > 0 ? (
             <>
               <p>
@@ -529,7 +901,14 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
                   <h3>
                     {a.kind} · {a.ba}
                   </h3>
-                  {a.sectors ? (
+                  {a.installations != null ? (
+                    <div className="ud-metric">
+                      {format(a.installations)} installations
+                      <strong>
+                        {format(a.solarMW)} MW {a.basis}
+                      </strong>
+                    </div>
+                  ) : a.sectors ? (
                     <span>{a.sectors.join(" · ")}</span>
                   ) : (
                     <>
@@ -544,6 +923,32 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
                       <div className="ud-metric">
                         Savings · MWh<strong>{format(a.savings)}</strong>
                       </div>
+                      {a.enrolled != null && (
+                        <div className="ud-metric">
+                          Enrolled customers
+                          <strong>{format(a.enrolled)}</strong>
+                        </div>
+                      )}
+                      {a.peakMW != null && (
+                        <div className="ud-metric">
+                          Peak savings<strong>{format(a.peakMW)} MW</strong>
+                        </div>
+                      )}
+                      {a.bySector?.map((v, j) =>
+                        v == null ? null : (
+                          <div className="ud-metric" key={j}>
+                            {
+                              [
+                                "Residential",
+                                "Commercial",
+                                "Industrial",
+                                "Transportation",
+                              ][j]
+                            }{" "}
+                            incentives<strong>${format(v * 1000)}</strong>
+                          </div>
+                        ),
+                      )}
                     </>
                   )}
                 </div>
@@ -580,11 +985,71 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
         </section>
         <section>
           <h2>Service geography</h2>
-          {p.territory ? (
+          {p.referencePlace && (
             <p>
-              January 2026 service area from{" "}
-              <a href={sourceMN}>Minnesota Commerce and PUC</a>. Individual
-              service exceptions can apply.
+              <a href="https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html">
+                {p.referencePlace[0]} · Census place ↗
+              </a>{" "}
+              provides a geographic reference only. Confirm the service area
+              with the utility.
+            </p>
+          )}
+          {p.archiveName && (
+            <p>
+              2022 archive · {p.archiveName}. Historical reference only. This
+              estimate can include places outside the current service area.
+            </p>
+          )}
+          {p.legacyAreas && (
+            <p>
+              Additional EIA labels without a current county match ·{" "}
+              {p.legacyAreas.join(" · ")}.
+            </p>
+          )}
+          {(p.territory || p.territoryFile) && (
+            <AreaCredits mode={p.state.toLowerCase()} />
+          )}
+          {stateMaps[p.state] && !p.territoryFile && (
+            <p>
+              <a href={stateMaps[p.state][1]} target="_blank" rel="noreferrer">
+                {stateMaps[p.state][0]} ↗
+              </a>
+            </p>
+          )}
+          {serviceMaps[k] && (
+            <a target="_blank" rel="noreferrer" href={serviceMaps[k][1]}>
+              {serviceMaps[k][0]} ↗
+            </a>
+          )}
+          {p.state === "TX" && (
+            <p>
+              The{" "}
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href="https://experience.arcgis.com/experience/a097c23753814128aba0de41bbd729cd"
+              >
+                Texas PUC viewer ↗
+              </a>{" "}
+              shows approximate areas. See{" "}
+              <a
+                href="https://gis.puc.texas.gov/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Electric Mapping ↗
+              </a>{" "}
+              for commission-approved county maps.
+            </p>
+          )}
+          {p.territory || p.territoryFile ? (
+            <p>
+              {territorySource(k, p).label} ·{" "}
+              <a href={territorySource(k, p).url}>
+                {territorySource(k, p).name}
+              </a>
+              . Geographic reference only. Individual service exceptions can
+              apply.
             </p>
           ) : (
             <p>
@@ -603,6 +1068,46 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
           </details>
         </section>
       </div>
+      <Wires id={p.id} code={k} />
+      {(p.circuits || p.connections) && (
+        <section className="ud-wires">
+          <h2>Distribution & grid connections</h2>
+          {p.circuits && (
+            <p>
+              2025 EIA-861 · {format(p.circuits[0])} distribution circuits ·{" "}
+              {format(p.circuits[1])} with voltage optimization
+            </p>
+          )}
+          {p.connections && (
+            <>
+              <p>
+                <a
+                  href="https://www.eia.gov/electricity/data/eia860/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  2025 EIA-860 ↗
+                </a>{" "}
+                identifies this utility as the transmission or distribution
+                system owner at {format(p.connections.length)} plant
+                connections. Individual line, station and generator ownership
+                require separate records.
+              </p>
+              <div className="ud-scroll">
+                {p.connections.map(([id, name, state, owner, kv]) => (
+                  <div className="ud-row" key={id}>
+                    <strong>
+                      {name} · {state}
+                    </strong>
+                    Plant {id} · {owner}{" "}
+                    {kv != null && kv > 0 && " · " + kv + " kV"}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
       <section className="ud-assets">
         <h2>Generator ownership & operations</h2>
         <p>
@@ -673,7 +1178,7 @@ export function UtilityPage() {
           <a href={gridHref({ region, utilities: p ? k : "1" })}>
             <ArrowLeft size={16} /> Pulsix Grid
           </a>
-          <small>Utilities / 2025 annual reports</small>
+          <small>Utilities / Public records</small>
         </div>
         {!data ? (
           status

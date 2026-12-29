@@ -129,6 +129,31 @@ def build():
         if len(utilities) > 4_200_000 or json.loads(gzip.decompress(utilities)).get("year") != 2025:
             raise ValueError("Prepare the 2025 utility snapshot")
         z.writestr("dist/data/utilities.json.gz", utilities)
+        for name in ("utility-rates", "utility-wires"):
+            payload = Path(f".cache/{name}.json.gz").read_bytes()
+            if len(payload) > 4_200_000 or not json.loads(gzip.decompress(payload)).get("byId"):
+                raise ValueError(f"Check {name}")
+            z.writestr(f"dist/data/{name}.json.gz", payload)
+        profiles = json.loads(gzip.decompress(utilities))["profiles"]
+        for state in eia.AREA_FILES:
+            name = f"utility-areas-{state}.json.gz"
+            payload = Path(".cache", name).read_bytes()
+            doc = json.loads(gzip.decompress(payload))
+            expected = {
+                k
+                for k, p in profiles.items()
+                if (p.get("territory") and p["state"].lower() == state)
+                or p.get("territoryFile") == state
+                or (state == "us" and (p.get("territoryFile") or p.get("territory")))
+            }
+            if (
+                not expected
+                or doc.get("state") != state.upper()
+                or set(doc["areas"]) != expected
+                or len(payload) > 4_200_000
+            ):
+                raise ValueError(f"Review {state} boundary file")
+            z.writestr("dist/data/" + name, payload)
         overview = Path(".cache/national.json.gz").read_bytes()
         if len(overview) > 4_200_000:
             raise ValueError("Reduce overview size")

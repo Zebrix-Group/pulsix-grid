@@ -21,6 +21,12 @@ export type Profile = {
     sectors?: string[];
     incentives?: Metric;
     savings?: Metric;
+    bySector?: Metric[];
+    enrolled?: Metric;
+    peakMW?: Metric;
+    solarMW?: Metric;
+    basis?: string;
+    installations?: number;
   }[];
   reliability: [string, Metric, Metric, Metric, Metric][];
   assets: [
@@ -32,6 +38,13 @@ export type Profile = {
     operator: boolean,
     share: Metric,
   ][];
+  legacyAreas?: string[];
+  archiveName?: string;
+  referencePlace?: [string, number, number];
+  circuits?: [Metric, Metric];
+  connections?: [number, string, string, string, Metric][];
+  charging?: { id: number; topics: Record<string, string[]> };
+  territoryFile?: string;
   territory?: Polygon | MultiPolygon;
 };
 export type Directory = {
@@ -56,6 +69,8 @@ export const aliases: Record<number, string> = {
   54913: "Eversource",
   1009: "Austin Utilities",
   13781: "Xcel Energy",
+  14354: "PacifiCorp · Rocky Mountain Power / Pacific Power",
+  12647: "Minnesota Power",
 };
 export const sourceMN = "https://mn.gov/puc/activities/maps/";
 export const programs: Record<string, string[][]> = {
@@ -92,6 +107,9 @@ export const programs: Record<string, string[][]> = {
       "Approved rates",
       "https://austinenergy.com/en/rates/approved-rates-schedules",
     ],
+  ],
+  "25177-MN": [
+    ["Dakota Electric rate schedules", "https://www.dakotaelectric.com/rates/"],
   ],
   "16181-MN": [
     [
@@ -184,6 +202,175 @@ export function searchUtilities(
         rank(data.profiles[a]) - rank(data.profiles[b]) ||
         data.profiles[a].name.localeCompare(data.profiles[b].name),
     );
+}
+export const archiveSource = {
+  name: "ORNL / DOE · HIFLD archive",
+  label: "Historical estimate · 2022",
+  url: "https://www.arcgis.com/home/item.html?id=597555ce8e4a4892a030784a7c657fdd",
+};
+const stateNames: Record<string, string> = {
+  ak: "Alaska",
+  al: "Alabama",
+  ar: "Arkansas",
+  az: "Arizona",
+  ca: "California",
+  co: "Colorado",
+  ct: "Connecticut",
+  dc: "District of Columbia",
+  de: "Delaware",
+  fl: "Florida",
+  ga: "Georgia",
+  hi: "Hawaii",
+  ia: "Iowa",
+  id: "Idaho",
+  il: "Illinois",
+  in: "Indiana",
+  ks: "Kansas",
+  ky: "Kentucky",
+  la: "Louisiana",
+  ma: "Massachusetts",
+  md: "Maryland",
+  me: "Maine",
+  mi: "Michigan",
+  mn: "Minnesota",
+  mo: "Missouri",
+  ms: "Mississippi",
+  mt: "Montana",
+  nc: "North Carolina",
+  nd: "North Dakota",
+  ne: "Nebraska",
+  nh: "New Hampshire",
+  nj: "New Jersey",
+  nm: "New Mexico",
+  nv: "Nevada",
+  ny: "New York",
+  oh: "Ohio",
+  ok: "Oklahoma",
+  or: "Oregon",
+  pa: "Pennsylvania",
+  ri: "Rhode Island",
+  sc: "South Carolina",
+  sd: "South Dakota",
+  tn: "Tennessee",
+  tx: "Texas",
+  ut: "Utah",
+  va: "Virginia",
+  vt: "Vermont",
+  wa: "Washington",
+  wi: "Wisconsin",
+  wv: "West Virginia",
+  wy: "Wyoming",
+};
+export const areaSources: Record<
+  string,
+  { state: string; name: string; label: string; url: string }
+> = {
+  ...Object.fromEntries(
+    Object.entries(stateNames).map(([k, state]) => [
+      k,
+      { state, ...archiveSource },
+    ]),
+  ),
+  mn: {
+    state: "Minnesota",
+    name: "Minnesota Commerce",
+    label: "MN · January 2026",
+    url: "https://www.arcgis.com/home/item.html?id=f1b545bcc02f42fcb9b9eada85c32494",
+  },
+  ia: {
+    state: "Iowa",
+    name: "Iowa Utilities Board · CC BY",
+    label: "IA · Electric service areas",
+    url: "https://www.arcgis.com/home/item.html?id=8352a5af1f854f0ab6138e2c6d26b2f3",
+  },
+  in: {
+    state: "Indiana",
+    name: "Indiana Utility Regulatory Commission",
+    label: "IN · Reference only",
+    url: "https://www.arcgis.com/home/item.html?id=9573d22f7d544b6d82e4c4c483868d52",
+  },
+  ky: {
+    state: "Kentucky",
+    name: "Kentucky Public Service Commission · CC0",
+    label: "KY · Electric service areas",
+    url: "https://www.arcgis.com/home/item.html?id=4b3dabc379344a39bd4a4c320a00c506",
+  },
+  mi: {
+    state: "Michigan",
+    name: "State of Michigan",
+    label: "MI · Electric service areas",
+    url: "https://www.arcgis.com/home/item.html?id=0e5d879b789d496f96d7dba37259b9bd",
+  },
+  ut: {
+    state: "Utah",
+    name: "UGRC, UDPU, Rocky Mountain Power, Murray City, City of Hurricane, Heber Light and Power · CC BY 4.0",
+    label: "UT · Electric service areas",
+    url: "https://www.arcgis.com/home/item.html?id=92916071272248d48dcd546dd2ec72ec",
+  },
+  vt: {
+    state: "Vermont",
+    name: "Vermont Department of Public Service",
+    label: "VT · Generalized franchises",
+    url: "https://www.arcgis.com/home/item.html?id=3c32cb858027401a8505fc4b04848544",
+  },
+  tx: {
+    state: "Texas",
+    name: "City of Austin",
+    label: "City service area · Dec 2023",
+    url: "https://datahub.austintexas.gov/Locations-and-Maps/UTILITIESCOMMUNICATION_austin_energy_service_area/w5fd-ctq4",
+  },
+};
+export const areaStates = Object.keys(areaSources).sort((a, b) =>
+  areaSources[a].state.localeCompare(areaSources[b].state),
+);
+export function areaMode(value: string | null) {
+  return value === "us" || (value && Object.hasOwn(areaSources, value))
+    ? value
+    : "";
+}
+export function hasArea(p: Profile, mode: string) {
+  return (
+    !!(p.territory || p.territoryFile) &&
+    (mode === "us" || mode === p.state.toLowerCase())
+  );
+}
+export type Shapes = Record<string, Polygon | MultiPolygon>;
+export function checkAreas(
+  data: Directory,
+  state: string,
+  doc: { state: string; areas: Shapes },
+) {
+  const keys = Object.keys(data.profiles).filter((k) =>
+    hasArea(data.profiles[k], state),
+  );
+  if (
+    !keys.length ||
+    doc.state !== state.toUpperCase() ||
+    Object.keys(doc.areas).length !== keys.length ||
+    keys.some(
+      (k) =>
+        !["Polygon", "MultiPolygon"].includes(doc.areas[k]?.type) ||
+        !doc.areas[k].coordinates?.length,
+    )
+  )
+    throw Error("Incomplete service areas");
+  return doc.areas;
+}
+
+export function publishedAreas(
+  keys: string[],
+  shapes: Shapes,
+): FeatureCollection<Polygon | MultiPolygon> {
+  return {
+    type: "FeatureCollection",
+    features: keys
+      .filter((k) => Object.hasOwn(shapes, k))
+      .map((k) => ({
+        type: "Feature",
+        properties: { id: k, territory: true, color: parseInt(k, 10) % 5 },
+        geometry: shapes[k],
+      })),
+  };
 }
 export function reportingAreas(
   data: Directory,

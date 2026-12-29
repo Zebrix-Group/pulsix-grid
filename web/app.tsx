@@ -1,3 +1,4 @@
+import { filedOwner, ownershipMatch } from "./utilityEvidence.ts";
 import { useUtilities, UtilityPage } from "./Utilities.tsx";
 import {
   ForecastPanel,
@@ -388,6 +389,7 @@ function TwinInfo({
 function Asset({ asset, close }: { asset: Picked; close: () => void }) {
   const { layer, p } = asset;
   const plant = layer === "plants";
+  const ownership = filedOwner(layer, p.ref, p.name, p.kv);
   return (
     <>
       <h3>{assetName(layer, p)}</h3>
@@ -398,7 +400,26 @@ function Asset({ asset, close }: { asset: Picked; close: () => void }) {
             ? "Mapped line"
             : "Mapped substation"}
       </p>
-      {p.operator && <p>{p.operator}</p>}
+      {p.operator && <p>Operator · {p.operator}</p>}
+      {!plant && (
+        <>
+          {p.owner && <p>OSM owner tag · {p.owner} (community report)</p>}
+          {ownership ? (
+            <>
+              <p>Owner in filing · {ownership.owner}</p>
+              <a target="_blank" rel="noreferrer" href={ownership.source}>
+                {ownership.reference} ↗
+              </a>
+              <p>
+                Historical {ownership.kind === "Line" ? "corridor" : "station"}{" "}
+                evidence. Current ownership may differ.
+              </p>
+            </>
+          ) : (
+            <p>Ownership unconfirmed</p>
+          )}
+        </>
+      )}
       {plant ? (
         <>
           <strong>{p.mw} MW nameplate</strong>
@@ -926,7 +947,9 @@ function GridApp() {
     for (const layer of ["places", "plants", "stations", "lines"]) {
       for (const f of g.layers[layer]) {
         const p = f.properties!;
-        if ((p.name && p.name.toLowerCase().includes(key)) || p.ref === key)
+        const match = ownershipMatch(layer, p, key);
+        const byName = p.name?.toLowerCase().includes(key);
+        if (match || byName || p.ref === key)
           list.push({
             layer,
             p,
@@ -937,7 +960,13 @@ function GridApp() {
                 p.name?.toLowerCase().split(", ")[0] === key) ||
               p.ref === key
                 ? 0
-                : 1,
+                : match.startsWith("Filing")
+                  ? 1
+                  : byName
+                    ? 2
+                    : match.startsWith("OSM")
+                      ? 3
+                      : 4,
           });
       }
     }
@@ -957,6 +986,28 @@ function GridApp() {
       show(layer, p);
     } else pick(undefined);
   }
+  useEffect(() => {
+    if (
+      !map ||
+      !g ||
+      (region !== "texas" && region !== "miso" && region !== "isone")
+    )
+      return;
+    const ref = new URLSearchParams(location.search).get("filing");
+    if (!ref) return;
+    for (const layer of ["stations", "lines"] as const) {
+      const feature = g.layers[layer].find(
+        ({ properties: p }) =>
+          p?.ref === ref && filedOwner(layer, ref, p.name, p.kv),
+      );
+      if (!feature) continue;
+      setV((current) => ({ ...current, [layer]: true }));
+      focus(map, locate(feature), 13);
+      show(layer, feature.properties!);
+      return;
+    }
+    fail("Filing reference not matched in this map edition.");
+  }, [map, g]);
   async function load(files: FileList | null) {
     if (!files?.length) return;
     try {
@@ -1072,7 +1123,7 @@ function GridApp() {
         <div className="search">
           <Search size={18} />
           <input
-            placeholder="Search places and assets"
+            placeholder="Places, assets, owners"
             aria-label="Search places and assets"
             value={q}
             onChange={(e) => search(e.target.value)}
@@ -1096,6 +1147,11 @@ function GridApp() {
                             ? "Place"
                             : layers[layer as keyof Layers]}{" "}
                           · {p.ref}
+                          {ownershipMatch(layer, p, q.trim().toLowerCase()) && (
+                            <span style={{ display: "block" }}>
+                              {ownershipMatch(layer, p, q.trim().toLowerCase())}
+                            </span>
+                          )}
                         </small>
                       </button>
                     ))
