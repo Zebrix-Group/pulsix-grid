@@ -1,3 +1,4 @@
+import { filedOwner } from "./utilityEvidence.ts";
 import { useUtilities, UtilityPage } from "./Utilities.tsx";
 import {
   ForecastPanel,
@@ -386,6 +387,7 @@ function TwinInfo({
 function Asset({ asset, close }: { asset: Picked; close: () => void }) {
   const { layer, p } = asset;
   const plant = layer === "plants";
+  const ownership = filedOwner(layer, p.ref, p.name, p.kv);
   return (
     <>
       <h3>{assetName(layer, p)}</h3>
@@ -396,7 +398,26 @@ function Asset({ asset, close }: { asset: Picked; close: () => void }) {
             ? "Mapped line"
             : "Mapped substation"}
       </p>
-      {p.operator && <p>{p.operator}</p>}
+      {p.operator && <p>Operator · {p.operator}</p>}
+      {!plant && (
+        <>
+          {p.owner && <p>OSM owner tag · {p.owner} (community report)</p>}
+          {ownership ? (
+            <>
+              <p>Owner in filing · {ownership.owner}</p>
+              <a target="_blank" rel="noreferrer" href={ownership.source}>
+                {ownership.reference} ↗
+              </a>
+              <p>
+                Historical {ownership.kind === "Line" ? "corridor" : "station"}{" "}
+                evidence. Current ownership may differ.
+              </p>
+            </>
+          ) : (
+            <p>Ownership unconfirmed</p>
+          )}
+        </>
+      )}
       {plant ? (
         <>
           <strong>{p.mw} MW nameplate</strong>
@@ -951,6 +972,23 @@ function GridApp() {
       show(layer, p);
     } else pick(undefined);
   }
+  useEffect(() => {
+    if (!map || !g || region !== "texas") return;
+    const ref = new URLSearchParams(location.search).get("filing");
+    if (!ref) return;
+    for (const layer of ["stations", "lines"] as const) {
+      const feature = g.layers[layer].find(
+        ({ properties: p }) =>
+          p?.ref === ref && filedOwner(layer, ref, p.name, p.kv),
+      );
+      if (!feature) continue;
+      setV((current) => ({ ...current, [layer]: true }));
+      focus(map, locate(feature), 13);
+      show(layer, feature.properties!);
+      return;
+    }
+    fail("Filing reference not matched in this map edition.");
+  }, [map, g]);
   async function load(files: FileList | null) {
     if (!files?.length) return;
     try {

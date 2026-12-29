@@ -126,6 +126,11 @@ def build():
         if len(utilities) > 4_200_000 or json.loads(gzip.decompress(utilities)).get("year") != 2025:
             raise ValueError("Prepare the 2025 utility snapshot")
         z.writestr("dist/data/utilities.json.gz", utilities)
+        for name in ("utility-rates", "utility-wires"):
+            payload = Path(f".cache/{name}.json.gz").read_bytes()
+            if len(payload) > 4_200_000 or not json.loads(gzip.decompress(payload)).get("byId"):
+                raise ValueError(f"Check {name}")
+            z.writestr(f"dist/data/{name}.json.gz", payload)
         overview = Path(".cache/national.json.gz").read_bytes()
         if len(overview) > 4_200_000:
             raise ValueError("Reduce overview size")

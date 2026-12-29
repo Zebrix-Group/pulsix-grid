@@ -1,5 +1,6 @@
-"""Build the public utility directory from pinned EIA, Census and Minnesota snapshots."""
+"""Build the public utility directory and optional profile data from pinned public sources."""
 
+import argparse
 import gzip
 import hashlib
 import json
@@ -14,11 +15,18 @@ import openpyxl
 import shapefile
 import shapely as sh
 
+from utility_supplements import SOURCES, build_supplements
+
 CACHE = Path(".cache/utilities")
 ZEN = "https://zenodo.org/api/records/"
 CENSUS = "https://www2.census.gov/geo/tiger/"
 MN = "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/util_eusa/FeatureServer/0"
 FILES = {
+    **SOURCES,
+    "austin-energy.geojson": (
+        "https://services.arcgis.com/0L95CJ0VTaxqcmED/arcgis/rest/services/UTILITIESCOMMUNICATION_austin_energy_service_area/FeatureServer/0/query?where=1%3D1&outFields=OBJECTID&outSR=4326&geometryPrecision=6&f=geojson",
+        "fc95677d36c19ebd75fee4e90f627e21dfc4abde2a67f81a68016f5d789f16ad",
+    ),
     "raw.zip": (
         ZEN + "23241340/files/eia861-2025.zip/content",
         "f59f6c732bf685fe0a1591b32227f5ce572dc0dfd26bb5caaeed128ac4e3a396",
@@ -43,9 +51,11 @@ FILES = {
 }
 
 
-def fetch():
+def fetch(core_only=False):
     CACHE.mkdir(exist_ok=True, parents=True)
     for name, (url, digest) in FILES.items():
+        if core_only and name in SOURCES:
+            continue
         f = CACHE / name
         if not f.exists():
             with urlopen(url, timeout=120) as response:
@@ -243,7 +253,27 @@ def attach_generators(directory):
                 p["assets"].append([r[2], r[3], r[4], str(r[6]), number(r[15]), uid == r[0], share])
 
 
+def city_area(directory, counties):
+    # City of Austin, public-domain geographic reference. No PUCT/Platts data.
+    raw = json.loads((CACHE / "austin-energy.geojson").read_bytes())
+    (feature,) = raw["features"]
+    g = sh.geometry.shape(feature["geometry"])
+    p = directory["1015-TX"]
+    footprint = sh.union_all([sh.geometry.shape(counties[i]["geometry"]) for i in p["counties"]])
+    if (
+        p["name"] != "Austin Energy"
+        or not g.is_valid
+        or g.geom_type not in {"Polygon", "MultiPolygon"}
+        or not g.covers(sh.Point(-97.7431, 30.2672))
+        or g.covers(sh.Point(-97.678, 30.633))
+        or g.intersection(footprint).area < 0.95 * g.area
+    ):
+        raise ValueError("Review Austin Energy area")
+    p["territory"] = feature["geometry"]
+
+
 def boundaries(directory, counties):
+    city_area(directory, counties)
     expected = {
         1: ("Rochester Public Utilities", "16181-MN", -92.46, 44.023),
         178: ("Austin Utilities", "1009-MN", -92.975, 43.667),
@@ -265,12 +295,14 @@ def boundaries(directory, counties):
         raise ValueError("Missing pilot areas")
 
 
-def build():
-    fetch()
+def build(core_only=False):
+    fetch(core_only)
     codes, counties = geography()
     directory = profiles(codes)
     boundaries(directory, counties)
     attach_generators(directory)
+    if not core_only:
+        build_supplements(CACHE, directory)
     doc = {"year": 2025, "profiles": directory, "counties": counties}
     blob = gzip.compress(json.dumps(doc, allow_nan=False, separators=(",", ":")).encode(), mtime=0)
     if len(blob) > 4200000 or len(directory) != 3026:
@@ -287,4 +319,10 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--core-only",
+        action="store_true",
+        help="Skip rate and FERC downloads for local map development",
+    )
+    build(core_only=parser.parse_args().core_only)

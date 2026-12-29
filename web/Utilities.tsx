@@ -12,6 +12,22 @@ import {
   type Profile,
 } from "./utilityData.ts";
 import "./utilities.css";
+import { Offers, Tariffs, Wires } from "./UtilityRecords.tsx";
+import { offers, serviceMaps } from "./utilityEvidence.ts";
+function territorySource(code: string) {
+  return code === "1015-TX"
+    ? {
+        name: "City of Austin",
+        label: "City service area · Dec 2023",
+        url: "https://datahub.austintexas.gov/Locations-and-Maps/UTILITIESCOMMUNICATION_austin_energy_service_area/w5fd-ctq4",
+      }
+    : {
+        name: "Minnesota PUC",
+        label: "State service area · MN 2026",
+        url: sourceMN,
+      };
+}
+
 const params = new URLSearchParams(location.search);
 const format = (v: number | null | undefined) =>
   v == null ? "—" : v.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -190,7 +206,13 @@ export function useUtilities(
       const hits = map.queryRenderedFeatures(e.point);
       if (
         hits.some((h) =>
-          ["plants", "stations", "twins", "exposure"].includes(h.layer.id),
+          [
+            "plants",
+            "stations",
+            "twins",
+            "exposure",
+            ...(region === "national" ? [] : ["lines"]),
+          ].includes(h.layer.id),
         )
       )
         return;
@@ -244,7 +266,7 @@ export function useUtilities(
               <>
                 <small>
                   {picked.territory
-                    ? "State service area · MN 2026"
+                    ? territorySource(selected).label
                     : "Reporting counties · 2025"}
                 </small>
                 <strong>{picked.name}</strong>
@@ -254,8 +276,12 @@ export function useUtilities(
                 {picked.territory ? (
                   <span>
                     Blue outline ·{" "}
-                    <a href={sourceMN} target="_blank" rel="noreferrer">
-                      Minnesota PUC
+                    <a
+                      href={territorySource(selected).url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {territorySource(selected).name}
                     </a>
                     . Service exceptions apply.
                   </span>
@@ -358,6 +384,14 @@ export function useUtilities(
                 <button
                   onClick={() => {
                     reset();
+                    choose("1015-TX");
+                  }}
+                >
+                  Explore Austin Energy boundary ↗
+                </button>
+                <button
+                  onClick={() => {
+                    reset();
                     choose("16181-MN");
                   }}
                 >
@@ -371,7 +405,9 @@ export function useUtilities(
   );
 }
 function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
-  const links = programs[k] ?? [];
+  const links = (programs[k] ?? []).filter(
+    ([, url]) => !offers[k]?.some((offer) => offer[2] === url),
+  );
   const others = Object.keys(data.profiles).filter(
     (x) => x !== k && data.profiles[x].id === p.id,
   );
@@ -402,15 +438,19 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
         </div>
         <a
           className="utility-go"
-          href={gridHref({ region: "national", utilities: k })}
+          href={gridHref({
+            region: p.state === "TX" ? "texas" : "national",
+            utilities: k,
+          })}
         >
-          View {p.territory ? "state boundary" : "counties"} on map{" "}
+          View {p.territory ? "service area" : "counties"} on map{" "}
           <ArrowUpRight size={16} />
         </a>
       </div>
       <div className="ud-panels">
         <section>
           <h2>Rates & usage</h2>
+          <Tariffs code={k} id={p.id} />
           <p>
             Annual revenue per kWh in cents, by service and balancing authority.
             These averages exclude individual contract terms.
@@ -457,12 +497,13 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
         </section>
         <section>
           <h2>Incentives & programs</h2>
-          {links.length ? (
+          {links.length || offers[k] ? (
             <>
               <p>
                 Check eligibility, availability and current terms with the
                 provider.
               </p>
+              <Offers code={k} />
               {links.map(([label, url]) => (
                 <a
                   className="ud-link"
@@ -542,11 +583,38 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
         </section>
         <section>
           <h2>Service geography</h2>
+          {serviceMaps[k] && (
+            <a target="_blank" rel="noreferrer" href={serviceMaps[k][1]}>
+              {serviceMaps[k][0]} ↗
+            </a>
+          )}
+          {p.state === "TX" && (
+            <p>
+              The{" "}
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href="https://experience.arcgis.com/experience/a097c23753814128aba0de41bbd729cd"
+              >
+                Texas PUC viewer ↗
+              </a>{" "}
+              shows approximate areas. See{" "}
+              <a
+                href="https://gis.puc.texas.gov/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Electric Mapping ↗
+              </a>{" "}
+              for commission-approved county maps.
+            </p>
+          )}
           {p.territory ? (
             <p>
-              January 2026 service area from{" "}
-              <a href={sourceMN}>Minnesota Commerce and PUC</a>. Individual
-              service exceptions can apply.
+              {territorySource(k).label} ·{" "}
+              <a href={territorySource(k).url}>{territorySource(k).name}</a>.
+              Geographic reference only. Individual service exceptions can
+              apply.
             </p>
           ) : (
             <p>
@@ -565,6 +633,7 @@ function Detail({ p, k, data }: { p: Profile; k: string; data: Directory }) {
           </details>
         </section>
       </div>
+      <Wires id={p.id} code={k} />
       <section className="ud-assets">
         <h2>Generator ownership & operations</h2>
         <p>
@@ -635,7 +704,7 @@ export function UtilityPage() {
           <a href={gridHref({ region, utilities: p ? k : "1" })}>
             <ArrowLeft size={16} /> Pulsix Grid
           </a>
-          <small>Utilities / 2025 annual reports</small>
+          <small>Utilities / Public records</small>
         </div>
         {!data ? (
           status
