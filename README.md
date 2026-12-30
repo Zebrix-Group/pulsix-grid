@@ -56,6 +56,8 @@ Once built, launch with just `python server.py` using Python 3.13. On Windows us
 
 ## Explore
 
+- [Trace upstream candidates](RELATIONSHIPS.md#trace-upstream-candidates) from a US address, a map pin or a twin. Inspect possible substation and plant matches, mapped line paths, storm overlap and regional generation.
+
 - Open **Relationships** on a utility, power plant, substation, transmission line or building twin. Follow a row to inspect the other end on the map. Try [Austin Energy on the local Texas map](http://127.0.0.1:4178/?region=texas&utilities=1015-TX&relationships=1). [Relationship sources and optional Neo4j setup](RELATIONSHIPS.md) explain the difference between reports, geographic overlap and proximity.
 
 Choose **National** to compare markets or select one of seven individual markets in the header. ERCOT remains the default. Switching regions reloads the viewer. See the [MISO](MISO.md) and [SPP](SPP.md) guides for hub prices, market clocks, forecasts, building examples and geographic limits. The following market-specific instructions describe Texas.

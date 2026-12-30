@@ -1,3 +1,5 @@
+import { useTrace } from "./Trace.tsx";
+import { fetchGrid } from "./fetchGrid.ts";
 import { filedOwner, ownershipMatch } from "./utilityEvidence.ts";
 import {
   Relationships,
@@ -121,35 +123,6 @@ const hosted = base !== "/";
 const exampleMode =
   (hosted || regional) &&
   new URLSearchParams(location.search).get("demo") === "1";
-async function fetchGrid() {
-  const response = await fetch(base + `data/${region}.json`);
-  if (!response.ok) throw Error();
-  const grid = (await response.json()) as Grid & {
-    chunks?: string[];
-    region: string;
-  };
-  if (grid.region !== profile.region) throw Error();
-  if (grid.roadChunks) grid.layers.roads = [];
-  if (grid.chunks) {
-    const parts = await Promise.all(
-      grid.chunks.map(async (name) => {
-        if (!/^osm-[0-9a-f]{12}\.json$/.test(name)) throw Error();
-        const res = await fetch(base + "data/" + name);
-        if (!res.ok) throw Error();
-        return res.json();
-      }),
-    );
-    grid.layers.lines = parts.flatMap((x) => x.lines);
-    grid.layers.stations = parts.flatMap((x) => x.stations);
-    if (
-      grid.layers.lines.length !== grid.counts.lines ||
-      grid.layers.stations.length !== grid.counts.stations
-    )
-      throw Error();
-  }
-  return grid;
-}
-
 type Picked = { layer: string; p: Record<string, any> };
 const layers = {
   lines: "Transmission",
@@ -555,6 +528,7 @@ function GridApp() {
   const selected = imports.find(
     (a) => a.key === picked?.p.ref && picked.layer === "twins",
   );
+  const trace = useTrace(map, g, scene, metered ?? selected);
   const delayed = (key: keyof Feeds) =>
     !online ||
     feeds[key]?.error ||
@@ -603,7 +577,7 @@ function GridApp() {
     }
   }
   useEffect(() => {
-    fetchGrid()
+    fetchGrid(region === "national" ? "texas" : region)
       .then((grid) => {
         setG(grid);
         setChunks(grid.chunks ?? []);
@@ -1169,15 +1143,42 @@ function GridApp() {
             onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") search("");
-              if (e.key === "Enter" && results.length) choose(results[0]);
+              if (e.key === "Enter" && /^\d+\s+\S/.test(q.trim())) {
+                trace.start(q);
+                search("");
+              } else if (e.key === "Enter" && results.length)
+                choose(results[0]);
             }}
           />
+          {q && /^\d/.test(q.trim()) ? (
+            <button
+              className="trace-launch"
+              onClick={() => {
+                trace.start(q);
+                search("");
+              }}
+            >
+              Trace
+            </button>
+          ) : (
+            trace.button
+          )}
           {q && (
             <>
               <button aria-label="Clear search" onClick={() => search("")}>
                 <X />
               </button>
               <div className="results panel">
+                {/^[0-9]/.test(q.trim()) && (
+                  <button
+                    onClick={() => {
+                      trace.start(q);
+                      search("");
+                    }}
+                  >
+                    Trace this address
+                  </button>
+                )}
                 {results.length
                   ? results.map(({ layer, p }, i) => (
                       <button key={i} onClick={() => choose(results[i])}>
@@ -1297,6 +1298,7 @@ function GridApp() {
       </div>
       <main>
         <div id="map" ref={container} />
+        {trace.panel}
         {(!map || error) && (
           <div className="notice panel">
             {error || `Loading ${profile.name} infrastructure…`}
@@ -1520,6 +1522,7 @@ function GridApp() {
                 ← {market}{" "}
                 {unreported ? "plants" : hourly ? "reports" : "prices"}
               </button>
+              {trace.twinButton}
               {g &&
                 (metered ||
                   selected ||

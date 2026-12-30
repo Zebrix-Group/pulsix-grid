@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import address
 import direct
 import eia
 import radar
@@ -154,6 +155,26 @@ def public_path(path):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        port = self.server.server_port
+        host = self.headers.get("Host")
+        if host not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.path != "/api/address":
+            return self.send_error(403)
+        length = self.headers.get("Content-Length", "")
+        if not re.fullmatch("[0-9]{1,4}", length) or int(length) > 1024:
+            return self.send_error(400)
+        status, body = address.lookup(
+            self.rfile.read(int(length)),
+            {k.lower(): v for k, v in self.headers.items()},
+            "http://" + host,
+        )
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         port = self.server.server_port
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
