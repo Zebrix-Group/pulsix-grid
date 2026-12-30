@@ -18,7 +18,7 @@ export const states = {
   hawaii: { label: "Hawaii" },
 };
 export type State = keyof typeof states;
-const profiles = {
+export const profiles = {
   texas,
   miso,
   spp,

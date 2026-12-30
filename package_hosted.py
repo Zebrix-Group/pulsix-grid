@@ -87,6 +87,7 @@ def build():
     with ZipFile(".cache/public.zip", "w", compression=ZIP_DEFLATED) as z:
         for f in (
             "hosted.py",
+            "address.py",
             "server.py",
             "weather.py",
             "radar.py",

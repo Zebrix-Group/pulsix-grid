@@ -8,6 +8,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import address
 import direct
 import eia
 import radar
@@ -88,6 +89,19 @@ def handler(event, _context):
     def error(status):
         return {"statusCode": status, "headers": headers, "body": ""}
 
+    if path == "api/address" and method == "POST":
+        if event.get("isBase64Encoded") or params:
+            return error(400)
+        status, body = address.lookup(
+            event.get("body"), event.get("headers") or {}, "https://pulsixenergy.ai"
+        )
+        headers["content-type"] = "application/json"
+        return {
+            "statusCode": status,
+            "headers": headers,
+            "body": body.decode(),
+            "isBase64Encoded": False,
+        }
     if method not in {"GET", "HEAD"}:
         return error(405)
     encoded = False

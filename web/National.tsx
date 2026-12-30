@@ -1,3 +1,4 @@
+import { useTrace } from "./Trace.tsx";
 import {
   Relationships,
   useRelationshipPanels,
@@ -239,6 +240,7 @@ export function National() {
     [expanded, setExpanded] = useState(!!carbonView || openGraph);
   const [globe, setGlobe] = useState(() => opensGlobe(location.search));
   const solid = useRef<Solid["current"]>(null);
+  const trace = useTrace(map, grid, globe);
   const panel = useRelationshipPanels(follow, map, globe);
   const utilities = useUtilities(
     map,
@@ -539,6 +541,7 @@ export function National() {
           <option value="national">National</option>
           <RegionOptions />
         </select>
+        {trace.button}
         <span className="us-meta">
           50 states · Hourly demand for the Lower 48
         </span>
@@ -751,6 +754,7 @@ export function National() {
         </div>
         <main>
           <div id="map" ref={root} />
+          {trace.panel}
           {!map && (
             <div className="notice panel">
               {error ? "National map unavailable" : "Loading national grid…"}
