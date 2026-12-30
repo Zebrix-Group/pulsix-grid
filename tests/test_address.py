@@ -19,7 +19,7 @@ BODY = json.dumps({"address": "301 W 2nd St, Austin, TX 78701"})
 
 def request(body=BODY, **kwargs):
     event = {
-        "requestContext": {"http": {"method": "POST"}},
+        "requestContext": {"http": {"method": "POST"}, "domainName": "pulsixenergy.ai"},
         "rawPath": "/grid/map/api/address",
         "headers": HEADERS,
         "body": body,
@@ -87,3 +87,16 @@ def test_timeout_and_throttle_do_not_echo_input(monkeypatch):
         r = request()
         assert r["statusCode"] == 503 and "Austin" not in r["body"]
     assert request()["statusCode"] == 429
+
+
+def test_address_origin_bound_to_gateway_domain():
+    context = {"http": {"method": "POST"}, "domainName": "pulsixgrid.ai"}
+    headers = HEADERS | {"origin": "https://pulsixgrid.ai"}
+    # An invalid payload reaches parsing only for a matching origin.
+    assert request("{}", requestContext=context, headers=headers)["statusCode"] == 400
+    assert request(requestContext=context)["statusCode"] == 403
+    assert request(headers=headers | {"x-forwarded-host": "pulsixgrid.ai"})["statusCode"] == 403
+    context["domainName"] = "pulsixgrid.com"
+    assert request(requestContext=context)["statusCode"] == 405
+    context["domainName"] = "other.example"
+    assert request(requestContext=context)["statusCode"] == 403
