@@ -1,4 +1,10 @@
 import { filedOwner, ownershipMatch } from "./utilityEvidence.ts";
+import {
+  Relationships,
+  useRelationshipPanels,
+  openGraph,
+} from "./Relationships.tsx";
+import type { Node as GraphNode } from "./relations.ts";
 import { useUtilities, UtilityPage } from "./Utilities.tsx";
 import {
   ForecastPanel,
@@ -494,12 +500,13 @@ function GridApp() {
     [error, fail] = useState(""),
     [q, search] = useState("");
   const [light, theme] = useState(false),
-    [left, L] = useState(innerWidth > 1050 || deepForecast),
+    [left, L] = useState(innerWidth > 1050 || deepForecast || openGraph),
     [right, R] = useState(innerWidth > 1050 || !!carbonView);
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
-  const { controls: utilityControls } = useUtilities(
+  const panel = useRelationshipPanels(follow, map, scene);
+  const utilities = useUtilities(
     map,
     () => {
       L(true);
@@ -509,6 +516,16 @@ function GridApp() {
       if (innerWidth <= 1050) L(false);
     },
     scene,
+    (id, p, shape) =>
+      g && (
+        <Relationships
+          shape={shape}
+          node={{ layer: "utility", ref: id, name: p.name }}
+          grid={g}
+          twins={twins}
+          {...panel("utility")}
+        />
+      ),
   );
   const readings = frozen ?? feeds;
   const prices = readings.prices?.series;
@@ -976,6 +993,27 @@ function GridApp() {
     }
     return list.sort((a, b) => a.score - b.score).slice(0, 8);
   }, [q, g, twins]);
+  function follow(node: GraphNode) {
+    const { layer, ref } = node;
+    if (layer === "utility") {
+      pick(undefined);
+      utilities.reveal(ref);
+      return;
+    }
+    if (layer === "twins") {
+      const t = twins.find((t) => t.key === ref);
+      if (t) goTwin(t);
+      return;
+    }
+    const f = g?.layers[layer]?.find((f) => String(f.properties?.ref) === ref);
+    if (!map || !f) return;
+    setV((prev) => ({ ...prev, [layer]: true }));
+    if (layer === "lines") setKV(0);
+    if (layer === "plants") filterTech("");
+    focus(map, locate(f), layer === "lines" ? 11 : 13);
+    show(layer, f.properties!);
+    document.querySelector("aside.right")?.scrollTo(0, 0);
+  }
   function choose({ layer, p, f }: (typeof results)[number]) {
     search("");
     if (layer === "twins") {
@@ -1279,7 +1317,7 @@ function GridApp() {
             if (innerWidth <= 1050) R(false);
           }}
         >
-          {utilityControls}
+          {utilities.controls}
           {!replay && !unreported && (
             <AIForecast
               focus={(value) => {
@@ -1482,6 +1520,24 @@ function GridApp() {
                 ← {market}{" "}
                 {unreported ? "plants" : hourly ? "reports" : "prices"}
               </button>
+              {g &&
+                (metered ||
+                  selected ||
+                  ["plants", "stations", "lines"].includes(picked.layer)) && (
+                  <Relationships
+                    grid={g}
+                    twins={twins}
+                    {...panel("detail")}
+                    node={{
+                      layer: picked.layer as GraphNode["layer"],
+                      ref: String(picked.p.ref),
+                      name:
+                        metered?.name ??
+                        selected?.name ??
+                        assetName(picked.layer, picked.p),
+                    }}
+                  />
+                )}
               {selectedEntry &&
               communityFeature &&
               selectedEntry.layer.id === "forecast:storms" ? (
