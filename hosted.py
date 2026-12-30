@@ -23,6 +23,45 @@ cache = Cache(Path("/tmp"))
 GRID_ORIGIN = "https://pulsixgrid.ai"
 ORIGINS = {"pulsixgrid.ai": GRID_ORIGIN, "pulsixenergy.ai": "https://pulsixenergy.ai"}
 ALIASES = {"www.pulsixgrid.ai", "pulsixgrid.com", "www.pulsixgrid.com"}
+# Search engines and assistants read these at the root of the Grid domain only.
+# The last two entries prove to Google and to IndexNow (Bing and others) that the domain is ours.
+# Both are public by design. Keep them.
+GOOGLE = "google7b3944e2b0897b6a.html"
+INDEXNOW = "e77e47c22c16d9fddbad1a73b823ca65"
+SITE_FILES = {
+    "/robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {GRID_ORIGIN}/sitemap.xml\n",
+    "/sitemap.xml": (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"<url><loc>{GRID_ORIGIN}/</loc></url></urlset>\n"
+    ),
+    "/llms.txt": f"""# Pulsix Grid
+
+> Pulsix Grid is an open-source, interactive map of the U.S. power grid from Pulsix AI. It shows transmission lines, substations and power plants, with hourly electricity demand for the Lower 48 states and seven grid operators: ERCOT, MISO, SPP, PJM, CAISO, NYISO and ISO-NE. Alaska and Hawaii have maps without hourly demand.
+
+It does not show the power on a line, an outage, or which substation serves a building. Map data © OpenStreetMap contributors. Not affiliated with or endorsed by EIA, ERCOT or any other grid operator named here.
+
+## Maps
+
+- [National]({GRID_ORIGIN}/?region=national)
+- [ERCOT]({GRID_ORIGIN}/?region=texas)
+- [MISO]({GRID_ORIGIN}/?region=miso)
+- [SPP]({GRID_ORIGIN}/?region=spp)
+- [PJM]({GRID_ORIGIN}/?region=pjm)
+- [CAISO]({GRID_ORIGIN}/?region=caiso)
+- [NYISO]({GRID_ORIGIN}/?region=nyiso)
+- [ISO-NE]({GRID_ORIGIN}/?region=isone)
+- [Alaska]({GRID_ORIGIN}/?region=alaska)
+- [Hawaii]({GRID_ORIGIN}/?region=hawaii)
+
+## About
+
+- [About Pulsix Grid](https://pulsixenergy.ai/pulsix-grid): What it shows, where the data comes from and what it leaves out.
+- [Source code](https://github.com/Zebrix-Group/pulsix-grid): MIT License.
+""",
+    f"/{GOOGLE}": f"google-site-verification: {GOOGLE}",
+    f"/{INDEXNOW}.txt": INDEXNOW,
+}
 POLICY = (
     "default-src 'self'; connect-src 'self'; worker-src 'self' blob:; "
     "font-src 'self' data:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
@@ -36,7 +75,8 @@ TYPES = {
     "css": "text/css",
     "png": "image/png",
     "svg": "image/svg+xml",
-    "txt": "text/plain",
+    "txt": "text/plain; charset=utf-8",
+    "xml": "application/xml",
     "html": "text/html",
 }
 
@@ -125,7 +165,11 @@ def handler(event, _context):
     if method not in {"GET", "HEAD"}:
         return empty(405)
     encoded = False
-    if path.startswith(radar.PREFIX):
+    if domain == "pulsixgrid.ai" and event["rawPath"] in SITE_FILES:
+        body = SITE_FILES[event["rawPath"]].encode()
+        ext = path.rsplit(".", 1)[-1]
+        headers["cache-control"] = "public,max-age=3600"
+    elif path.startswith(radar.PREFIX):
         body = radar.get(path)
         if not body:
             return empty(404)
@@ -215,7 +259,7 @@ def handler(event, _context):
     headers["content-type"] = TYPES[ext]
     if encoded or (
         len(body) > 1024
-        and ext in {"html", "json", "txt", "js", "css", "svg"}
+        and ext in {"html", "json", "txt", "xml", "js", "css", "svg"}
         and "gzip" in event.get("headers", {}).get("accept-encoding", "")
     ):
         if not encoded:

@@ -4,7 +4,7 @@
 
 **An open-source grid explorer from Pulsix AI.**
 
-[Explore Texas](https://pulsixgrid.ai/) · [Explore MISO](https://pulsixgrid.ai/?region=miso) · [Explore SPP](https://pulsixgrid.ai/?region=spp) · [Try synthetic building twins](https://pulsixgrid.ai/?demo=1) · [Join Discord](https://discord.gg/Z3UUyvvk7K) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
+[Explore the national map](https://pulsixgrid.ai/) · [Explore Texas](https://pulsixgrid.ai/?region=texas) · [Explore MISO](https://pulsixgrid.ai/?region=miso) · [Explore SPP](https://pulsixgrid.ai/?region=spp) · [Try synthetic building twins](https://pulsixgrid.ai/?region=texas&demo=1) · [Join Discord](https://discord.gg/Z3UUyvvk7K) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
 [Explore US utility service areas](https://pulsixgrid.ai/?region=national&utilities=1&areas=us) · [Find a coverage gap](UTILITIES.md#find-a-coverage-gap) · [Explore utility companies](https://pulsixgrid.ai/?region=national&utilities=1) · [Utility service areas, rate schedules, incentives and ownership sources](UTILITIES.md) · [Utility public data integration spec](UTILITY_DATA.md)
 
@@ -112,7 +112,7 @@ Open **Layers → Grid forecast** in Live mode for hourly ERCOT demand, wind and
 
 ## Explore weather
 
-Open [AI Forecast](https://pulsixgrid.ai/?ai=1) in any of the seven markets, or select a market from the [national map](https://pulsixgrid.ai/?region=national). Compare Google TimesFM 2.5, Amazon Chronos-Bolt Small, Chronos-2 with and without weather, the last reading and available operator forecasts. Separate leaderboards score each series against subsequent actuals. The six markets outside ERCOT use delayed U.S. EIA-930 data. [Run the experiment locally and export results](research/README.md). See [five-minute trials and account checks](research/INTERVALS.md).
+Open [AI Forecast](https://pulsixgrid.ai/?region=texas&ai=1) in any of the seven markets, or select a market from the [national map](https://pulsixgrid.ai/?region=national). Compare Google TimesFM 2.5, Amazon Chronos-Bolt Small, Chronos-2 with and without weather, the last reading and available operator forecasts. Separate leaderboards score each series against subsequent actuals. The six markets outside ERCOT use delayed U.S. EIA-930 data. [Run the experiment locally and export results](research/README.md). See [five-minute trials and account checks](research/INTERVALS.md).
 
 Select **Explore forecasts vs actuals** in AI Forecast or **Explore model history** on the national map. Add `?models=1&region=national` to the viewer URL for the complete seven-market sum. Drill down by market, fuel, forecast horizon and model. Inspect the selected hour in UTC, download the visible series and compare signed errors as actuals arrive. The [model history guide](research/README.md#forecast-history) explains missing points and five-minute readings.
 

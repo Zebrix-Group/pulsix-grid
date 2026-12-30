@@ -36,12 +36,21 @@ export function parseRegion(value: string | null) {
       ? (value as ISO | State)
       : "texas";
 }
+const older = ["ai", "carbon", "demo", "filing", "models", "radar", "utility"];
+/** pulsixgrid.ai opens the whole country. Older links that name a view but no region mean Texas. */
+export function requestedRegion(host: string, path: string, search: string) {
+  const params = new URLSearchParams(search);
+  const home = host === "pulsixgrid.ai" && path === "/";
+  return parseRegion(
+    params.get("region") ??
+      (home && !older.some((key) => params.has(key)) ? "national" : null),
+  );
+}
 // A full page transition keeps feed, replay, WebGL and local imports isolated.
-export const region = parseRegion(
+export const region =
   typeof location === "undefined"
-    ? null
-    : new URLSearchParams(location.search).get("region"),
-);
+    ? "texas"
+    : requestedRegion(location.hostname, location.pathname, location.search);
 export const isMiso = region === "miso";
 export const isSpp = region === "spp";
 export const regional = region !== "texas";
@@ -95,8 +104,7 @@ export function switchRegion(value: string, carbonEnd?: number) {
   const next = parseRegion(value);
   url.searchParams.delete("radar");
   url.searchParams.delete("filing");
-  if (next === "texas") url.searchParams.delete("region");
-  else url.searchParams.set("region", next);
+  url.searchParams.set("region", next);
   if (next === "national") {
     url.searchParams.delete("demo");
     url.searchParams.delete("isos");

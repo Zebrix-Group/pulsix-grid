@@ -5,6 +5,7 @@ import {
   ids,
   opensGlobe,
   parseRegion,
+  requestedRegion,
   states,
 } from "../web/region.ts";
 
@@ -51,6 +52,21 @@ test("the national page opens on the globe unless it is flat or embedded", () =>
   assert.equal(opensGlobe("?region=national&view=flat"), false);
   assert.equal(opensGlobe("?region=national&embed=1"), false);
   assert.equal(opensGlobe("?region=national&embed=1&view=3d"), true);
+});
+
+test("pulsixgrid.ai opens the country and every other link keeps its map", () => {
+  const grid = (path, search) => requestedRegion("pulsixgrid.ai", path, search);
+  for (const search of ["", "?view=3d", "?utm_source=x", "?region=national"])
+    assert.equal(grid("/", search), "national");
+  assert.equal(opensGlobe(""), true);
+  assert.equal(grid("/", "?region=texas"), "texas");
+  assert.equal(grid("/", "?region=miso"), "miso");
+  assert.equal(grid("/", "?region=unknown"), "texas");
+  for (const search of ["?demo=1", "?ai=1", "?utility=1015-TX"])
+    assert.equal(grid("/", search), "texas");
+  assert.equal(grid("/grid/map/", ""), "texas");
+  assert.equal(requestedRegion("pulsixenergy.ai", "/grid/map/", ""), "texas");
+  assert.equal(requestedRegion("127.0.0.1", "/", ""), "texas");
 });
 
 test("states without reports open their own map but never join the markets", () => {

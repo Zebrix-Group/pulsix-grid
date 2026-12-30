@@ -1,6 +1,6 @@
 # Pulsix Grid AI Forecast · research mode
 
-[Open the live layer](https://pulsixenergy.ai/grid/map/?ai=1) or choose **Layers → AI Forecast** in any market in Live mode. Pick a source and delivery hour. **Show plants** filters regional infrastructure by technology. The MW values describe the selected market. Plant ownership, individual output, curtailment and outages cannot be inferred from this view.
+[Open the live layer](https://pulsixgrid.ai/?region=texas&ai=1) or choose **Layers → AI Forecast** in any market in Live mode. Pick a source and delivery hour. **Show plants** filters regional infrastructure by technology. The MW values describe the selected market. Plant ownership, individual output, curtailment and outages cannot be inferred from this view.
 
 ## What is compared
 
@@ -34,12 +34,12 @@ Each experiment uses hourly [U.S. Energy Information Administration Form EIA-930
 
 | Market | EIA respondents | Additional operator comparisons |
 | --- | --- | --- |
-| [MISO](https://pulsixenergy.ai/grid/map/?region=miso&ai=1) | MISO | WindSolar wind and solar |
-| [SPP](https://pulsixenergy.ai/grid/map/?region=spp&ai=1) | SWPP and SWPW | MTRF wind and solar |
-| [PJM](https://pulsixenergy.ai/grid/map/?region=pjm&ai=1) | PJM | None. No Data Miner data or derivatives |
-| [CAISO](https://pulsixenergy.ai/grid/map/?region=caiso&ai=1) | CISO | OASIS day-ahead wind and solar across NP15, SP15 and ZP26 |
-| [NYISO](https://pulsixenergy.ai/grid/map/?region=nyiso&ai=1) | NYIS | None |
-| [ISO-NE](https://pulsixenergy.ai/grid/map/?region=isone&ai=1) | ISNE | None |
+| [MISO](https://pulsixgrid.ai/?region=miso&ai=1) | MISO | WindSolar wind and solar |
+| [SPP](https://pulsixgrid.ai/?region=spp&ai=1) | SWPP and SWPW | MTRF wind and solar |
+| [PJM](https://pulsixgrid.ai/?region=pjm&ai=1) | PJM | None. No Data Miner data or derivatives |
+| [CAISO](https://pulsixgrid.ai/?region=caiso&ai=1) | CISO | OASIS day-ahead wind and solar across NP15, SP15 and ZP26 |
+| [NYISO](https://pulsixgrid.ai/?region=nyiso&ai=1) | NYIS | None |
+| [ISO-NE](https://pulsixgrid.ai/?region=isone&ai=1) | ISNE | None |
 
 For earlier input cutoffs and direct report coverage, see [five-minute trials](INTERVALS.md). Those results remain separate from the public experiment.
 
@@ -51,7 +51,7 @@ All model variants use 36 hourly samples through the same generation cutoff, inc
 
 The seven-day leaderboard compares **the first full delivery hour only** on the same completed cases per source. Lower mean absolute error in MW ranks first. The count includes only rows with all modeled forecasts, the last reading, a complete actual and the matching operator forecast where the experiment includes one. An absent operator observation for a supported series disqualifies the hour. Other series compare both models and persistence. An empty board means there is no matched evidence yet. Ties and small samples do not establish superiority. Missing and late reports can bias comparisons. The [historical benchmark](../benchmarks/RESULTS.md) used a different cadence and horizon and never contributes to live scores.
 
-The [public snapshot](https://pulsixenergy.ai/grid/map/api/research/ercot) exposes three targets, up to 24 prior first-hour comparisons and the board. Reading the snapshot does not start a model job. Replace `ercot` in that URL with `miso`, `spp`, `pjm`, `caiso`, `nyiso` or `isone` for another market. Each market has a separate archive prefix. The private versioned archive retains full issues under `ercot-v1/issues/YYYY/MM/DD/HH.json`, observations under `actuals/` keyed by delivery end, and matched records under `comparisons/` keyed by issue hour with a 1, 2 or 3 suffix. The worker uses create-only writes for these records. A separate rolling index and snapshot are replaceable. The archive is outside the public web root. No private building, meter or restricted market data enters the pipeline.
+The [public snapshot](https://pulsixgrid.ai/api/research/ercot) exposes three targets, up to 24 prior first-hour comparisons and the board. Reading the snapshot does not start a model job. Replace `ercot` in that URL with `miso`, `spp`, `pjm`, `caiso`, `nyiso` or `isone` for another market. Each market has a separate archive prefix. The private versioned archive retains full issues under `ercot-v1/issues/YYYY/MM/DD/HH.json`, observations under `actuals/` keyed by delivery end, and matched records under `comparisons/` keyed by issue hour with a 1, 2 or 3 suffix. The worker uses create-only writes for these records. A separate rolling index and snapshot are replaceable. The archive is outside the public web root. No private building, meter or restricted market data enters the pipeline.
 
 Each issue preserves the model revision, exact model inputs, covariates, input cutoff, issue time, retrieval time, available operator timestamps and predictions. For EIA the worker records retrieval times, since publication timestamps are unavailable. Actuals retain the samples and first observation time. The join preserves the original ISO and model forecasts across retries. Missing outcomes remain unscored. Prolonged provider outages can leave permanent gaps outside the live feed history.
 

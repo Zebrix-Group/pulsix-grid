@@ -6,11 +6,11 @@
 
 A facilities engineer should be able to find a building, check its meter coverage, replay a peak day alongside regional conditions and test what would change with a different cooling schedule. A researcher should be able to repeat the experiment using a fictional building and public data.
 
-[Explore Texas](https://pulsixenergy.ai/grid/map) · [Browse milestones](https://github.com/Zebrix-Group/pulsix-grid/milestones) · [Contributor guide](CONTRIBUTING.md) · [Join Discord](https://discord.gg/Z3UUyvvk7K)
+[Explore the map](https://pulsixgrid.ai/) · [Browse milestones](https://github.com/Zebrix-Group/pulsix-grid/milestones) · [Contributor guide](CONTRIBUTING.md) · [Join Discord](https://discord.gg/Z3UUyvvk7K)
 
 ## Regional preview
 
-The first Phase 4 regional adapter, [MISO](MISO.md), is [live](https://pulsixenergy.ai/grid/map/?region=miso). It combines a 15-state context map with MISO plants, hub prices, system observations, forecasts, weather and synthetic buildings. [SPP](SPP.md) is [live](https://pulsixenergy.ai/grid/map/?region=spp) with a 17-state context map, paired eastern and western reports and three hub prices. The [national preview](NATIONAL.md) adds a Lower 48 comparison, seven independent market toggles and hourly EIA reports for PJM, CAISO, NYISO and ISO-NE. The [direct market reports preview](DIRECT.md) adds CAISO and NYISO pricing and reserve reports, delayed ISO-NE prices and local adapters for PJM and ISO-NE. Authenticated feeds still require live validation. Remaining work includes provider review, cross-instance caching, mobile performance and verified territory boundaries.
+The first Phase 4 regional adapter, [MISO](MISO.md), is [live](https://pulsixgrid.ai/?region=miso). It combines a 15-state context map with MISO plants, hub prices, system observations, forecasts, weather and synthetic buildings. [SPP](SPP.md) is [live](https://pulsixgrid.ai/?region=spp) with a 17-state context map, paired eastern and western reports and three hub prices. The [national preview](NATIONAL.md) adds a Lower 48 comparison, seven independent market toggles and hourly EIA reports for PJM, CAISO, NYISO and ISO-NE. The [direct market reports preview](DIRECT.md) adds CAISO and NYISO pricing and reserve reports, delayed ISO-NE prices and local adapters for PJM and ISO-NE. Authenticated feeds still require live validation. Remaining work includes provider review, cross-instance caching, mobile performance and verified territory boundaries.
 
 ## Seven phases
 

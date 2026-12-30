@@ -112,6 +112,15 @@ import { StatePanel } from "./StatePanel.tsx";
 import { RegionOptions } from "./RegionOptions.tsx";
 import { installed, kinds } from "./scene/plants.ts";
 import mark from "./pulsix-grid.svg?inline";
+// Name the region in the address, so a copied or reloaded link opens the same map.
+if (
+  region === "national" &&
+  !new URLSearchParams(location.search).has("region")
+) {
+  const url = new URL(location.href);
+  url.searchParams.set("region", region);
+  history.replaceState(history.state, "", url);
+}
 document.title =
   region === "national"
     ? "U.S. Power Grid Map: Lower 48 Demand | Pulsix Grid"
