@@ -46,7 +46,11 @@ export function contains(shape: Polygon | MultiPolygon, [x, y]: Position) {
 
 // Short distances on the local tangent plane. A line's midpoint can be many miles
 // from the nearest span, so project onto each finite segment instead.
-export function distanceKm(origin: Position, feature: Feature) {
+export function distanceKm(
+  origin: Position,
+  feature: Feature,
+  closest?: Position,
+) {
   const g = feature.geometry;
   if (g.type !== "Point" && g.type !== "LineString") return Infinity;
   const scale = 111.195,
@@ -70,7 +74,13 @@ export function distanceKm(origin: Position, feature: Feature) {
           );
     const x = ax + dx * u,
       y = ay + dy * u;
-    best = Math.min(best, x * x + y * y);
+    if (x * x + y * y < best) {
+      best = x * x + y * y;
+      if (closest) {
+        closest[0] = ((origin[0] + x / mx + 540) % 360) - 180;
+        closest[1] = origin[1] + y / scale;
+      }
+    }
     ax = bx;
     ay = by;
   }

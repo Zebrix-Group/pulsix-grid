@@ -505,7 +505,7 @@ function GridApp() {
   const container = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
-  const panel = useRelationshipPanels(follow);
+  const panel = useRelationshipPanels(follow, map, scene);
   const utilities = useUtilities(
     map,
     () => {
@@ -516,9 +516,10 @@ function GridApp() {
       if (innerWidth <= 1050) L(false);
     },
     scene,
-    (id, p) =>
+    (id, p, shape) =>
       g && (
         <Relationships
+          shape={shape}
           node={{ layer: "utility", ref: id, name: p.name }}
           grid={g}
           twins={twins}

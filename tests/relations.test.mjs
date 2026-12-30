@@ -132,3 +132,56 @@ test("territory overlaps are independent and polygon holes are excluded", () => 
   );
   assert.equal(contains(shape, [5, 0]), false);
 });
+
+import { graphArcs } from "../web/graphArcs.ts";
+test("3D arcs anchor to the closest span, and never survive a withdrawn twin", () => {
+  const site = { key: "demo", origin: [0, 0.01], name: "Site" };
+  const node = { layer: "twins", ref: site.key };
+  const target = { layer: "lines", ref: line.properties.ref };
+  const args = [{}, undefined, [], [target], []];
+  const arcs = graphArcs(node, { lines: [line] }, [site], ...args);
+  assert.equal(arcs[0].kind, "nearby");
+  assert.deepEqual(arcs[0].end, [0, 0]);
+  assert.deepEqual(graphArcs(node, { lines: [line] }, [], ...args), []);
+  const back = graphArcs(
+    target,
+    { lines: [line] },
+    [site],
+    {},
+    undefined,
+    [],
+    [node],
+    [],
+  );
+  assert.deepEqual(back[0].start, [0, 0]);
+});
+test("report arcs use an area anchor and omit utilities with no location", () => {
+  const directory = { profiles: { [id]: { counties: [] } } };
+  const args = [
+    utility,
+    { plants: [point("123")] },
+    [],
+    directory,
+    undefined,
+    [{ layer: "plants", ref: "123" }],
+    [],
+    [],
+  ];
+  assert.deepEqual(graphArcs(...args), []);
+  const shape = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [1, 1],
+        [3, 1],
+        [3, 3],
+        [1, 3],
+        [1, 1],
+      ],
+    ],
+  };
+  args[4] = shape;
+  const [arc] = graphArcs(...args);
+  assert.deepEqual(arc.start, [2, 2]);
+  assert.equal(arc.kind, "report");
+});

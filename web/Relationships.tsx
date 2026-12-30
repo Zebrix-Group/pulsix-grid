@@ -20,6 +20,9 @@ import {
   type Node,
   type Edge,
 } from "./relations.ts";
+import { MapLinks } from "./MapLinks.tsx";
+import type { Map as MapView } from "maplibre-gl";
+import type { Profile } from "./utilityData.ts";
 import "./relationships.css";
 
 const base = import.meta.env.BASE_URL;
@@ -37,21 +40,32 @@ const icons = {
   lines: Cable,
   twins: Building2,
 };
-type Props = { node: Node; grid: Grid; twins?: Twin[]; go: (n: Node) => void };
+type Props = {
+  map?: MapView;
+  shape?: Profile["territory"];
+  node: Node;
+  grid: Grid;
+  twins?: Twin[];
+  go: (n: Node) => void;
+};
 const params = new URLSearchParams(location.search);
 export const openGraph =
   !!params.get("utilities") && params.get("relationships") === "1";
 type Panel = "detail" | "utility";
-export function useRelationshipPanels(follow: Props["go"]) {
-  const [expanded, set] = useState({ utility: openGraph, detail: false });
+export function useRelationshipPanels(
+  follow: Props["go"],
+  map: MapView | undefined,
+  raised: boolean,
+) {
+  const [active, set] = useState<Panel | undefined>(
+    openGraph ? "utility" : undefined,
+  );
   return (side: Panel) => ({
-    open: expanded[side],
-    toggle: (value: boolean) => set((prev) => ({ ...prev, [side]: value })),
+    open: active === side,
+    map: raised ? map : undefined,
+    toggle: (value: boolean) => set(value ? side : undefined),
     go: (target: Node) => {
-      set((prev) => ({
-        ...prev,
-        [target.layer === "utility" ? "utility" : "detail"]: true,
-      }));
+      set(target.layer === "utility" ? "utility" : "detail");
       follow(target);
     },
   });
@@ -65,24 +79,33 @@ async function get(path: string) {
   if (!r.ok) throw Error();
   return r.json();
 }
-let cache: Promise<Catalog> | undefined;
+type Source = Catalog & { directory: Directory };
+let cache: Promise<Source> | undefined;
+let directory: Promise<Directory> | undefined;
+function readDirectory(): Promise<Directory> {
+  return (directory ??= get("data/utilities.json")
+    .then((d: Directory) => {
+      if (d.year !== 2025) throw Error();
+      return d;
+    })
+    .catch((e) => {
+      directory = undefined;
+      throw e;
+    }));
+}
 async function load() {
   if (base === "/" && (await get("api/config")).relationships) {
     const data = await get("api/relationships");
     if (data.version !== 1 || !/^US-[0-9a-f]{64}$/.test(data.release))
       throw Error();
-    return data as Catalog;
+    return { ...(data as Catalog), directory: await readDirectory() };
   }
-  const d: Directory = await get("data/utilities.json");
-  if (d.year !== 2025) throw Error();
-  return fromDirectory(d);
+  const d = await readDirectory();
+  return { ...fromDirectory(d), directory: d };
 }
 async function coverage() {
   const [d, doc]: [Directory, Parameters<typeof checkAreas>[2]] =
-    await Promise.all([
-      get("data/utilities.json"),
-      get("data/utility-areas-tx.json"),
-    ]);
+    await Promise.all([readDirectory(), get("data/utility-areas-tx.json")]);
   return { data: d, areas: checkAreas(d, "tx", doc) };
 }
 let outlines: ReturnType<typeof coverage> | undefined;
@@ -135,8 +158,8 @@ function Branch({
     </div>
   );
 }
-function Tree({ node, grid, twins = none, go }: Props) {
-  const [data, set] = useState<Catalog>(),
+function Tree({ node, grid, twins = none, go, map, shape }: Props) {
+  const [data, set] = useState<Source>(),
     [failed, fail] = useState(false),
     [attempt, retry] = useState(0);
   const [areas, save] = useState<Awaited<ReturnType<typeof coverage>>>(),
@@ -229,6 +252,20 @@ function Tree({ node, grid, twins = none, go }: Props) {
           </small>
         </span>
       </div>
+      {map && (
+        <MapLinks
+          map={map}
+          node={node}
+          grid={grid}
+          twins={twins}
+          directory={data.directory}
+          shape={shape}
+          reported={result.reported}
+          nearby={result.nearby}
+          overlaps={candidates}
+          go={go}
+        />
+      )}
       {counts && data.release && (
         <div className="graph-note">
           {counts[1]} utility schedules · {counts[2]} program records

@@ -111,3 +111,96 @@
   float: none;
   margin: 0;
 }
+.relationship-arcs {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+  filter: drop-shadow(0 1px 2px #00191e);
+}
+.arc-report {
+  --arc: #35ffc0;
+}
+.arc-nearby {
+  --arc: #ffc55e;
+  --dash: 2 6;
+}
+.arc-overlap {
+  --arc: #78caff;
+  --dash: 8 5;
+}
+.relationship-arcs path {
+  stroke: var(--arc);
+  stroke-dasharray: var(--dash, none);
+  stroke-linecap: round;
+  stroke-width: 2;
+  opacity: 0.88;
+}
+.relationship-arcs circle {
+  fill: #082322;
+  stroke: var(--arc);
+  stroke-width: 2;
+}
+.relationship-arcs circle:last-child {
+  fill: var(--arc);
+  stroke: #0b2c31;
+  cursor: pointer;
+  pointer-events: all;
+}
+.relationship-arcs g:hover path {
+  stroke-width: 4;
+  opacity: 1;
+}
+.relationship-arcs g:hover circle:last-child {
+  stroke: white;
+  r: 7px;
+}
+.arc-key {
+  margin: 0 0 10px;
+  padding: 8px;
+  background: #0a2121;
+  border-radius: 7px;
+}
+.arc-key > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.arc-key > div + div {
+  justify-content: flex-start;
+  margin-top: 7px;
+  gap: 9px;
+}
+.arc-key span {
+  font: 500 11px/1.4 var(--mono);
+  color: var(--arc);
+}
+.graph-links .arc-key button {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: #e8fffa;
+  font:
+    600 11px/1.5 Inter,
+    sans-serif;
+  background: transparent;
+  border: 0;
+  padding: 3px 0;
+  margin: 0;
+  float: none;
+}
+.graph-links .arc-key button[aria-pressed="true"] {
+  color: #35ffc0;
+}
+.graph-links .arc-key button:hover {
+  text-decoration: underline;
+}
+.graph-links .arc-key small {
+  margin: 5px 0 0;
+  color: #c0d7d5;
+}

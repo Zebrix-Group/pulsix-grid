@@ -239,15 +239,16 @@ export function National() {
     [expanded, setExpanded] = useState(!!carbonView || openGraph);
   const [globe, setGlobe] = useState(() => opensGlobe(location.search));
   const solid = useRef<Solid["current"]>(null);
-  const panel = useRelationshipPanels(follow);
+  const panel = useRelationshipPanels(follow, map, globe);
   const utilities = useUtilities(
     map,
     () => setExpanded(true),
     () => setExpanded(false),
     globe,
-    (id, p) =>
+    (id, p, shape) =>
       grid && (
         <Relationships
+          shape={shape}
           grid={grid}
           node={{ layer: "utility", ref: id, name: p.name }}
           {...panel("utility")}

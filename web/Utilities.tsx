@@ -177,7 +177,11 @@ export function useUtilities(
   expand: () => void,
   collapse: () => void,
   raised = false,
-  relationships?: (id: string, p: Profile) => React.ReactNode,
+  relationships?: (
+    id: string,
+    p: Profile,
+    shape?: Profile["territory"],
+  ) => React.ReactNode,
 ) {
   const initial = params.get("utilities") || "";
   const [enabled, toggle] = useState(!!initial),
@@ -498,7 +502,11 @@ export function useUtilities(
                       : "Reporting counties · 2025"}
                 </small>
                 <strong>{picked.name}</strong>
-                {relationships?.(selected, picked)}
+                {relationships?.(
+                  selected,
+                  picked,
+                  shapes?.[selected] ?? picked.territory,
+                )}
                 <span>
                   {picked.state} · EIA {picked.id} · {picked.type}
                 </span>

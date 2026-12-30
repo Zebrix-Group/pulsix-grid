@@ -6,6 +6,17 @@ Choose Decker Creek, then select the reported system owner to get back to the ut
 The national map supports utility and plant navigation. Regional maps also show
 substations, lines and loaded building twins. Try Gilleland Creek Substation in Texas.
 
+## Follow links in 3D
+
+Switch on **3D** and open **Relationships**, then select **Fit links**. On the
+globe or a regional scene, select a colored endpoint to explore the next asset.
+Green arcs indicate a report or filing, blue dashes show territory overlaps and
+gold dots indicate nearby assets. These are projected annotations. They do not
+trace conductors or power flow. A utility anchor represents its loaded area,
+reporting counties or reference community. Links without an anchor stay in
+the list. The overlay draws up to 64 links at once. Use the list for the rest.
+Turn off **3D links** to keep the underlying scene visible by itself.
+
 ## How to read the branches
 
 - **Plant system reports** match the EIA plant ID to a state-specific utility profile.
