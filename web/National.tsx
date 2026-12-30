@@ -1,3 +1,5 @@
+import { startMap } from "./basic.ts";
+import { BasicMap, useBasicMap } from "./BasicMap.tsx";
 import { useTrace } from "./Trace.tsx";
 import {
   Relationships,
@@ -222,6 +224,7 @@ function mapView(
 }
 
 export function National() {
+  const render = useBasicMap();
   const root = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapView>(),
     [grid, setGrid] = useState<Grid>(),
@@ -238,7 +241,8 @@ export function National() {
     [pale, setPale] = useState(false);
   const [plant, inspect] = useState<Plant>(),
     [expanded, setExpanded] = useState(!!carbonView || openGraph);
-  const [globe, setGlobe] = useState(() => opensGlobe(location.search));
+  const [wantGlobe, setGlobe] = useState(() => opensGlobe(location.search));
+  const globe = wantGlobe && !render.basic;
   const solid = useRef<Solid["current"]>(null);
   const trace = useTrace(map, grid, globe);
   const panel = useRelationshipPanels(follow, map, globe);
@@ -269,15 +273,17 @@ export function National() {
     setReading(undefined);
     setExpanded(false);
     inspect(f.properties as Plant);
+    render.actions.current?.focus(f.geometry.coordinates);
     map?.easeTo({
       center: [f.geometry.coordinates[0], f.geometry.coordinates[1]],
       zoom: 7,
       duration: 650,
     });
   }
-  const [radar, setRadar] = useState(
+  const [wantRadar, setRadar] = useState(
     () => new URLSearchParams(location.search).get("radar") === "1",
   );
+  const radar = wantRadar && !render.basic;
   const [output, setOutput] = useState(
     () => !radar && new URLSearchParams(location.search).get("output") === "1",
   );
@@ -393,8 +399,7 @@ export function National() {
   useEffect(() => {
     let stopped = false,
       timer = 0,
-      failures = 0,
-      m: MapView | undefined;
+      failures = 0;
     async function poll() {
       let missing = true;
       try {
@@ -421,7 +426,6 @@ export function National() {
         if (stopped) return;
         if (g.region !== "US48") throw Error();
         setGrid(g);
-        m = mapView(root.current!, g, inspect, setMap, solid);
       })
       .catch(() => {
         if (!stopped) setError(true);
@@ -429,9 +433,21 @@ export function National() {
     return () => {
       stopped = true;
       clearTimeout(timer);
-      m?.remove();
     };
   }, []);
+  useEffect(() => {
+    if (!grid || render.basic) return;
+    const el = root.current!;
+    const stop = startMap(
+      el,
+      () => mapView(el, grid, inspect, setMap, solid),
+      render.fallback,
+    );
+    return () => {
+      stop?.();
+      setMap(undefined);
+    };
+  }, [grid, render.basic]);
   useEffect(() => {
     if (!map) return;
     const selected: maplibregl.FilterSpecification = [
@@ -451,12 +467,13 @@ export function National() {
     inspect(undefined);
   }, [map, active, other, lines, radar, focusSolar]);
   useEffect(() => {
+    if (render.basic) return;
     const url = new URL(location.href);
     url.searchParams.set("view", globe ? "3d" : "flat");
     if (output && globe) url.searchParams.set("output", "1");
     else url.searchParams.delete("output");
     history.replaceState(history.state, "", url);
-  }, [globe, output]);
+  }, [globe, output, render.basic]);
   // Leaving the globe returns to the flat national map.
   const was = useRef(false);
   useEffect(() => {
@@ -541,17 +558,19 @@ export function National() {
           <option value="national">National</option>
           <RegionOptions />
         </select>
-        {trace.button}
+        {!render.basic && trace.button}
         <span className="us-meta">
           50 states · Hourly demand for the Lower 48
         </span>
-        <button
-          className="radar-switch"
-          aria-pressed={radar}
-          onClick={toggleRadar}
-        >
-          <Radar /> Radar
-        </button>
+        {!render.basic && (
+          <button
+            className="radar-switch"
+            aria-pressed={radar}
+            onClick={toggleRadar}
+          >
+            <Radar /> Radar
+          </button>
+        )}
         <button
           className="appearance"
           aria-label="Switch appearance"
@@ -596,6 +615,7 @@ export function National() {
           </b>
         </div>
       </div>
+      {render.notice}
       <section className="us-workspace">
         <div className={"us-list" + (expanded ? " expanded" : "")}>
           <div className="us-tools">
@@ -619,6 +639,7 @@ export function National() {
                 setReading(undefined);
                 setExpanded(false);
                 if (map) (globe ? country : fit)(map);
+                else render.actions.current?.fit();
               }}
             >
               National
@@ -626,7 +647,7 @@ export function National() {
             <button onClick={() => choose([])}>Clear</button>
           </div>
           <div className="us-options">
-            {utilities.controls}
+            {!render.basic && utilities.controls}
             {radar && (
               <div
                 className="radar-view"
@@ -660,16 +681,18 @@ export function National() {
                 }}
               />
             )}
-            <WeatherPanel
-              weather={weather}
-              inspect={(layer, f) => {
-                inspect(undefined);
-                setExpanded(false);
-                setReading({ id: layer.id, ref: f.id });
-                if (f.geometry.type === "Point")
-                  map?.easeTo({ center: f.geometry.coordinates, zoom: 6 });
-              }}
-            />
+            {!render.basic && (
+              <WeatherPanel
+                weather={weather}
+                inspect={(layer, f) => {
+                  inspect(undefined);
+                  setExpanded(false);
+                  setReading({ id: layer.id, ref: f.id });
+                  if (f.geometry.type === "Point")
+                    map?.easeTo({ center: f.geometry.coordinates, zoom: 6 });
+                }}
+              />
+            )}
             <ForecastMarket />
             <a
               className="models-link"
@@ -754,8 +777,22 @@ export function National() {
         </div>
         <main>
           <div id="map" ref={root} />
-          {trace.panel}
-          {!map && (
+          {render.basic && grid && (
+            <BasicMap
+              grid={grid}
+              actions={render.actions}
+              layers={{ lines, plants: true }}
+              regions={visible}
+              colors={color}
+              selected={plant ? String(plant.ref) : undefined}
+              select={(layer, p) => {
+                inspect(layer === "plants" ? (p as Plant) : undefined);
+                setExpanded(false);
+              }}
+            />
+          )}
+          {!render.basic && trace.panel}
+          {!map && (!render.basic || error) && (
             <div className="notice panel">
               {error ? "National map unavailable" : "Loading national grid…"}
             </div>
@@ -822,14 +859,18 @@ export function National() {
             <button
               className="panel"
               aria-label="Zoom in"
-              onClick={() => map?.zoomIn()}
+              onClick={() =>
+                map ? map.zoomIn() : render.actions.current?.zoom(1.5)
+              }
             >
               <Plus />
             </button>
             <button
               className="panel"
               aria-label="Zoom out"
-              onClick={() => map?.zoomOut()}
+              onClick={() =>
+                map ? map.zoomOut() : render.actions.current?.zoom(1 / 1.5)
+              }
             >
               <Minus />
             </button>
@@ -840,6 +881,7 @@ export function National() {
                 inspect(undefined);
                 setReading(undefined);
                 if (map) (globe ? country : fit)(map);
+                else render.actions.current?.fit();
               }}
             >
               <Maximize />
@@ -850,6 +892,7 @@ export function National() {
               aria-pressed={globe}
               onClick={() => {
                 inspect(undefined);
+                if (render.basic) return render.showHelp();
                 setGlobe(!globe);
               }}
             >

@@ -1,0 +1,118 @@
+.basic-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.basic-canvas:active {
+  cursor: grabbing;
+}
+.basic-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.basic-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 5px 10px;
+  background: var(--surf);
+  border-bottom: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 13px;
+}
+.basic-banner > svg,
+.basic-banner strong {
+  color: var(--gold);
+}
+.basic-banner button,
+.basic-help button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 650;
+}
+.basic-banner button[aria-label],
+.basic-help button[aria-label] {
+  background: transparent;
+  color: var(--soft);
+  padding: 6px;
+}
+.basic-banner button:hover,
+.basic-help button:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+dialog.basic-help {
+  padding: 24px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.basic-help > button {
+  float: right;
+}
+.basic-help h2 {
+  margin: 0 0 12px;
+  font-size: 21px;
+  display: block;
+}
+.basic-help p,
+.basic-help ol {
+  color: var(--soft);
+  margin: 10px 0 16px;
+}
+.basic-help ol {
+  padding-left: 24px;
+}
+.basic-help li + li {
+  margin-top: 6px;
+}
+.basic-help b {
+  color: var(--text);
+}
+.basic-help a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.basic-help > div {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.basic-help button.basic-retry {
+  background: var(--accent);
+  color: var(--bg);
+}
+@media (max-width: 540px) {
+  .basic-banner {
+    gap: 5px;
+    font-size: 12px;
+    justify-content: space-between;
+  }
+  .basic-banner > span {
+    flex: 1;
+  }
+  .basic-banner button {
+    white-space: nowrap;
+  }
+  .basic-banner > span > span {
+    display: block;
+    font-size: 11px;
+  }
+  dialog.basic-help {
+    padding: 17px;
+  }
+  .basic-help > div button {
+    flex: auto;
+  }
+}
