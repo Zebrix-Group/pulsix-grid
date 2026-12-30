@@ -82,18 +82,21 @@ def handler(event, _context):
         "vary": "Accept-Encoding",
     }
 
-    # The public homepage can embed only the opt-in map entry point.
+    # A cross-origin parent is allowed only on the dedicated Grid embed.
+    domain = event["requestContext"].get("domainName", "").lower()
     params = event.get("queryStringParameters") or {}
     if path == "index.html" and params.get("embed") == "1":
+        parents = "'self'"
+        if domain == "pulsixgrid.ai":
+            parents += " https://pulsixenergy.ai"
         headers["content-security-policy"] = POLICY.replace(
-            "frame-ancestors 'none'", "frame-ancestors 'self'"
+            "frame-ancestors 'none'", f"frame-ancestors {parents}"
         )
 
     def empty(status):
         return {"statusCode": status, "headers": headers, "body": ""}
 
     # Use the gateway's domain, never a client-provided forwarding header.
-    domain = event["requestContext"].get("domainName", "").lower()
     if domain in ALIASES:
         if method not in {"GET", "HEAD"}:
             return empty(405)

@@ -151,3 +151,24 @@ def test_grid_apex_and_legacy_links(tmp_path, monkeypatch):
         assert (
             hosted.handler({"requestContext": context, "rawPath": path}, None)["statusCode"] == 404
         )
+
+
+def test_energy_can_frame_only_the_explicit_grid_embed(tmp_path, monkeypatch):
+    monkeypatch.setattr(hosted, "ROOT", tmp_path)
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist/index.html").write_text("map")
+
+    def parents(domain, path="/", embed="1"):
+        event = {
+            "requestContext": {"http": {"method": "GET"}, "domainName": domain},
+            "rawPath": path,
+            "queryStringParameters": {"region": "national", "embed": embed},
+        }
+        policy = hosted.handler(event, None)["headers"]["content-security-policy"]
+        return policy.split("frame-ancestors ")[1].split(";")[0]
+
+    assert parents("pulsixgrid.ai") == "'self' https://pulsixenergy.ai"
+    assert parents("pulsixgrid.ai", embed="0") == "'none'"
+    assert parents("pulsixgrid.ai", "/grid/map/api/config") == "'none'"
+    assert parents("pulsixenergy.ai") == "'self'"
+    assert parents("other.example") == "'self'"
