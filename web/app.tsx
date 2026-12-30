@@ -1960,6 +1960,23 @@ function GridApp() {
     </div>
   );
 }
+// The Energy dialog cannot read keyboard events inside a cross-origin frame.
+if (
+  location.origin === "https://pulsixgrid.ai" &&
+  window.parent !== window &&
+  new URLSearchParams(location.search).get("embed") === "1"
+) {
+  window.addEventListener("keydown", (event) => {
+    if (
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      !document.querySelector("dialog[open]")
+    ) {
+      window.parent.postMessage("pulsix-grid:close", "https://pulsixenergy.ai");
+    }
+  });
+}
+
 createRoot(document.getElementById("root")!).render(
   new URLSearchParams(location.search).has("utility") ? (
     <UtilityPage />
