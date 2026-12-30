@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 PAGE = Path("index.html").read_text(encoding="utf8")
-HOME = "https://pulsixenergy.ai/grid/map"
+HOME = "https://pulsixgrid.ai/"
 
 
 def meta(name):

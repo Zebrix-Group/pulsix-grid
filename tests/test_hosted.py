@@ -118,3 +118,36 @@ def test_every_market_has_a_terrain_frame_that_covers_it():
 
         assert frame["x"] <= column(west) and column(east) <= frame["x"] + frame["width"]
         assert frame["y"] <= row(north) and row(south) <= frame["y"] + frame["height"]
+
+
+@pytest.mark.parametrize("domain", ["www.pulsixgrid.ai", "pulsixgrid.com", "www.pulsixgrid.com"])
+def test_grid_redirect_preserves_link(domain):
+    event = {
+        "requestContext": {"http": {"method": "GET"}, "domainName": domain},
+        "headers": {"host": "other.example"},
+        "rawPath": "/grid/map/",
+        "rawQueryString": "region=national&view=3d&a=%2F&a=2",
+    }
+    result = hosted.handler(event, None)
+    assert result["statusCode"] == 308
+    assert (
+        result["headers"]["location"]
+        == "https://pulsixgrid.ai/grid/map/?" + event["rawQueryString"]
+    )
+    event["rawQueryString"] = "bad\r\nlocation: other"
+    assert hosted.handler(event, None)["statusCode"] == 400
+
+
+def test_grid_apex_and_legacy_links(tmp_path, monkeypatch):
+    monkeypatch.setattr(hosted, "ROOT", tmp_path)
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist/index.html").write_text("map")
+    context = {"http": {"method": "GET"}, "domainName": "pulsixgrid.ai"}
+    for path in ["/", "/grid/map", "/grid/map/", "/grid/map/api/config"]:
+        assert (
+            hosted.handler({"requestContext": context, "rawPath": path}, None)["statusCode"] == 200
+        )
+    for path in ["/api/meters", "/grid/map/api/meters", "/grid/map/api/relationships"]:
+        assert (
+            hosted.handler({"requestContext": context, "rawPath": path}, None)["statusCode"] == 404
+        )

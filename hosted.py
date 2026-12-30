@@ -20,6 +20,9 @@ from weather import paths as weather_paths
 from weather import weather
 
 cache = Cache(Path("/tmp"))
+GRID_ORIGIN = "https://pulsixgrid.ai"
+ORIGINS = {"pulsixgrid.ai": GRID_ORIGIN, "pulsixenergy.ai": "https://pulsixenergy.ai"}
+ALIASES = {"www.pulsixgrid.ai", "pulsixgrid.com", "www.pulsixgrid.com"}
 POLICY = (
     "default-src 'self'; connect-src 'self'; worker-src 'self' blob:; "
     "font-src 'self' data:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
@@ -86,14 +89,28 @@ def handler(event, _context):
             "frame-ancestors 'none'", "frame-ancestors 'self'"
         )
 
-    def error(status):
+    def empty(status):
         return {"statusCode": status, "headers": headers, "body": ""}
 
+    # Use the gateway's domain, never a client-provided forwarding header.
+    domain = event["requestContext"].get("domainName", "").lower()
+    if domain in ALIASES:
+        if method not in {"GET", "HEAD"}:
+            return empty(405)
+        target = event["rawPath"]
+        query = event.get("rawQueryString", "")
+        if not target.startswith("/") or re.search(r"[\x00-\x20\x7f]", target + query):
+            return empty(400)
+        headers["location"] = GRID_ORIGIN + target + ("?" + query if query else "")
+        return empty(308)
+
     if path == "api/address" and method == "POST":
+        if domain not in ORIGINS:
+            return empty(403)
         if event.get("isBase64Encoded") or params:
-            return error(400)
+            return empty(400)
         status, body = address.lookup(
-            event.get("body"), event.get("headers") or {}, "https://pulsixenergy.ai"
+            event.get("body"), event.get("headers") or {}, ORIGINS[domain]
         )
         headers["content-type"] = "application/json"
         return {
@@ -103,12 +120,12 @@ def handler(event, _context):
             "isBase64Encoded": False,
         }
     if method not in {"GET", "HEAD"}:
-        return error(405)
+        return empty(405)
     encoded = False
     if path.startswith(radar.PREFIX):
         body = radar.get(path)
         if not body:
-            return error(404)
+            return empty(404)
         ext = "bin"
         headers["cache-control"] = "public,max-age=3600,immutable"
     elif path in weather_paths:
@@ -118,13 +135,13 @@ def handler(event, _context):
     elif path in readings.ROUTES:
         body = readings.get(path)
         if not body:
-            return error(503)
+            return empty(503)
         ext = "json"
         headers["cache-control"] = "public,max-age=60"
     elif path in eia.RESEARCH:
         region = path.split("/")[-1]
         if not os.environ.get("GRID_RESEARCH_BUCKET"):
-            return error(404)
+            return empty(404)
         import boto3
         from botocore.exceptions import BotoCoreError, ClientError
 
@@ -139,9 +156,9 @@ def handler(event, _context):
                 or doc.get("market") != eia.RESEARCH[path]
                 or doc.get("version") != region + "-v1"
             ):
-                return error(503)
+                return empty(503)
         except (BotoCoreError, ClientError, OSError, ValueError, AttributeError):
-            return error(503)
+            return empty(503)
         ext = "json"
         headers["cache-control"] = "public,max-age=60"
     elif path in direct.ROUTES:
@@ -176,13 +193,13 @@ def handler(event, _context):
         if path == "api/examples":
             path = "examples.json"
         if not allowed(path):
-            return error(404)
+            return empty(404)
         file = ROOT / "dist" / path
         if path.startswith("data/"):
             file = Path(str(file) + ".gz")
             encoded = True
         if not file.is_file() or file.is_symlink():
-            return error(404)
+            return empty(404)
         body = file.read_bytes()
         ext = path.rsplit(".", 1)[-1]
         # These keep a fixed name when their contents change.
