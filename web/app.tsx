@@ -1,3 +1,5 @@
+import { startMap } from "./basic.ts";
+import { BasicMap, useBasicMap } from "./BasicMap.tsx";
 import { useTrace } from "./Trace.tsx";
 import { fetchGrid } from "./fetchGrid.ts";
 import { filedOwner, ownershipMatch } from "./utilityEvidence.ts";
@@ -445,6 +447,7 @@ function Asset({ asset, close }: { asset: Picked; close: () => void }) {
   );
 }
 function GridApp() {
+  const render = useBasicMap();
   const [g, setG] = useState<Grid>(),
     [map, setMap] = useState<maplibregl.Map>(),
     [chunks, setChunks] = useState<string[]>([]);
@@ -452,9 +455,10 @@ function GridApp() {
   const [v, setV] = useState<Layers>(visibility),
     [kv, setKV] = useState(0),
     [zone, setZone] = useState(zones[0]);
-  const [scene, setScene] = useState(
+  const [wantScene, setScene] = useState(
     () => new URLSearchParams(location.search).get("view") === "3d",
   );
+  const scene = wantScene && !render.basic;
   const solid = useRef<Solid["current"]>(null);
   const [feeds, setFeeds] = useState<Feeds>({}),
     [online, setOnline] = useState(true),
@@ -673,29 +677,25 @@ function GridApp() {
     };
   }, []);
   useEffect(() => {
-    if (!g) return;
-    try {
-      const m = setup(
-        container.current!,
-        g,
-        (m) => {
-          setMap(m);
-        },
-        show,
-        activeLayers.current,
-        solid,
-      );
-      m.on("error", (e) => fail("Map error · " + e.error.message.slice(0, 95)));
-      return () => {
-        activeLayers.current.clear();
-        m.remove();
-      };
-    } catch {
-      fail(
-        "WebGL 2 is required. Open this local address in a hardware-accelerated browser.",
-      );
-    }
-  }, [g]);
+    if (!g || render.basic) return;
+    const root = container.current!;
+    const stop = startMap(
+      root,
+      () => {
+        const m = setup(root, g, setMap, show, activeLayers.current, solid);
+        m.on("error", (e) =>
+          fail("Map error · " + e.error.message.slice(0, 95)),
+        );
+        return m;
+      },
+      render.fallback,
+    );
+    return () => {
+      activeLayers.current.clear();
+      stop?.();
+      setMap(undefined);
+    };
+  }, [g, render.basic]);
   useEffect(() => {
     if (map) change(map, v, kv, tech, picked?.layer, picked?.p.ref);
   }, [map, v, kv, tech, picked]);
@@ -777,6 +777,7 @@ function GridApp() {
   function goTwin(twin: Twin) {
     setV((prev) => ({ ...prev, twins: true }));
     show("twins", { ref: twin.key });
+    render.actions.current?.focus(twin.origin);
     if (map)
       focus(
         map,
@@ -989,11 +990,12 @@ function GridApp() {
       return;
     }
     const f = g?.layers[layer]?.find((f) => String(f.properties?.ref) === ref);
-    if (!map || !f) return;
+    if (!f) return;
     setV((prev) => ({ ...prev, [layer]: true }));
     if (layer === "lines") setKV(0);
     if (layer === "plants") filterTech("");
-    focus(map, locate(f), layer === "lines" ? 11 : 13);
+    if (map) focus(map, locate(f), layer === "lines" ? 11 : 13);
+    else render.actions.current?.focus(locate(f));
     show(layer, f.properties!);
     document.querySelector("aside.right")?.scrollTo(0, 0);
   }
@@ -1003,6 +1005,7 @@ function GridApp() {
       goTwin(twins.find((x) => x.key === p.ref)!);
       return;
     }
+    if (f) render.actions.current?.focus(locate(f));
     if (map && f) focus(map, locate(f), layer === "places" ? 10 : 13);
     if (layer !== "places") {
       setV({ ...v, [layer]: true });
@@ -1152,14 +1155,18 @@ function GridApp() {
             onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") search("");
-              if (e.key === "Enter" && /^\d+\s+\S/.test(q.trim())) {
+              if (
+                !render.basic &&
+                e.key === "Enter" &&
+                /^\d+\s+\S/.test(q.trim())
+              ) {
                 trace.start(q);
                 search("");
               } else if (e.key === "Enter" && results.length)
                 choose(results[0]);
             }}
           />
-          {q && /^\d/.test(q.trim()) ? (
+          {!render.basic && q && /^\d/.test(q.trim()) ? (
             <button
               className="trace-launch"
               onClick={() => {
@@ -1170,7 +1177,7 @@ function GridApp() {
               Trace
             </button>
           ) : (
-            trace.button
+            !render.basic && trace.button
           )}
           {q && (
             <>
@@ -1178,7 +1185,7 @@ function GridApp() {
                 <X />
               </button>
               <div className="results panel">
-                {/^[0-9]/.test(q.trim()) && (
+                {!render.basic && /^[0-9]/.test(q.trim()) && (
                   <button
                     onClick={() => {
                       trace.start(q);
@@ -1305,10 +1312,24 @@ function GridApp() {
           </div>
         ))}
       </div>
+      {render.notice}
       <main>
         <div id="map" ref={container} />
-        {trace.panel}
-        {(!map || error) && (
+        {render.basic && g && (
+          <BasicMap
+            grid={g}
+            actions={render.actions}
+            layers={v}
+            tech={tech}
+            kv={kv}
+            twins={twins}
+            labels={cities}
+            selected={picked?.p.ref}
+            select={show}
+          />
+        )}
+        {!render.basic && trace.panel}
+        {((!map && !render.basic) || error) && (
           <div className="notice panel">
             {error || `Loading ${profile.name} infrastructure…`}
             {error && (
@@ -1328,7 +1349,7 @@ function GridApp() {
             if (innerWidth <= 1050) R(false);
           }}
         >
-          {utilities.controls}
+          {!render.basic && utilities.controls}
           {!replay && !unreported && (
             <AIForecast
               focus={(value) => {
@@ -1378,7 +1399,7 @@ function GridApp() {
             unavailable={unavailable}
           />
           {Object.entries(layers)
-            .filter(([k]) => !hourly || k !== "prices")
+            .filter(([k]) => (!hourly && !render.basic) || k !== "prices")
             .map(([k, title]) => (
               <label className={"switch " + k} key={k}>
                 <input
@@ -1458,23 +1479,27 @@ function GridApp() {
               </span>
             ))}
           </div>
-          <WeatherPanel weather={weather} inspect={inspectLayer} />
-          {!unreported && (
-            <ForecastPanel view={outlook} inspect={inspectLayer} />
+          {!render.basic && (
+            <>
+              <WeatherPanel weather={weather} inspect={inspectLayer} />
+              {!unreported && (
+                <ForecastPanel view={outlook} inspect={inspectLayer} />
+              )}
+              <LayerControls
+                state={community}
+                dispatch={(action) => {
+                  if (
+                    (action.type === "toggle" || action.type === "remove") &&
+                    picked?.layer === layerId(action.id)
+                  )
+                    pick(undefined);
+                  dispatch(action);
+                }}
+                now={clock}
+                inspect={inspectLayer}
+              />
+            </>
           )}
-          <LayerControls
-            state={community}
-            dispatch={(action) => {
-              if (
-                (action.type === "toggle" || action.type === "remove") &&
-                picked?.layer === layerId(action.id)
-              )
-                pick(undefined);
-              dispatch(action);
-            }}
-            now={clock}
-            inspect={inspectLayer}
-          />
           {imports.map((a) => (
             <button key={a.key} className="twinlink" onClick={() => goTwin(a)}>
               <Box />
@@ -1531,7 +1556,7 @@ function GridApp() {
                 ← {market}{" "}
                 {unreported ? "plants" : hourly ? "reports" : "prices"}
               </button>
-              {trace.twinButton}
+              {!render.basic && trace.twinButton}
               {g &&
                 (metered ||
                   selected ||
@@ -1579,7 +1604,8 @@ function GridApp() {
                     if (map) {
                       if (z) focus(map, metered.origin, z, z > 13 ? 52 : 0);
                       else fit(map);
-                    }
+                    } else if (z) render.actions.current?.focus(metered.origin);
+                    else render.actions.current?.fit();
                     if (innerWidth <= 1050) R(false);
                   }}
                 />
@@ -1596,6 +1622,7 @@ function GridApp() {
                         wide ? 12.2 : 16.5,
                         wide ? 0 : 52,
                       );
+                    else render.actions.current?.focus(selected.origin);
                     if (innerWidth < 760) R(false);
                   }}
                   remove={() => {
@@ -1650,25 +1677,38 @@ function GridApp() {
         </Panel>
         <div className="controls">
           <div className="panel pair">
-            <button aria-label="Zoom in" onClick={() => map?.zoomIn()}>
+            <button
+              aria-label="Zoom in"
+              onClick={() =>
+                map ? map.zoomIn() : render.actions.current?.zoom(1.5)
+              }
+            >
               <Plus />
             </button>
-            <button aria-label="Zoom out" onClick={() => map?.zoomOut()}>
+            <button
+              aria-label="Zoom out"
+              onClick={() =>
+                map ? map.zoomOut() : render.actions.current?.zoom(1 / 1.5)
+              }
+            >
               <Minus />
             </button>
           </div>
-          <button
-            className="panel"
-            aria-label="Reset north"
-            onClick={() => map?.resetNorth()}
-          >
-            <Navigation2 />
-          </button>
+          {!render.basic && (
+            <button
+              className="panel"
+              aria-label="Reset north"
+              onClick={() => map?.resetNorth()}
+            >
+              <Navigation2 />
+            </button>
+          )}
           <button
             className="panel"
             aria-label={"Fit " + profile.name}
             onClick={() => {
               if (map) (scene ? overview : fit)(map);
+              else render.actions.current?.fit();
               pick(undefined);
             }}
           >
@@ -1678,7 +1718,9 @@ function GridApp() {
             className="panel"
             aria-label="3D view"
             aria-pressed={scene}
-            onClick={() => setScene(!scene)}
+            onClick={() =>
+              render.basic ? render.showHelp() : setScene(!scene)
+            }
           >
             3D
           </button>
