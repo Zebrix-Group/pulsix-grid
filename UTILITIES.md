@@ -1,8 +1,8 @@
 # Electric utilities
 
-Open [Utilities](https://pulsixenergy.ai/grid/map/?region=national&utilities=1) or use **Layers → Utilities** on any regional map. Search by name, EIA number or county. The filters narrow the directory independently of the market demand charts. Click a reporting county to see all the matching providers there. Market declarations are incomplete, especially on the short form. State and utility selections do not establish the supplier for an address.
+Open [Utilities](https://pulsixgrid.ai/?region=national&utilities=1) or use **Layers → Utilities** on any regional map. Search by name, EIA number or county. The filters narrow the directory independently of the market demand charts. Click a reporting county to see all the matching providers there. Market declarations are incomplete, especially on the short form. State and utility selections do not establish the supplier for an address.
 
-Select **Rates, incentives & assets** for a shareable profile, for example [Austin Energy](https://pulsixenergy.ai/grid/map/?utility=1015-TX&region=texas). On small screens reopen Layers after the map zooms. Gold rings identify plants associated with the selected utility in the annual inventory. They use a separate layer independent of technology and market filters. A single plant can have several operators or owners at the generator level.
+Select **Rates, incentives & assets** for a shareable profile, for example [Austin Energy](https://pulsixgrid.ai/?utility=1015-TX&region=texas). On small screens reopen Layers after the map zooms. Gold rings identify plants associated with the selected utility in the annual inventory. They use a separate layer independent of technology and market filters. A single plant can have several operators or owners at the generator level.
 
 On the [globe](README.md#see-the-grid-in-3d) each utility gets a column at the middle of its reporting counties. When **Map coverage** shows service areas, it stands at the middle of its area instead. Alaska and Hawaii are included. Search or filter to narrow them. A utility that did not report the chosen measure has no column.
 
@@ -29,7 +29,7 @@ The December 28, 2026 build adds the following sources to the 50-state and DC di
 
 ### Federal reference layer
 
-The [national map](https://pulsixenergy.ai/grid/map/?region=national&utilities=1&areas=us) includes Alaska, Hawaii and DC. Switch between the full US, Lower 48, Alaska and Hawaii or pick a state from Map coverage. Demand, generation and market data retain their own footprints. An outline gives no assurance of current service at a particular address.
+The [national map](https://pulsixgrid.ai/?region=national&utilities=1&areas=us) includes Alaska, Hawaii and DC. Switch between the full US, Lower 48, Alaska and Hawaii or pick a state from Map coverage. Demand, generation and market data retain their own footprints. An outline gives no assurance of current service at a particular address.
 
 Use **Boundary source** to isolate agency and utility maps. The narrower **Certificate maps** filter shows 250 profiles from Alaska, Kansas and Mississippi. It covers those three sources only. A certificate map can be generalized and is not a legal determination of service. Other outlines come from the [archived HIFLD retail territories](https://www.arcgis.com/home/item.html?id=597555ce8e4a4892a030784a7c657fdd) credited to Oak Ridge National Laboratory and DOE CESER. This public-use copy was archived in 2025. We use rows marked 2022. Source maps may rely on Census places or urban areas and can predate mergers. Original labels appear on profiles. This is an independent geographic reference, without a claim of accuracy or present-day franchise rights.
 

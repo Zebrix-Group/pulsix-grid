@@ -1,9 +1,11 @@
 import base64
 import gzip
 import json
+from xml.etree import ElementTree
 
 import pytest
 
+import eia
 import hosted
 from package_hosted import chunks
 
@@ -172,3 +174,31 @@ def test_energy_can_frame_only_the_explicit_grid_embed(tmp_path, monkeypatch):
     assert parents("pulsixgrid.ai", "/grid/map/api/config") == "'none'"
     assert parents("pulsixenergy.ai") == "'self'"
     assert parents("other.example") == "'self'"
+
+
+def test_grid_domain_describes_itself_to_search_engines():
+    def read(path, domain="pulsixgrid.ai"):
+        context = {"http": {"method": "GET"}, "domainName": domain}
+        result = hosted.handler({"requestContext": context, "rawPath": path}, None)
+        return result, base64.b64decode(result["body"]).decode()
+
+    result, robots = read("/robots.txt")
+    assert result["headers"]["content-type"] == "text/plain; charset=utf-8"
+    assert "Allow: /\n" in robots and "Disallow" not in robots
+    assert "Sitemap: https://pulsixgrid.ai/sitemap.xml" in robots
+    result, sitemap = read("/sitemap.xml")
+    assert result["headers"]["content-type"] == "application/xml"
+    # Every map view names the home page as its canonical address, so it is the only entry.
+    urls = [x.text for x in ElementTree.fromstring(sitemap).iter() if x.tag.endswith("}loc")]
+    assert urls == ["https://pulsixgrid.ai/"]
+    result, llms = read("/llms.txt")
+    assert result["statusCode"] == 200 and llms.startswith("# Pulsix Grid\n")
+    for region in (*eia.HOURLY, "texas", "miso", "spp", "alaska", "hawaii", "national"):
+        assert f"https://pulsixgrid.ai/?region={region})" in llms
+    proof = "google7b3944e2b0897b6a.html"
+    assert read("/" + proof)[1] == "google-site-verification: " + proof
+    assert read("/e77e47c22c16d9fddbad1a73b823ca65.txt")[1] == "e77e47c22c16d9fddbad1a73b823ca65"
+    # Pulsix Energy keeps its own copies.
+    for path in ("/grid/map/robots.txt", "/grid/map/sitemap.xml", "/grid/map/llms.txt"):
+        assert read(path, "pulsixenergy.ai")[0]["statusCode"] == 404
+        assert read(path)[0]["statusCode"] == 404
