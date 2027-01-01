@@ -43,12 +43,41 @@ for day in (25, 26, 27):
 node --experimental-strip-types evaluate-impact.mjs radar 2026-12-25T18:00Z 2026-12-26T18:00Z 2026-12-27T18:00Z
 ```
 
-The results below were scored on the Iowa State N0R composite, the radar source before December 29, 2026. They have not been repeated on MRMS. With the November 2026 inventory and three 18:00 UTC starts, compare the predicted footprint against subsequent ≥35 dBZ site observations. Persistence keeps the entire starting footprint fixed. Each site at each start counts separately.
+The results below were scored on the Iowa State N0R composite, the radar source before December 29, 2026. An independent MRMS repeat follows the table. With the November 2026 inventory and three 18:00 UTC starts, compare the predicted footprint against subsequent ≥35 dBZ site observations. Persistence keeps the entire starting footprint fixed. Each site at each start counts separately.
 
 | Lead   | Observed | Predicted | Hits | False alarms | Misses | Persistence hits / predictions |
 | ------ | -------: | --------: | ---: | -----------: | -----: | -----------------------------: |
 | 15 min |      108 |        70 |   42 |           28 |     66 |                        28 / 71 |
 | 30 min |      108 |        98 |   38 |           60 |     70 |                        23 / 71 |
+
+### Independent MRMS repeat and ERCOT backtest (January 2027)
+
+A numpy port of `motion()` in the trading-desk runner (`intel/radar`, branch `nextgen-radar`) reproduces this file's footprints and arrival times exactly: zero differing cells on a real national scan pair and on a synthetic fixture. The parity check is [tests/radar_parity_tool.mjs](tests/radar_parity_tool.mjs). The definitions are unchanged: each site at each start counts once, a hit is a predicted and observed ≥35 dBZ site, a false alarm is predicted but not observed, and a miss is observed but not predicted.
+
+**Same three national starts, on MRMS** (7,771 Lower-48 PV plants from EIA-860M, Nov 2026):
+
+| Lead | Hits | False alarms | Misses | POD | FAR | CSI | Persistence CSI |
+| ---- | ---: | -----------: | -----: | --: | --: | --: | --------------: |
+| 15 min | 23 | 36 | 48 | 0.32 | 0.61 | 0.22 | 0.13 |
+| 30 min | 7 | 36 | 86 | 0.08 | 0.84 | 0.05 | 0.10 |
+
+**ERCOT solar region, 17 days** (Nov 8, 9, 15, 16, 21; Dec 1, 3, 5, 13, 20, 25–31, 2026), issue times every 30 minutes from 15:00 to 22:00 UTC, 241 ERCOT PV plants (34.5 GW):
+
+| Lead | Model | Hits | False alarms | Misses | POD | FAR | CSI | CSI skill vs persistence |
+| ---- | ----- | ---: | -----------: | -----: | --: | --: | --: | -----------------------: |
+| 15 min | Persistence | 330 | 424 | 398 | 0.45 | 0.56 | 0.29 | — |
+| 15 min | Current motion | 391 | 313 | 337 | 0.54 | 0.45 | 0.38 | +0.13 |
+| 15 min | Radar + satellite | 401 | 301 | 327 | 0.55 | 0.43 | 0.39 | +0.15 |
+| 30 min | Persistence | 229 | 525 | 500 | 0.31 | 0.70 | 0.18 | — |
+| 30 min | Current motion | 261 | 395 | 468 | 0.36 | 0.60 | 0.23 | +0.06 |
+| 30 min | Radar + satellite | 261 | 383 | 468 | 0.36 | 0.60 | 0.24 | +0.06 |
+| 60 min* | Current motion | 180 | 471 | 531 | 0.25 | 0.72 | 0.15 | +0.05 |
+
+\*60 minutes extends the same linear motion past this file's 30-minute limit. In the radar + satellite model, satellite cloud motion moves radar cores the tile matcher could not track, and the model drops radar arrivals where GOES-19 shows clear sky. A satellite-only model, using advected cloud optical depth (COD) with a threshold chosen on November days, scored CSI 0.08 at 30 minutes. Satellites are not a substitute for radar when the target is reflectivity.
+
+**Radar misses most solar-relevant cloud.** On the same days, MRMS ≥35 dBZ flagged 3.2% of daylight site-times under GOES-19 COD ≥10 (a thick, shading cloud). Advected satellite COD flagged 84%, with CSI 0.71 at 30 minutes against 0.69 for frozen clouds. A radar-only solar alert would miss almost all of the production losses caused by non-precipitating cloud.
+
+**The 25/50/75% cuts are not calibrated.** Leave-one-day-out over 192 daylight hours on 19 days (ERCOT NP4-745 and EIA-930 hourly solar), the calibrated satellite-plus-radar model had an ERCOT-wide MAE of 2,220 MW (R² 0.85). The 50% radar scenario had an MAE of 7,415 MW, nearly identical to no cloud information at all (7,537 MW). It flagged none of the 129 hours with a deficit above 20%, because strong echoes rarely sit over many plants at once. Keep the scenarios labelled as hypothetical. The calibrated model and its data contract live in the runner.
 
 These small samples evaluate radar exposure only. Validation of lost MW needs metered plant production and an independently validated counterfactual. Balancing validation requires aligned system and dispatch data.
 
