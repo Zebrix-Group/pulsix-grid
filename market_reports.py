@@ -193,7 +193,7 @@ def new_england_api(doc, kind):
                 ("30 min operating", "Tmor"),
             ):
                 mw, price = r.get(prefix + "DesignatedMw"), r.get(prefix + "ClearingPrice")
-                if mw is not None or price is not None:
+                if mw not in (None, "") or price not in (None, ""):
                     values.setdefault(t, []).append(reserve(zone, product, mw, price))
     return values
 

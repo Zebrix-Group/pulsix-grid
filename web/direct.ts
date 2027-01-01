@@ -17,6 +17,7 @@ export type Snapshot = {
   market: string;
   access: "public" | "archive" | "restricted" | "credentials" | "account";
   checked: number;
+  loginRejected?: boolean;
   rt: Report<Prices>;
   da: Report<Prices>;
   reserves: Report<Reserve[]>;
