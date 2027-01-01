@@ -1,5 +1,6 @@
 import { startMap } from "./basic.ts";
 import { BasicMap, useBasicMap } from "./BasicMap.tsx";
+import { BasicGlobe } from "./BasicGlobe.tsx";
 import { useTrace } from "./Trace.tsx";
 import {
   Relationships,
@@ -224,7 +225,9 @@ function mapView(
 }
 
 export function National() {
-  const render = useBasicMap();
+  const [wantGlobe, setGlobe] = useState(() => opensGlobe(location.search));
+  const render = useBasicMap(wantGlobe);
+  const Basic = wantGlobe ? BasicGlobe : BasicMap;
   const root = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapView>(),
     [grid, setGrid] = useState<Grid>(),
@@ -241,7 +244,7 @@ export function National() {
     [pale, setPale] = useState(false);
   const [plant, inspect] = useState<Plant>(),
     [expanded, setExpanded] = useState(!!carbonView || openGraph);
-  const [wantGlobe, setGlobe] = useState(() => opensGlobe(location.search));
+  // The full globe. BasicGlobe stands in where it cannot run.
   const globe = wantGlobe && !render.basic;
   const solid = useRef<Solid["current"]>(null);
   const trace = useTrace(map, grid, globe);
@@ -467,13 +470,12 @@ export function National() {
     inspect(undefined);
   }, [map, active, other, lines, radar, focusSolar]);
   useEffect(() => {
-    if (render.basic) return;
     const url = new URL(location.href);
-    url.searchParams.set("view", globe ? "3d" : "flat");
+    url.searchParams.set("view", wantGlobe ? "3d" : "flat");
     if (output && globe) url.searchParams.set("output", "1");
     else url.searchParams.delete("output");
     history.replaceState(history.state, "", url);
-  }, [globe, output, render.basic]);
+  }, [globe, wantGlobe, output]);
   // Leaving the globe returns to the flat national map.
   const was = useRef(false);
   useEffect(() => {
@@ -778,7 +780,7 @@ export function National() {
         <main>
           <div id="map" ref={root} />
           {render.basic && grid && (
-            <BasicMap
+            <Basic
               grid={grid}
               actions={render.actions}
               layers={{ lines, plants: true }}
@@ -889,11 +891,10 @@ export function National() {
             <button
               className="panel"
               aria-label="Globe"
-              aria-pressed={globe}
+              aria-pressed={wantGlobe}
               onClick={() => {
                 inspect(undefined);
-                if (render.basic) return render.showHelp();
-                setGlobe(!globe);
+                setGlobe(!wantGlobe);
               }}
             >
               3D
@@ -980,7 +981,7 @@ export function National() {
               © OpenStreetMap contributors · ODbL
             </a>{" "}
             · EIA · Census · Natural Earth
-            {globe && " · ESA WorldCover, modified Copernicus data 2021"}
+            {wantGlobe && " · ESA WorldCover, modified Copernicus data 2021"}
           </div>
         </main>
       </section>
