@@ -66,3 +66,9 @@ The full engine is in pulsix-trading-desk-runner `intel/solar`, on branch `nextg
 2. Give Chronos-2 the clear-sky potential as a known future covariate, and lengthen the solar context to 3 days or more.
 3. Feed one sky-cover source to both the past and future covariates. For example, use NWS gridded values for both, or convert METAR to the same scale.
 4. Score against ERCOT NP4-746 SCADA 5-minute data as well as the fuel-mix dashboard.
+
+## Round 2 (runner PR #3, commits 4b4b5f1, 13e7748)
+- The runner engine now uses NOAA HRRR weather. Open-Meteo is research-only.
+- 90% intervals are calibrated with cross-fitted conformal: holdout coverage 0.78 → 0.91.
+- Holdout MAE 816 → 791 MW and CRPS 591 → 565 (ERCOT-wide, mean over 5–180 min).
+- GOES satellite features were tested and not kept. See intel/solar/README.md in the runner for the full tables.
