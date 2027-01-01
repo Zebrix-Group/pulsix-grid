@@ -30,7 +30,7 @@ Compare [estimated carbon intensity](NATIONAL.md#carbon-intensity) across all se
 
 ## Run from source
 
-The detailed map and globe use WebGL 2. If browser graphics fail, Grid switches to a basic interactive canvas map using the same public grid files. Use **Enable 3D** for graphics settings and retry. Try `?region=texas&basic=1` or `?region=national&basic=1` to open it directly. Drag or use arrow keys to pan, use + and - to zoom, and press Home to fit. Terrain, radar, utility overlays and address tracing need the full viewer.
+The detailed map and globe use WebGL 2. If browser graphics fail, the national page draws a simpler 3D globe on a 2D canvas, and regional pages switch to a basic flat map. Both use the same public grid files. Use **Full 3D** or **Enable 3D** for graphics settings and retry. Try `?region=texas&basic=1` or `?region=national&basic=1` to open it directly. Drag or use arrow keys to pan, use + and - to zoom, and press Home to fit. Terrain, radar, utility overlays and address tracing need the full viewer.
 
 Use Python 3.13 with uv and Node 24. From this directory run the following commands in order.
 

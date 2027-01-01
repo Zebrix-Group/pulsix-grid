@@ -17,6 +17,7 @@ import {
   type Camera,
   type XY,
 } from "./basic.ts";
+import { gestures } from "./gestures.ts";
 import "./basic.css";
 
 type Actions = {
@@ -25,7 +26,8 @@ type Actions = {
   focus: (at: Position) => void;
 };
 
-export function useBasicMap() {
+/** `globe` says a simpler globe stands in, rather than the flat map. */
+export function useBasicMap(globe = false) {
   const [reason, setReason] = useState<Reason | undefined>(() =>
     new URLSearchParams(location.search).get("basic") === "1"
       ? "manual"
@@ -50,7 +52,7 @@ export function useBasicMap() {
       <div className="basic-banner">
         <AlertCircle size={16} aria-hidden />
         <span role="status">
-          <strong>Basic map</strong>
+          <strong>{globe ? "Simplified 3D" : "Basic map"}</strong>
           {!compact && (
             <span>
               {reason === "lost"
@@ -61,7 +63,9 @@ export function useBasicMap() {
             </span>
           )}
         </span>
-        <button onClick={() => help.current?.showModal()}>Enable 3D</button>
+        <button onClick={() => help.current?.showModal()}>
+          {globe ? "Full 3D" : "Enable 3D"}
+        </button>
         {!compact && (
           <button
             aria-label="Minimize graphics notice"
@@ -87,7 +91,8 @@ export function useBasicMap() {
           {reason === "manual"
             ? "You opened the basic view."
             : "The full map couldn’t start or lost its graphics connection."}{" "}
-          Both the globe and the detailed flat map use WebGL 2.
+          It needs WebGL 2, which browsers turn off when graphics acceleration
+          is off or has crashed.
         </p>
         <p>
           Keep exploring plants and transmission lines here. Terrain, radar,
@@ -105,8 +110,8 @@ export function useBasicMap() {
           <li>Save your work and relaunch the browser. Reopen this map.</li>
         </ol>
         <p>
-          If it’s already on, try restarting your browser or using a different
-          one.{" "}
+          If it’s already on, close every browser window and open it again. That
+          brings graphics back after a crash.{" "}
           <a
             href="https://get.webgl.org/webgl2/"
             target="_blank"
@@ -134,7 +139,7 @@ export function useBasicMap() {
   };
 }
 
-type Options = {
+export type Options = {
   grid: Grid;
   actions: RefObject<Actions | null>;
   layers: Partial<Layers>;
@@ -496,78 +501,22 @@ export function BasicMap(options: Options) {
       }
       latest.current.select(line ? "lines" : "", line?.p ?? {});
     }
-    const point = (e: MouseEvent): XY => {
-      const r = el.getBoundingClientRect();
-      return [e.clientX - r.left, e.clientY - r.top];
-    };
-    const pointers = new Map<number, XY>();
-    let tap: XY | undefined;
-    const down = (e: PointerEvent) => {
-      if (e.button !== 0) return;
-      el.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, point(e));
-      tap = pointers.size === 1 ? point(e) : undefined;
-    };
-    const move = (e: PointerEvent) => {
-      const prev = pointers.get(e.pointerId);
-      if (!prev) return;
-      const next = point(e);
-      const second = Array.from(pointers).find(
-        ([id]) => id !== e.pointerId,
-      )?.[1];
-      if (second) {
-        const dist = ([x, y]: XY) => Math.hypot(x - second[0], y - second[1]);
-        if (dist(prev) > 1) zoom(dist(next) / dist(prev), second);
-      } else {
-        cam.x += next[0] - prev[0];
-        cam.y += next[1] - prev[1];
-        if (tap && Math.hypot(tap[0] - next[0], tap[1] - next[1]) > 5)
-          tap = undefined;
+    const release = gestures(el, {
+      pan: (dx, dy) => {
+        cam.x += dx;
+        cam.y += dy;
         request();
-      }
-      pointers.set(e.pointerId, next);
-    };
-    const up = (e: PointerEvent) => {
-      if (pointers.delete(e.pointerId) && tap && e.type === "pointerup")
-        pick(point(e));
-      tap = undefined;
-    };
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      zoom(
-        Math.exp(-Math.max(-180, Math.min(180, e.deltaY)) * 0.003),
-        point(e),
-      );
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Home") fit();
-      else if (e.key === "+" || e.key === "=") zoom(1.5);
-      else if (e.key === "-") zoom(1 / 1.5);
-      else if (e.key === "ArrowLeft") cam.x += 60;
-      else if (e.key === "ArrowRight") cam.x -= 60;
-      else if (e.key === "ArrowDown") cam.y -= 60;
-      else if (e.key === "ArrowUp") cam.y += 60;
-      else return;
-      e.preventDefault();
-      request();
-    };
-    el.addEventListener("wheel", wheel, { passive: false });
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-    el.addEventListener("keydown", key);
+      },
+      zoom,
+      fit,
+      pick,
+    });
     return () => {
       observer.disconnect();
       cancelAnimationFrame(raf);
       actions.current = null;
       refresh.current = () => {};
-      el.removeEventListener("wheel", wheel);
-      el.removeEventListener("pointerdown", down);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      el.removeEventListener("keydown", key);
+      release();
     };
   }, [grid, actions]);
   return (
